@@ -1,9 +1,20 @@
 {% extends "base.html" %}
-{% block title %}Dashboard{% endblock title %}
+{% block title %}Dashboard{% endblock %}
 
 {% block content %}
 <h1 class="text-2xl font-bold mb-4">Welcome, {{ user.get_username }}</h1>
-<div class="bg-white p-6 rounded shadow">HRD (coming soon)</div>
-<div class="bg-white p-6 rounded shadow">Sales (coming soon)</div>
-<div class="bg-white p-6 rounded shadow">Marketing (coming soon)</div>
-{% endblock%}
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+  {% if perms.core.access_hrd %}
+  <a href="{% url 'core:hrd_home' %}" class="bg-white p-6 rounded shadow hover:shadow-md">HRD</a>
+  {% endif %}
+  {% if perms.core.access_sales %}
+  <div class="bg-white p-6 rounded shadow">Sales (coming soon)</div>
+  {% endif %}
+  {% if perms.core.access_marketing %}
+  <div class="bg-white p-6 rounded shadow">Marketing (coming soon)</div>
+  {% endif %}
+</div>
+{% if not perms.core.access_hrd and not perms.core.access_sales and not perms.core.access_marketing %}
+<p class="text-gray-500">Your role has no module access yet.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Company settings{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-bold mb-4">Company settings</h1>
+<form method="post" class="bg-white p-6 rounded shadow max-w-lg space-y-4">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Save</button>
+</form>
+{% endblock %}

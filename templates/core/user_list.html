@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">Users</h1>
+  <a href="{% url 'core:user_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Add user</a>
+</div>
+
+<table class="w-full bg-white rounded shadow text-left">
+  <thead class="border-b text-sm text-gray-500">
+    <tr>
+      <th class="p-3">Username</th>
+      <th class="p-3">Name</th>
+      <th class="p-3">Role</th>
+      <th class="p-3">Status</th>
+      <th class="p-3"></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for u in users %}
+    <tr class="border-b last:border-0">
+      <td class="p-3">{{ u.username }}{% if u.is_superuser %} <span class="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded">superuser</span>{% endif %}</td>
+      <td class="p-3">{{ u.get_full_name|default:"-" }}</td>
+      <td class="p-3">{% for g in u.groups.all %}{{ g.name }}{% empty %}-{% endfor %}</td>
+      <td class="p-3">{% if u.is_active %}Active{% else %}<span class="text-red-600">Disabled</span>{% endif %}</td>
+      <td class="p-3 text-right"><a href="{% url 'core:user_edit' u.pk %}" class="text-blue-600 hover:underline">Edit</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
