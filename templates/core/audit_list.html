@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Audit Log{% endblock title %}
+
+{% block content %}
+<h1 class="text-2xl font-bold mb-4">Audit Log</h1>
+
+<table class="w-full bg-white rounded shadow text-left text-sm">
+    <thead class="border-b text-gray-500">
+        <tr>
+            <th class="p-3">When</th>
+            <th class="p-3">Who</th>
+            <th class="p-3">Action</th>
+            <th class="p-3">Record</th>
+            <th class="p-3">Changes</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for log in page %}
+        <tr class="border-b last:border-0 align-top">
+            <td class="p-3 whitespace-nowrap">{{ log.timestamp|date:"Y-m-d H:i" }}</td>
+            <td class="p-3">{{ log.user.username|default:"system" }}</td>
+            <td class="p-3">{{ log.get_action_display }}</td>
+            <td class="p-3">{{ log.model_name }}: {{ log.object_repr }}</td>
+            <td class="p-3">
+                {% for field, pair in log.changes.items %}
+                <div>
+                    <span class="font-medium">{{field}}</span> : {{pair.0|default:"-" }} &rarr; {{pair.1|default:"-" }}
+                </div>
+                {% endfor %}
+            </td>
+        </tr>
+        {% empty %}
+        <tr><td class="p-3 text-gray-500" colspan="5">Nothing logged yet.</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<div class="mt-4 flex gap-4 text-sm">
+    {% if page.has_previous %}
+    <a href="?page={{ page.previous_page_number }}" class="text-blue-600 hover:underline">&larr; Newer</a>
+    {% endif %}
+    <span class="text-gray-500">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}
+    <a href="?page={{ page.previous_page_number }}" class="text-blue-600 hover:underline">Older &rarr;</a>
+    {% endif %}   
+</div>
+{% endblock content %}

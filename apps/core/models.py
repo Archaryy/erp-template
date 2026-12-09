@@ -1,6 +1,7 @@
 import calendar
 
 from django.db import models
+from django.conf import settings
 
 
 class ModuleAccess(models.Model):
@@ -40,3 +41,28 @@ class CompanyProfile(models.Model):
 
     def __str__(self):
         return self.name
+    
+class AuditLog(models.Model):
+    """One row per change: who did what, to which record, and what changed."""
+
+    CREATED = "created"
+    UPDATED = "updated"
+    DELETED = "deleted"
+    ACTION_CHOICES = [(CREATED, "Created"), (UPDATED, "Updated"), (DELETED, "Deleted")]
+
+    timestamp = models.DateTimeField(auto_now_add=True, db_index=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.SET_NULL, related_name="+",
+    )
+    action = models.CharField(max_length=10, choices=ACTION_CHOICES)
+    model_name = models.CharField(max_length=100)
+    object_id = models.CharField(max_length=64)
+    object_repr = models.CharField(max_length=200)
+    changes = models.JSONField(default=dict, blank=True)  # {"field": [old, new]}
+
+    class Meta:
+        ordering = ["-timestamp"]
+
+    def __str__(self):
+        return f"{self.timestamp:%Y-%m-%d %H:%M} {self.action} {self.model_name} {self.object_repr}"

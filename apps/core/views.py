@@ -2,9 +2,9 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.models import User
 from django.shortcuts import get_object_or_404, redirect, render
-
+from django.core.paginator import Paginator
 from .forms import CompanyProfileForm, UserCreateForm, UserEditForm
-from .models import CompanyProfile
+from .models import AuditLog, CompanyProfile
 
 
 def manage_users_required(view):
@@ -65,3 +65,8 @@ def user_edit(request, pk):
         "core/user_form.html",
         {"form": form, "title": f"Edit {user.username}"},
     )
+@manage_users_required
+def audit_list(request):
+    paginator = Paginator(AuditLog.objects.select_related("user"), 50)
+    page = paginator.get_page(request.GET.get("page"))
+    return render(request, "core/audit_list.html", {"page": page})

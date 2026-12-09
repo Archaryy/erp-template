@@ -26,6 +26,7 @@
       {% if perms.core.manage_users %}
         <a href="{% url 'core:user_list' %}" class="text-sm text-slate-300 hover:text-white">Users</a>
         <a href="{% url 'core:company_settings' %}" class="text-sm text-slate-300 hover:text-white">Settings</a>
+        <a href="{% url 'core:audit_list' %}" class="text-sm text-slate-300 hover:text-white">Audit log</a>
       {% endif %}
       <span class="text-sm text-slate-300">{{ user.get_username }}</span>
       <form method="post" action="{% url 'logout' %}">
