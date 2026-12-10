@@ -1,9 +1,10 @@
 from django.contrib.auth.models import Group, Permission
 from django.core.management.base import BaseCommand
 
-HRD_VIEW = ["hrd.view_department"]
-HRD_EDIT = HRD_VIEW + ["hrd.add_department", "hrd.change_department"]
-HRD_ALL = HRD_EDIT + ["hrd.delete_department"]
+HRD_MODELS = ["department", "position"]  # add every new HRD model here
+HRD_VIEW = [f"hrd.view_{m}" for m in HRD_MODELS]
+HRD_EDIT = HRD_VIEW + [f"hrd.{a}_{m}" for m in HRD_MODELS for a in ("add", "change")]
+HRD_ALL = HRD_EDIT + [f"hrd.delete_{m}" for m in HRD_MODELS]
 
 # role name -> list of "app.key"
 ROLES = {

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Positions{% endblock %}
+
+{% block content %}
+{% include "hrd/_subnav.html" %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">Positions</h1>
+  {% if perms.hrd.add_position %}
+  <a href="{% url 'hrd:position_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Add position</a>
+  {% endif %}
+</div>
+
+<table class="w-full bg-white rounded shadow text-left">
+  <thead class="border-b text-sm text-gray-500">
+    <tr>
+      <th class="p-3">Title</th>
+      <th class="p-3">Department</th>
+      <th class="p-3">Status</th>
+      <th class="p-3"></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for p in positions %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium">{{ p.title }}</td>
+      <td class="p-3">{{ p.department.name }}</td>
+      <td class="p-3">{% if p.is_active %}Active{% else %}<span class="text-red-600">Inactive</span>{% endif %}</td>
+      <td class="p-3 text-right">
+        {% if perms.hrd.change_position %}
+        <a href="{% url 'hrd:position_edit' p.pk %}" class="text-blue-600 hover:underline">Edit</a>
+        {% endif %}
+      </td>
+    </tr>
+    {% empty %}
+    <tr><td class="p-3 text-gray-500" colspan="4">No positions yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

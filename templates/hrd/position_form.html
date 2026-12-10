@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-bold mb-4">{{ title }}</h1>
+<form method="post" class="bg-white p-6 rounded shadow max-w-lg">
+  {% csrf_token %}
+  {% if form.errors %}
+  <div class="mb-4 p-3 rounded bg-red-100 text-red-800">Not saved. Please fix the errors below.</div>
+  {% endif %}
+  {{ form.as_p }}
+  <div class="flex gap-3">
+    <button class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Save</button>
+    <a href="{% url 'hrd:position_list' %}" class="px-4 py-2 text-gray-600 hover:underline">Cancel</a>
+  </div>
+</form>
+{% endblock %}
