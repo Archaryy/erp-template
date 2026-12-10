@@ -1,8 +1,9 @@
-<div class="flex gap-4 mb-4 text-sm border-b pb-2">
-    {% if perms.hrd.view_department %}
-    <a href="{% url 'hrd:department_list' %}" class="text-blue-600 hover:underline">Departments</a>
-    {% endif %}
-    {% if perms.hrd.view_position %}<a href="{% url 'hrd:position_list' %}" class="text-blue-600 hover:underline">Positions</a>
-    {% endif %} 
-    {% if perms.hrd.view_employee %}<a href="{% url 'hrd:employee_list' %}" class="text-blue-600 hover:underline">Employees</a>{% endif %}
+<div class="flex flex-wrap gap-4 mb-4 text-sm border-b pb-2">
+  {% if perms.hrd.view_department %}<a href="{% url 'hrd:department_list' %}" class="text-blue-600 hover:underline">Departments</a>{% endif %}
+  {% if perms.hrd.view_position %}<a href="{% url 'hrd:position_list' %}" class="text-blue-600 hover:underline">Positions</a>{% endif %}
+  {% if perms.hrd.view_employee %}<a href="{% url 'hrd:employee_list' %}" class="text-blue-600 hover:underline">Employees</a>{% endif %}
+  <a href="{% url 'hrd:my_leave' %}" class="text-blue-600 hover:underline">My leave</a>
+  {% if perms.hrd.approve_leaverequest %}<a href="{% url 'hrd:leave_approvals' %}" class="text-blue-600 hover:underline">Approvals</a>{% endif %}
+  {% if perms.hrd.view_leaverequest %}<a href="{% url 'hrd:leave_all' %}" class="text-blue-600 hover:underline">All leave</a>{% endif %}
+  {% if perms.hrd.view_leavetype %}<a href="{% url 'hrd:leavetype_list' %}" class="text-blue-600 hover:underline">Leave types</a>{% endif %}
 </div>

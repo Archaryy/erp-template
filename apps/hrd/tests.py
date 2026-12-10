@@ -5,10 +5,9 @@ from django.test import TestCase
 from django.urls import reverse
 from datetime import date
 
-from apps.core.models import AuditLog
+from apps.core.models import AuditLog, CompanyProfile
 
-from .models import Department, Position, Employee
-
+from .models import Department, Employee, LeaveRequest, LeaveType, Position
 
 class HrdTestCase(TestCase):
     def login_with(self, *codenames):
@@ -129,3 +128,117 @@ class EmployeeTests(HrdTestCase):
         response = self.client.get(reverse("hrd:employee_list"), {"q": "ann"})
         self.assertContains(response, "Ann")
         self.assertNotContains(response, "Bob")
+
+class LeaveTests(HrdTestCase):
+    def setUp(self):
+        self.dept = Department.objects.create(name="Sales")
+        self.pos = Position.objects.create(title="Rep", department=self.dept)
+        self.leave_type = LeaveType.objects.create(name="Annual", days_per_year=12)
+        self.mgr_user = User.objects.create_user("mgr", password="x")
+        self.ann_user = User.objects.create_user("ann", password="x")
+        self.mgr = self.make_employee("E1", "Mia", "mia@example.com", self.mgr_user)
+        self.ann = self.make_employee("E2", "Ann", "ann@example.com", self.ann_user, manager=self.mgr)
+
+    def make_employee(self, number, first, email, user=None, manager=None):
+        return Employee.objects.create(
+            employee_number=number, first_name=first, last_name="Lee", email=email,
+            department=self.dept, position=self.pos, hire_date=date(2024, 1, 1),
+            user=user, manager=manager,
+        )
+
+    def make_request(self):
+        return LeaveRequest.objects.create(
+            employee=self.ann, leave_type=self.leave_type,
+            start_date=date(2026, 3, 3), end_date=date(2026, 3, 5),
+        )
+
+    def request_data(self, start, end):
+        return {"leave_type": self.leave_type.pk, "start_date": start, "end_date": end, "reason": ""}
+
+    def test_employee_can_request_leave(self):
+        self.client.login(username="ann", password="x")
+        response = self.client.post(
+            reverse("hrd:leave_create"), self.request_data("2026-03-03", "2026-03-05")
+        )
+        self.assertEqual(response.status_code, 302)
+        leave = LeaveRequest.objects.get()
+        self.assertEqual(leave.employee, self.ann)
+        self.assertEqual(leave.status, "pending")
+        self.assertEqual(leave.days, 3)
+
+    def test_end_before_start_is_rejected(self):
+        self.client.login(username="ann", password="x")
+        response = self.client.post(
+            reverse("hrd:leave_create"), self.request_data("2026-03-05", "2026-03-03")
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(LeaveRequest.objects.exists())
+
+    def test_overlapping_request_is_rejected(self):
+        self.make_request()
+        self.client.login(username="ann", password="x")
+        response = self.client.post(
+            reverse("hrd:leave_create"), self.request_data("2026-03-04", "2026-03-06")
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(LeaveRequest.objects.count(), 1)
+
+    def test_manager_can_approve_direct_report(self):
+        leave = self.make_request()
+        self.client.login(username="mgr", password="x")
+        response = self.client.post(
+            reverse("hrd:leave_review", args=[leave.pk]), {"action": "approve", "note": "Enjoy"}
+        )
+        self.assertEqual(response.status_code, 302)
+        leave.refresh_from_db()
+        self.assertEqual(leave.status, "approved")
+        self.assertEqual(leave.reviewed_by, self.mgr_user)
+
+    def test_cannot_approve_own_request_even_with_approver_key(self):
+        leave = self.make_request()
+        self.ann_user.user_permissions.add(
+            Permission.objects.get(content_type__app_label="hrd", codename="approve_leaverequest")
+        )
+        self.client.login(username="ann", password="x")
+        response = self.client.post(
+            reverse("hrd:leave_review", args=[leave.pk]), {"action": "approve"}
+        )
+        self.assertEqual(response.status_code, 403)
+        leave.refresh_from_db()
+        self.assertEqual(leave.status, "pending")
+
+    def test_stranger_cannot_approve(self):
+        leave = self.make_request()
+        User.objects.create_user("eve", password="x")
+        self.client.login(username="eve", password="x")
+        response = self.client.post(
+            reverse("hrd:leave_review", args=[leave.pk]), {"action": "approve"}
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_self_approval_allowed_when_company_switch_is_on(self):
+        leave = self.make_request()
+        self.ann_user.user_permissions.add(
+            Permission.objects.get(content_type__app_label="hrd", codename="approve_leaverequest")
+        )
+        company = CompanyProfile.load()
+        company.allow_self_approval = True
+        company.save()
+        self.client.login(username="ann", password="x")
+        response = self.client.post(
+            reverse("hrd:leave_review", args=[leave.pk]), {"action": "approve"}
+        )
+        self.assertEqual(response.status_code, 302)
+        leave.refresh_from_db()
+        self.assertEqual(leave.status, "approved")
+
+    def test_switch_on_still_needs_the_approver_key(self):
+        leave = self.make_request()
+        company = CompanyProfile.load()
+        company.allow_self_approval = True
+        company.save()
+        self.client.login(username="ann", password="x")  # no approver key
+        response = self.client.post(
+            reverse("hrd:leave_review", args=[leave.pk]), {"action": "approve"}
+        )
+        self.assertEqual(response.status_code, 403)

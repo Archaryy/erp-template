@@ -8,8 +8,7 @@ from .models import CompanyProfile
 class CompanyProfileForm(forms.ModelForm):
     class Meta:
         model = CompanyProfile
-        fields = ["name", "currency", "timezone", "fiscal_year_start_month"]
-
+        fields = ["name", "currency", "timezone", "fiscal_year_start_month", "allow_self_approval"]
 
 def role_field():
     return forms.ModelChoiceField(

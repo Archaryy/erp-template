@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}All leave{% endblock %}
+
+{% block content %}
+{% include "hrd/_subnav.html" %}
+<h1 class="text-2xl font-bold mb-4">All leave requests</h1>
+
+<form method="get" class="flex gap-3 mb-4 items-end">
+  <select name="status" class="border border-slate-300 rounded px-3 py-2 bg-white">
+    <option value="">All statuses</option>
+    {% for value, label in statuses %}
+    <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Filter</button>
+</form>
+
+<table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr>
+      <th class="p-3">Employee</th>
+      <th class="p-3">Type</th>
+      <th class="p-3">Dates</th>
+      <th class="p-3">Days</th>
+      <th class="p-3">Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in leave_requests %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium">{{ r.employee.full_name }}</td>
+      <td class="p-3">{{ r.leave_type.name }}</td>
+      <td class="p-3 whitespace-nowrap">{{ r.start_date }} &rarr; {{ r.end_date }}</td>
+      <td class="p-3">{{ r.days }}</td>
+      <td class="p-3">{{ r.get_status_display }}</td>
+    </tr>
+    {% empty %}
+    <tr><td class="p-3 text-gray-500" colspan="5">No requests.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

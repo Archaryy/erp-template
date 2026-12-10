@@ -28,6 +28,10 @@ class CompanyProfile(models.Model):
         default=1,
         choices=[(i, calendar.month_name[i]) for i in range(1, 13)],
     )
+    allow_self_approval = models.BooleanField(
+        default=False,
+        help_text="Let approvers approve their own leave (for very small companies).",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     def save(self, *args, **kwargs):

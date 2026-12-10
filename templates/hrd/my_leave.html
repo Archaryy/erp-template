@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}My leave{% endblock %}
+
+{% block content %}
+{% include "hrd/_subnav.html" %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">My leave</h1>
+  <div class="flex gap-3">
+    {% if is_approver %}
+    <a href="{% url 'hrd:leave_approvals' %}" class="px-4 py-2 border border-slate-300 rounded hover:bg-white">Approvals</a>
+    {% endif %}
+    {% if employee %}
+    <a href="{% url 'hrd:leave_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Request leave</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if not employee %}
+<div class="p-4 rounded bg-amber-100 text-amber-800">Your login is not linked to an employee record yet. Ask HR to link it.</div>
+{% else %}
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+  {% for b in balances %}
+  <div class="bg-white p-4 rounded shadow">
+    <div class="text-sm text-gray-500">{{ b.type.name }}</div>
+    <div class="text-2xl font-bold">{{ b.left }} <span class="text-sm font-normal text-gray-500">of {{ b.type.days_per_year }} days left</span></div>
+    <div class="text-xs text-gray-500">{{ b.used }} used this year</div>
+  </div>
+  {% endfor %}
+</div>
+
+<table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr>
+      <th class="p-3">Type</th>
+      <th class="p-3">From</th>
+      <th class="p-3">To</th>
+      <th class="p-3">Days</th>
+      <th class="p-3">Status</th>
+      <th class="p-3">Note</th>
+      <th class="p-3"></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in leave_requests %}
+    <tr class="border-b last:border-0">
+      <td class="p-3">{{ r.leave_type.name }}</td>
+      <td class="p-3">{{ r.start_date }}</td>
+      <td class="p-3">{{ r.end_date }}</td>
+      <td class="p-3">{{ r.days }}</td>
+      <td class="p-3">{{ r.get_status_display }}</td>
+      <td class="p-3">{{ r.review_note|default:"-" }}</td>
+      <td class="p-3 text-right">
+        {% if r.status == "pending" %}
+        <form method="post" action="{% url 'hrd:leave_cancel' r.pk %}">
+          {% csrf_token %}
+          <button class="text-red-600 hover:underline">Cancel</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% empty %}
+    <tr><td class="p-3 text-gray-500" colspan="7">No leave requests yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

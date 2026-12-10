@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Leave types{% endblock %}
+
+{% block content %}
+{% include "hrd/_subnav.html" %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">Leave types</h1>
+  {% if perms.hrd.add_leavetype %}
+  <a href="{% url 'hrd:leavetype_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Add leave type</a>
+  {% endif %}
+</div>
+
+<table class="w-full bg-white rounded shadow text-left">
+  <thead class="border-b text-sm text-gray-500">
+    <tr>
+      <th class="p-3">Name</th>
+      <th class="p-3">Days / year</th>
+      <th class="p-3">Paid</th>
+      <th class="p-3">Status</th>
+      <th class="p-3"></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for t in leavetypes %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium">{{ t.name }}</td>
+      <td class="p-3">{{ t.days_per_year }}</td>
+      <td class="p-3">{% if t.is_paid %}Yes{% else %}No{% endif %}</td>
+      <td class="p-3">{% if t.is_active %}Active{% else %}<span class="text-red-600">Inactive</span>{% endif %}</td>
+      <td class="p-3 text-right">
+        {% if perms.hrd.change_leavetype %}<a href="{% url 'hrd:leavetype_edit' t.pk %}" class="text-blue-600 hover:underline">Edit</a>{% endif %}
+      </td>
+    </tr>
+    {% empty %}
+    <tr><td class="p-3 text-gray-500" colspan="5">No leave types yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

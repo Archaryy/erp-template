@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Leave approvals{% endblock %}
+
+{% block content %}
+{% include "hrd/_subnav.html" %}
+<h1 class="text-2xl font-bold mb-4">Leave approvals</h1>
+
+<table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr>
+      <th class="p-3">Employee</th>
+      <th class="p-3">Type</th>
+      <th class="p-3">Dates</th>
+      <th class="p-3">Days</th>
+      <th class="p-3">Reason</th>
+      <th class="p-3">Decision</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in pending %}
+    <tr class="border-b last:border-0 align-top">
+      <td class="p-3 font-medium">{{ r.employee.full_name }}</td>
+      <td class="p-3">{{ r.leave_type.name }}</td>
+      <td class="p-3 whitespace-nowrap">{{ r.start_date }} &rarr; {{ r.end_date }}</td>
+      <td class="p-3">{{ r.days }}</td>
+      <td class="p-3">{{ r.reason|default:"-" }}</td>
+      <td class="p-3">
+        <form method="post" action="{% url 'hrd:leave_review' r.pk %}" class="flex gap-2 items-center">
+          {% csrf_token %}
+          <input type="text" name="note" placeholder="Note (optional)" style="width: 12rem"
+                 class="border border-slate-300 rounded px-2 py-1 bg-white">
+          <button name="action" value="approve" class="bg-green-600 text-white px-3 py-1 rounded hover:bg-green-500">Approve</button>
+          <button name="action" value="reject" class="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-500">Reject</button>
+        </form>
+      </td>
+    </tr>
+    {% empty %}
+    <tr><td class="p-3 text-gray-500" colspan="6">Nothing waiting for you.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
