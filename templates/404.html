@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Not found{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto mt-20 bg-white p-8 rounded-lg shadow text-center">
+  <h1 class="text-3xl font-bold mb-2">404</h1>
+  <p class="text-gray-600 mb-6">That page doesn't exist.</p>
+  <a href="{% url 'core:dashboard' %}" class="text-blue-600 hover:underline">Back to dashboard</a>
+</div>
+{% endblock %}

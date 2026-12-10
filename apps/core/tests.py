@@ -39,6 +39,7 @@ class UserManagementTests(TestCase):
         self.client.login(username="emp", password="x")
         response = self.client.get(reverse("core:user_list"))
         self.assertEqual(response.status_code, 403)
+        self.assertTemplateUsed(response, "403.html")
 
     def test_admin_can_create_user_with_role(self):
         self.client.login(username="boss", password="x")
