@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Employees{% endblock %}
+
+{% block content %}
+{% include "hrd/_subnav.html" %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">Employees</h1>
+  {% if perms.hrd.add_employee %}
+  <a href="{% url 'hrd:employee_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Add employee</a>
+  {% endif %}
+</div>
+
+<form method="get" class="flex flex-wrap gap-3 mb-4 items-end">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search name, number, email"
+         class="border border-slate-300 rounded px-3 py-2 bg-white">
+  <select name="department" class="border border-slate-300 rounded px-3 py-2 bg-white">
+    <option value="">All departments</option>
+    {% for d in departments %}
+    <option value="{{ d.pk }}" {% if dept == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+    {% endfor %}
+  </select>
+  <select name="status" class="border border-slate-300 rounded px-3 py-2 bg-white">
+    <option value="">All statuses</option>
+    {% for value, label in statuses %}
+    <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Filter</button>
+  <a href="{% url 'hrd:employee_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+</form>
+
+<table class="w-full bg-white rounded shadow text-left">
+  <thead class="border-b text-sm text-gray-500">
+    <tr>
+      <th class="p-3">No.</th>
+      <th class="p-3">Name</th>
+      <th class="p-3">Department</th>
+      <th class="p-3">Position</th>
+      <th class="p-3">Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for e in employees %}
+    <tr class="border-b last:border-0">
+      <td class="p-3">{{ e.employee_number }}</td>
+      <td class="p-3 font-medium"><a href="{% url 'hrd:employee_detail' e.pk %}" class="text-blue-600 hover:underline">{{ e.full_name }}</a></td>
+      <td class="p-3">{{ e.department.name }}</td>
+      <td class="p-3">{{ e.position.title }}</td>
+      <td class="p-3">{{ e.get_status_display }}</td>
+    </tr>
+    {% empty %}
+    <tr><td class="p-3 text-gray-500" colspan="5">No employees found.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -7,6 +7,7 @@ class HrdConfig(AppConfig):
     verbose_name = "HRD"
 
     def ready(self):
+        
         from apps.core import audit
 
-        audit.register(self.get_model("Department"), self.get_model("Position"))
+        audit.register(self.get_model("Department"), self.get_model("Position"), self.get_model("Employee"))

@@ -10,4 +10,9 @@ urlpatterns = [
     path("positions/", views.position_list, name="position_list"),
     path("positions/new/", views.position_create, name="position_create"),
     path("positions/<int:pk>/edit/", views.position_edit, name="position_edit"),
+    path("employees/", views.employee_list, name="employee_list"),
+    path("employees/new/", views.employee_create, name="employee_create"),
+    path("employees/<int:pk>/", views.employee_detail, name="employee_detail"),
+    path("employees/<int:pk>/edit/", views.employee_edit, name="employee_edit"),
+    
 ]

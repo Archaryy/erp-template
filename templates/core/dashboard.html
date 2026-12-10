@@ -5,7 +5,7 @@
 <h1 class="text-2xl font-bold mb-4">Welcome, {{ user.get_username }}</h1>
 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
   {% if perms.core.access_hrd %}
-  <a href="{% url 'hrd:department_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md">HRD</a>
+  <a href="{% url 'hrd:employee_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md">HRD</a>
   {% endif %}
   {% if perms.core.access_sales %}
   <div class="bg-white p-6 rounded shadow">Sales (coming soon)</div>

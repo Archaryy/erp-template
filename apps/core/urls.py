@@ -8,8 +8,8 @@ urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("hrd/", views.hrd_home, name="hrd_home"),
     path("settings/", views.company_settings, name="company_settings"),
-        path("users/", views.user_list, name="user_list"),
+    path("users/", views.user_list, name="user_list"),
     path("users/new/", views.user_create, name="user_create"),
     path("users/<int:pk>/edit/", views.user_edit, name="user_edit"),
     path("audit/", views.audit_list, name="audit_list"),
-]
+   ]

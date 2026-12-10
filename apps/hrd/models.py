@@ -1,5 +1,5 @@
 from django.db import models
-
+from django.conf import settings
 
 class Department(models.Model):
     name = models.CharField(max_length=100, unique= True)
@@ -33,3 +33,36 @@ class Position(models.Model):
     
     def __str__(self):
         return f"{self.title} ({self.department})"
+
+
+class Employee(models.Model):
+    class Status(models.TextChoices):
+        PROBATION = "probation", "On probation"
+        ACTIVE = "active", "Active"
+        ON_LEAVE = "on_leave", "On leave"
+        RESIGNED = "resigned", "Resigned"
+        TERMINATED = "terminated", "Terminated"
+
+    employee_number = models.CharField(max_length=20, unique=True)
+    first_name = models.CharField(max_length=100)
+    last_name = models.CharField(max_length=100)
+    email = models.EmailField(unique=True)
+    phone = models.CharField(max_length=30, blank=True)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="employee")
+    department = models.ForeignKey(Department, on_delete=models.PROTECT, related_name="employees")
+    position = models.ForeignKey(Position, on_delete=models.PROTECT, related_name="employees")
+    manager = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True, related_name="reports")
+    hire_date = models.DateField(blank=False)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PROBATION)
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["last_name", "first_name"]
+
+    @property
+    def full_name(self):
+        return f"{self.first_name} {self.last_name}"
+
+    def __str__(self):
+        return f"{self.employee_number} {self.full_name}"

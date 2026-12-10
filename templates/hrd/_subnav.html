@@ -2,7 +2,7 @@
     {% if perms.hrd.view_department %}
     <a href="{% url 'hrd:department_list' %}" class="text-blue-600 hover:underline">Departments</a>
     {% endif %}
-    
     {% if perms.hrd.view_position %}<a href="{% url 'hrd:position_list' %}" class="text-blue-600 hover:underline">Positions</a>
-    {% endif %}  
+    {% endif %} 
+    {% if perms.hrd.view_employee %}<a href="{% url 'hrd:employee_list' %}" class="text-blue-600 hover:underline">Employees</a>{% endif %}
 </div>

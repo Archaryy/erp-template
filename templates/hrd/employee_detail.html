@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ employee.full_name }}{% endblock %}
+
+{% block content %}
+{% include "hrd/_subnav.html" %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">{{ employee.full_name }}</h1>
+  {% if perms.hrd.change_employee %}
+  <a href="{% url 'hrd:employee_edit' employee.pk %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Edit</a>
+  {% endif %}
+</div>
+
+<dl class="bg-white p-6 rounded shadow grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl">
+  <div><dt class="text-sm text-gray-500">Employee number</dt><dd>{{ employee.employee_number }}</dd></div>
+  <div><dt class="text-sm text-gray-500">Status</dt><dd>{{ employee.get_status_display }}</dd></div>
+  <div><dt class="text-sm text-gray-500">Email</dt><dd>{{ employee.email }}</dd></div>
+  <div><dt class="text-sm text-gray-500">Phone</dt><dd>{{ employee.phone|default:"-" }}</dd></div>
+  <div><dt class="text-sm text-gray-500">Department</dt><dd>{{ employee.department.name }}</dd></div>
+  <div><dt class="text-sm text-gray-500">Position</dt><dd>{{ employee.position.title }}</dd></div>
+  <div><dt class="text-sm text-gray-500">Manager</dt><dd>{{ employee.manager.full_name|default:"-" }}</dd></div>
+  <div><dt class="text-sm text-gray-500">Hire date</dt><dd>{{ employee.hire_date }}</dd></div>
+  <div><dt class="text-sm text-gray-500">Login account</dt><dd>{{ employee.user.username|default:"-" }}</dd></div>
+</dl>
+
+{% if employee.reports.exists %}
+<h2 class="text-lg font-bold mt-6 mb-2">Direct reports</h2>
+<ul class="bg-white p-4 rounded shadow max-w-3xl list-disc list-inside">
+  {% for r in employee.reports.all %}
+  <li><a href="{% url 'hrd:employee_detail' r.pk %}" class="text-blue-600 hover:underline">{{ r.full_name }}</a></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}
