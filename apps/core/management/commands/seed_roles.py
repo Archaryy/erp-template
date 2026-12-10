@@ -1,17 +1,21 @@
 from django.contrib.auth.models import Group, Permission
 from django.core.management.base import BaseCommand
 
-# role name -> list of permission "keys"
+HRD_VIEW = ["hrd.view_department"]
+HRD_EDIT = HRD_VIEW + ["hrd.add_department", "hrd.change_department"]
+HRD_ALL = HRD_EDIT + ["hrd.delete_department"]
+
+# role name -> list of "app.key"
 ROLES = {
-    "Super Admin": ["access_hrd", "access_sales", "access_marketing", "manage_users"],
-    "Company Admin": ["access_hrd", "access_sales", "access_marketing"],
-    "HR Manager": ["access_hrd"],
-    "HR Staff": ["access_hrd"],
-    "Sales Manager": ["access_sales", "access_marketing"],
-    "Sales Rep": ["access_sales", "access_marketing"],
-    "Marketing Manager": ["access_marketing", "access_sales"],
-    "Marketing Staff": ["access_marketing"],
-    "Finance": ["access_hrd", "access_sales", "access_marketing"],
+    "Super Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing", "core.manage_users"] + HRD_ALL,
+    "Company Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW,
+    "HR Manager": ["core.access_hrd"] + HRD_ALL,
+    "HR Staff": ["core.access_hrd"] + HRD_EDIT,
+    "Sales Manager": ["core.access_sales", "core.access_marketing"],
+    "Sales Rep": ["core.access_sales", "core.access_marketing"],
+    "Marketing Manager": ["core.access_marketing", "core.access_sales"],
+    "Marketing Staff": ["core.access_marketing"],
+    "Finance": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW,
     "Employee": [],
 }
 
@@ -20,11 +24,16 @@ class Command(BaseCommand):
     help = "Create the default roles (safe to run many times)."
 
     def handle(self, *args, **options):
-        for role_name, codenames in ROLES.items():
+        for role_name, keys in ROLES.items():
             group, created = Group.objects.get_or_create(name=role_name)
-            perms = Permission.objects.filter(
-                content_type__app_label="core", codename__in=codenames
-            )
+            perms = []
+            for key in keys:
+                app_label, codename = key.split(".")
+                perms.append(
+                    Permission.objects.get(
+                        content_type__app_label=app_label, codename=codename
+                    )
+                )
             group.permissions.set(perms)
             status = "created" if created else "updated"
-            self.stdout.write(f"{role_name}: {status} ({perms.count()} keys)")
+            self.stdout.write(f"{role_name}: {status} ({len(perms)} keys)")

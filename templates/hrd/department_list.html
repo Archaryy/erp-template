@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Departments{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">Departments</h1>
+  {% if perms.hrd.add_department %}
+  <a href="{% url 'hrd:department_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Add department</a>
+  {% endif %}
+</div>
+
+<table class="w-full bg-white rounded shadow text-left">
+  <thead class="border-b text-sm text-gray-500">
+    <tr>
+      <th class="p-3">Name</th>
+      <th class="p-3">Description</th>
+      <th class="p-3">Status</th>
+      <th class="p-3"></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for d in departments %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium">{{ d.name }}</td>
+      <td class="p-3">{{ d.description|default:"-" }}</td>
+      <td class="p-3">{% if d.is_active %}Active{% else %}<span class="text-red-600">Inactive</span>{% endif %}</td>
+      <td class="p-3 text-right">
+        {% if perms.hrd.change_department %}
+        <a href="{% url 'hrd:department_edit' d.pk %}" class="text-blue-600 hover:underline">Edit</a>
+        {% endif %}
+      </td>
+    </tr>
+    {% empty %}
+    <tr><td class="p-3 text-gray-500" colspan="4">No departments yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
