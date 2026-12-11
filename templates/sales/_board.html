@@ -1,0 +1,43 @@
+<div id="board">
+  {% if notice %}
+  <div class="mb-4 p-3 rounded {% if notice_level == 'error' %}bg-red-100 text-red-800{% else %}bg-green-100 text-green-800{% endif %}">{{ notice }}</div>
+  {% endif %}
+  <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
+    {% for col in columns %}
+    <div class="bg-slate-200 rounded p-2">
+      <div class="flex justify-between text-sm font-bold mb-2">
+        <span>{{ col.label }} ({{ col.cards|length }})</span>
+        <span class="font-normal">{{ company.currency }} {{ col.total|floatformat:"0g" }}</span>
+      </div>
+      {% for o in col.cards %}
+      <div class="bg-white rounded shadow p-3 mb-2 text-sm">
+        {% if can_move %}
+        <a href="{% url 'sales:opportunity_edit' o.pk %}" class="font-medium text-blue-600 hover:underline">{{ o.title }}</a>
+        {% else %}
+        <span class="font-medium">{{ o.title }}</span>
+        {% endif %}
+        <div class="text-gray-600">{{ o.customer.name }}</div>
+        <div>{{ company.currency }} {{ o.expected_value|floatformat:"2g" }}</div>
+        {% if o.expected_close_date %}<div class="text-xs text-gray-500">close {{ o.expected_close_date }}</div>{% endif %}
+        <div class="text-xs text-gray-500">{{ o.owner.username|default:"unowned" }}</div>
+        {% if can_move %}
+        <div class="flex flex-wrap gap-1 mt-2">
+          {% for target, label in o.moves %}
+          <form method="post" action="{% url 'sales:opportunity_move' o.pk %}"
+                hx-post="{% url 'sales:opportunity_move' o.pk %}" hx-target="#board" hx-swap="outerHTML">
+            {% csrf_token %}
+            <input type="hidden" name="to" value="{{ target }}">
+            <input type="hidden" name="from" value="{{ o.stage }}">
+            <button class="text-xs border border-slate-300 rounded px-2 py-0.5 hover:bg-slate-100">{{ label }}</button>
+          </form>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      {% empty %}
+      <div class="text-xs text-gray-500 p-2">Nothing here</div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+</div>

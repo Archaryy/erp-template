@@ -1,12 +1,23 @@
+from decimal import Decimal
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.http import require_POST
 
-from .forms import ContactForm, CustomerForm, ProductForm
-from .models import Contact, Customer, Product
-from .rules import visible_customers
+from .forms import (
+    ContactForm, CustomerForm, LeadConvertForm, LeadForm, OpportunityForm, ProductForm,
+)
+from .models import Contact, Customer, Lead, Opportunity, Product
+from .rules import (
+    STAGE_MOVES, allowed_targets, visible_customers, visible_leads, visible_opportunities,
+)
+from .services import LeadNotConvertible, convert_lead
+
+
 
 
 def can_assign_owner(user):
@@ -165,3 +176,190 @@ def product_edit(request, pk):
         "title": f"Edit {product.name}",
         "cancel_url": reverse("sales:product_list"),
     })
+
+# ---------- Leads ----------
+
+def save_owned(form, user, may_assign):
+    """Save a new record; the creator becomes the owner unless a manager picked someone."""
+    record = form.save(commit=False)
+    if not may_assign or record.owner is None:
+        record.owner = user
+    record.save()
+    return record
+
+
+@login_required
+@permission_required("sales.view_lead", raise_exception=True)
+def lead_list(request):
+    leads = visible_leads(request.user).select_related("owner")
+    q = request.GET.get("q", "").strip()
+    status = request.GET.get("status", "")
+    if q:
+        leads = leads.filter(
+            Q(first_name__icontains=q) | Q(last_name__icontains=q)
+            | Q(company__icontains=q) | Q(email__icontains=q)
+        )
+    if status in Lead.Status.values:
+        leads = leads.filter(status=status)
+    return render(request, "sales/lead_list.html", {
+        "leads": leads,
+        "statuses": Lead.Status.choices,
+        "q": q,
+        "status": status,
+    })
+
+
+@login_required
+@permission_required("sales.add_lead", raise_exception=True)
+def lead_create(request):
+    assign = request.user.has_perm("sales.view_all_lead")
+    form = LeadForm(request.POST or None, can_assign_owner=assign,
+                    initial={"owner": request.user.pk})
+    if request.method == "POST" and form.is_valid():
+        save_owned(form, request.user, assign)
+        messages.success(request, "Lead created.")
+        return redirect("sales:lead_list")
+    return render(request, "sales/form.html", {
+        "form": form, "title": "Add lead", "cancel_url": reverse("sales:lead_list"),
+    })
+
+
+@login_required
+@permission_required("sales.change_lead", raise_exception=True)
+def lead_edit(request, pk):
+    lead = get_object_or_404(visible_leads(request.user), pk=pk)
+    if lead.status == Lead.Status.CONVERTED:
+        messages.error(request, "This lead was already converted. Edit the opportunity instead.")
+        return redirect("sales:lead_list")
+    form = LeadForm(request.POST or None, instance=lead,
+                    can_assign_owner=request.user.has_perm("sales.view_all_lead"))
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Lead updated.")
+        return redirect("sales:lead_list")
+    return render(request, "sales/form.html", {
+        "form": form, "title": f"Edit {lead.full_name}", "cancel_url": reverse("sales:lead_list"),
+    })
+
+
+@login_required
+@permission_required(
+    ["sales.change_lead", "sales.add_customer", "sales.add_contact", "sales.add_opportunity"],
+    raise_exception=True,
+)
+def lead_convert(request, pk):
+    lead = get_object_or_404(visible_leads(request.user), pk=pk)
+    if lead.status in (Lead.Status.CONVERTED, Lead.Status.LOST):
+        messages.error(request, f"This lead is already {lead.get_status_display().lower()}.")
+        return redirect("sales:lead_list")
+    form = LeadConvertForm(request.POST or None, user=request.user, lead=lead)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            convert_lead(
+                lead,
+                fallback_owner=request.user,
+                customer=data["customer"],
+                new_customer_name=data["new_customer_name"],
+                title=data["title"],
+                expected_value=data["expected_value"],
+                expected_close_date=data["expected_close_date"],
+            )
+        except LeadNotConvertible as error:
+            messages.error(request, str(error))
+            return redirect("sales:lead_list")
+        messages.success(request, f"{lead.full_name} converted. The deal is on the pipeline board.")
+        return redirect("sales:opportunity_board")
+    return render(request, "sales/form.html", {
+        "form": form,
+        "title": f"Convert {lead.full_name} to an opportunity",
+        "cancel_url": reverse("sales:lead_list"),
+    })
+
+
+# ---------- Opportunities (the pipeline board) ----------
+
+def board_context(request, notice=None, level="success"):
+    opportunities = visible_opportunities(request.user).select_related("customer", "owner")
+    columns = []
+    for value, label in Opportunity.Stage.choices:
+        cards = [o for o in opportunities if o.stage == value]
+        for card in cards:
+            card.moves = STAGE_MOVES[card.stage]
+        columns.append({
+            "label": label,
+            "cards": cards,
+            "total": sum((o.expected_value for o in cards), Decimal("0")),
+        })
+    return {
+        "columns": columns,
+        "can_move": request.user.has_perm("sales.change_opportunity"),
+        "notice": notice,
+        "notice_level": level,
+    }
+
+
+@login_required
+@permission_required("sales.view_opportunity", raise_exception=True)
+def opportunity_board(request):
+    return render(request, "sales/opportunity_board.html", board_context(request))
+
+
+@login_required
+@permission_required("sales.add_opportunity", raise_exception=True)
+def opportunity_create(request):
+    assign = request.user.has_perm("sales.view_all_opportunity")
+    form = OpportunityForm(request.POST or None, user=request.user, can_assign_owner=assign,
+                           initial={"owner": request.user.pk})
+    if request.method == "POST" and form.is_valid():
+        save_owned(form, request.user, assign)
+        messages.success(request, "Opportunity created.")
+        return redirect("sales:opportunity_board")
+    return render(request, "sales/form.html", {
+        "form": form, "title": "Add opportunity", "cancel_url": reverse("sales:opportunity_board"),
+    })
+
+
+@login_required
+@permission_required("sales.change_opportunity", raise_exception=True)
+def opportunity_edit(request, pk):
+    opportunity = get_object_or_404(visible_opportunities(request.user), pk=pk)
+    form = OpportunityForm(request.POST or None, instance=opportunity, user=request.user,
+                           can_assign_owner=request.user.has_perm("sales.view_all_opportunity"))
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Opportunity updated.")
+        return redirect("sales:opportunity_board")
+    return render(request, "sales/form.html", {
+        "form": form, "title": f"Edit {opportunity.title}",
+        "cancel_url": reverse("sales:opportunity_board"),
+    })
+
+
+@login_required
+@permission_required("sales.change_opportunity", raise_exception=True)
+@require_POST
+def opportunity_move(request, pk):
+    visible = get_object_or_404(visible_opportunities(request.user), pk=pk)
+    target = request.POST.get("to", "")
+    seen_stage = request.POST.get("from", "")  # the stage this person was looking at
+    level = "success"
+    with transaction.atomic():
+        opportunity = Opportunity.objects.select_for_update().get(pk=visible.pk)
+        if opportunity.stage != seen_stage:
+            # Someone else moved it after this person loaded the board.
+            notice = (f'"{opportunity.title}" was already moved to '
+                      f'{opportunity.get_stage_display()} by someone else. Board refreshed.')
+            level = "error"
+        elif target not in allowed_targets(opportunity.stage):
+            notice = "That move isn't allowed."
+            level = "error"
+        else:
+            opportunity.stage = target
+            opportunity.save()
+            notice = f'"{opportunity.title}" moved to {opportunity.get_stage_display()}.'
+    if request.headers.get("HX-Request"):
+        # HTMX asked: send back just the refreshed board.
+        return render(request, "sales/_board.html", board_context(request, notice, level))
+    (messages.error if level == "error" else messages.success)(request, notice)
+    return redirect("sales:opportunity_board")

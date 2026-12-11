@@ -13,4 +13,6 @@ class SalesConfig(AppConfig):
             self.get_model("Customer"),
             self.get_model("Contact"),
             self.get_model("Product"),
+            self.get_model("Lead"),
+            self.get_model("Opportunity"),
         )

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Leads{% endblock %}
+
+{% block content %}
+{% include "sales/_subnav.html" %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">Leads</h1>
+  {% if perms.sales.add_lead %}
+  <a href="{% url 'sales:lead_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Add lead</a>
+  {% endif %}
+</div>
+
+{% if not perms.sales.view_all_lead %}
+<p class="text-sm text-gray-500 mb-3">Showing your leads only.</p>
+{% endif %}
+
+<form method="get" class="flex flex-wrap gap-3 mb-4 items-end">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search name, company, email"
+         class="border border-slate-300 rounded px-3 py-2 bg-white">
+  <select name="status" class="border border-slate-300 rounded px-3 py-2 bg-white">
+    <option value="">All statuses</option>
+    {% for value, label in statuses %}
+    <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Filter</button>
+  <a href="{% url 'sales:lead_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+</form>
+
+<table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr>
+      <th class="p-3">Name</th>
+      <th class="p-3">Company</th>
+      <th class="p-3">Source</th>
+      <th class="p-3">Status</th>
+      <th class="p-3">Owner</th>
+      <th class="p-3"></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for l in leads %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium">{{ l.full_name }}</td>
+      <td class="p-3">{{ l.company|default:"-" }}</td>
+      <td class="p-3">{{ l.get_source_display }}</td>
+      <td class="p-3">{{ l.get_status_display }}</td>
+      <td class="p-3">{{ l.owner.username|default:"-" }}</td>
+      <td class="p-3 text-right whitespace-nowrap">
+        {% if l.status != "converted" %}
+          {% if perms.sales.change_lead %}<a href="{% url 'sales:lead_edit' l.pk %}" class="text-blue-600 hover:underline">Edit</a>{% endif %}
+          {% if l.status != "lost" and perms.sales.add_opportunity %}<a href="{% url 'sales:lead_convert' l.pk %}" class="ml-3 text-green-700 hover:underline">Convert</a>{% endif %}
+        {% else %}
+          <span class="text-gray-400">converted</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% empty %}
+    <tr><td class="p-3 text-gray-500" colspan="6">No leads found.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

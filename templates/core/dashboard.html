@@ -22,6 +22,9 @@
     <div class="text-sm text-gray-600">{{ sales_stats.active }} active customers{% if not sales_stats.all %} (yours){% endif %}</div>
     <div class="text-sm text-gray-600">{{ sales_stats.prospects }} prospects{% if not sales_stats.all %} (yours){% endif %}</div>
     {% endif %}
+    {% if sales_stats.open_deals is not None %}
+    <div class="text-sm text-gray-600">{{ sales_stats.open_deals }} open deals ({{ company.currency }} {{ sales_stats.pipeline|floatformat:"0g" }})</div>
+    {% endif %}
   </a>
   {% else %}
   <div class="bg-white p-6 rounded shadow">Sales (coming soon)</div>

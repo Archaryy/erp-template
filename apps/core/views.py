@@ -45,6 +45,19 @@ def dashboard(request):
             "prospects": customers.filter(status=Customer.Status.PROSPECT).count(),
             "all": request.user.has_perm("sales.view_all_customer"),
         }
+        if request.user.has_perm("sales.view_opportunity"):
+            from django.db.models import Sum
+
+            from apps.sales.models import Opportunity
+            from apps.sales.rules import visible_opportunities
+
+            open_deals = visible_opportunities(request.user).exclude(
+                stage__in=[Opportunity.Stage.WON, Opportunity.Stage.LOST]
+            )
+            context["sales_stats"]["open_deals"] = open_deals.count()
+            context["sales_stats"]["pipeline"] = (
+                open_deals.aggregate(total=Sum("expected_value"))["total"] or 0
+            )
     return render(request, "core/dashboard.html", context)
 
 @login_required
