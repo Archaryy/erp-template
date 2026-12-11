@@ -27,6 +27,7 @@ On Mac or Linux, activate with `source .venv/bin/activate` and use `python3`.
 - Audit log (who changed what, when)
 - HRD: departments, positions, employees (search and filters), leave types, leave requests with manager/HR approval
 - Self-service: "My leave" and "My profile" for every employee
+- Sales: customers and contacts, with an owner. Reps see only their own customers; managers see all
 
 ## Run the tests
 

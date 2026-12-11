@@ -15,7 +15,17 @@
   </a>
   {% endif %}
   {% if perms.core.access_sales %}
+  {% if perms.sales.view_customer %}
+  <a href="{% url 'sales:customer_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
+    <div class="font-bold mb-2">Sales</div>
+    {% if sales_stats %}
+    <div class="text-sm text-gray-600">{{ sales_stats.active }} active customers{% if not sales_stats.all %} (yours){% endif %}</div>
+    <div class="text-sm text-gray-600">{{ sales_stats.prospects }} prospects{% if not sales_stats.all %} (yours){% endif %}</div>
+    {% endif %}
+  </a>
+  {% else %}
   <div class="bg-white p-6 rounded shadow">Sales (coming soon)</div>
+  {% endif %}
   {% endif %}
   {% if perms.core.access_marketing %}
   <div class="bg-white p-6 rounded shadow">Marketing (coming soon)</div>

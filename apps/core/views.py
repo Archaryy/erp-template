@@ -35,6 +35,16 @@ def dashboard(request):
                 end_date__gte=today,
             ).count(),
         }
+    if request.user.has_perm("sales.view_customer"):
+        from apps.sales.models import Customer
+        from apps.sales.rules import visible_customers
+
+        customers = visible_customers(request.user)
+        context["sales_stats"] = {
+            "active": customers.filter(status=Customer.Status.ACTIVE).count(),
+            "prospects": customers.filter(status=Customer.Status.PROSPECT).count(),
+            "all": request.user.has_perm("sales.view_all_customer"),
+        }
     return render(request, "core/dashboard.html", context)
 
 @login_required

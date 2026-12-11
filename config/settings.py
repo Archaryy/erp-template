@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'apps.core',
     'apps.hrd',
+    'apps.sales',
 ]
 
 MIDDLEWARE = [

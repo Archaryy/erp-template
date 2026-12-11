@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Customers{% endblock %}
+
+{% block content %}
+{% include "sales/_subnav.html" %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">Customers</h1>
+  {% if perms.sales.add_customer %}
+  <a href="{% url 'sales:customer_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Add customer</a>
+  {% endif %}
+</div>
+
+{% if not perms.sales.view_all_customer %}
+<p class="text-sm text-gray-500 mb-3">Showing your customers only.</p>
+{% endif %}
+
+<form method="get" class="flex flex-wrap gap-3 mb-4 items-end">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search name, email, industry"
+         class="border border-slate-300 rounded px-3 py-2 bg-white">
+  <select name="status" class="border border-slate-300 rounded px-3 py-2 bg-white">
+    <option value="">All statuses</option>
+    {% for value, label in statuses %}
+    <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Filter</button>
+  <a href="{% url 'sales:customer_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+</form>
+
+<table class="w-full bg-white rounded shadow text-left">
+  <thead class="border-b text-sm text-gray-500">
+    <tr>
+      <th class="p-3">Name</th>
+      <th class="p-3">Industry</th>
+      <th class="p-3">Status</th>
+      <th class="p-3">Owner</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for c in customers %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium"><a href="{% url 'sales:customer_detail' c.pk %}" class="text-blue-600 hover:underline">{{ c.name }}</a></td>
+      <td class="p-3">{{ c.industry|default:"-" }}</td>
+      <td class="p-3">{{ c.get_status_display }}</td>
+      <td class="p-3">{{ c.owner.username|default:"-" }}</td>
+    </tr>
+    {% empty %}
+    <tr><td class="p-3 text-gray-500" colspan="4">No customers found.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}
