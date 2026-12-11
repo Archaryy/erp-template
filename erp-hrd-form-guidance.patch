@@ -1,0 +1,365 @@
+From cf1379674d0d845f2262ef6d8a3e5af5b5f60312 Mon Sep 17 00:00:00 2001
+From: Patch <patch@example.invalid>
+Date: Fri, 11 Dec 2026 02:54:19 +0000
+Subject: [PATCH 1/2] HRD forms: guide the user instead of only validating
+ afterwards
+
+- Position dropdown reloads (HTMX) to the chosen department's active positions
+- Department, position and manager lists offer only active/current choices
+- "User" lists only logins not yet linked to an employee
+- "Create a login" hides the User dropdown and shows the role picker
+- Users list shows the linked employee, or a "Create employee record" link
+  that opens the add-employee form pre-filled from that login
+- Tests for the options endpoint, filtered dropdowns and the prefill
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01DHa9FEKwVivjYvvtAnJ74V
+---
+ apps/core/views.py                   |  2 +-
+ apps/hrd/forms.py                    | 56 +++++++++++++++++++++++++++-
+ apps/hrd/tests.py                    | 40 ++++++++++++++++++++
+ apps/hrd/urls.py                     |  1 +
+ apps/hrd/views.py                    | 28 ++++++++++++++
+ templates/base.html                  |  1 +
+ templates/core/user_list.html        |  8 ++++
+ templates/hrd/_position_options.html |  2 +
+ templates/hrd/form.html              | 17 +++++++++
+ 9 files changed, 153 insertions(+), 2 deletions(-)
+ create mode 100644 templates/hrd/_position_options.html
+
+diff --git a/apps/core/views.py b/apps/core/views.py
+index fee6789..5c00edf 100644
+--- a/apps/core/views.py
++++ b/apps/core/views.py
+@@ -56,7 +56,7 @@ def company_settings(request):
+ 
+ @manage_users_required
+ def user_list(request):
+-    users = User.objects.prefetch_related("groups").order_by("username")
++    users = User.objects.select_related("employee").prefetch_related("groups").order_by("username")
+     return render(request, "core/user_list.html", {"users": users})
+ 
+ 
+diff --git a/apps/hrd/forms.py b/apps/hrd/forms.py
+index 69325d2..8e7f54f 100644
+--- a/apps/hrd/forms.py
++++ b/apps/hrd/forms.py
+@@ -4,12 +4,19 @@ import secrets
+ from django import forms
+ from django.contrib.auth.models import Group, User
+ from django.db import transaction
++from django.db.models import Q
++from django.urls import reverse_lazy
+ 
+ from .models import (
+     Department, Employee, LeaveRequest, LeaveType, Position,
+ )
+ 
+ 
++def active_or_current(queryset, current_pk):
++    """Active records, plus the one already chosen (so editing never loses it)."""
++    return queryset.filter(Q(is_active=True) | Q(pk=current_pk))
++
++
+ class DepartmentForm(forms.ModelForm):
+     class Meta:
+         model = Department
+@@ -27,12 +34,57 @@ class EmployeeForm(forms.ModelForm):
+         model = Employee
+         fields = [
+             "employee_number", "first_name", "last_name", "email", "phone",
+-            "department", "position", "manager", "user", "hire_date", "status",
++            "department", "position", "manager", "hire_date", "status", "user",
+         ]
+         widgets = {
+             "hire_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
++            # When the department changes, ask the server for that department's positions.
++            "department": forms.Select(attrs={
++                "hx-get": reverse_lazy("hrd:position_options"),
++                "hx-target": "#id_position",
++                "hx-trigger": "change",
++            }),
+         }
+ 
++    def __init__(self, *args, **kwargs):
++        super().__init__(*args, **kwargs)
++        current = self.instance
++
++        self.fields["department"].queryset = active_or_current(
++            Department.objects.all(), current.department_id
++        )
++
++        # Positions: only those of the chosen department.
++        dept_id = (
++            self.data.get("department")
++            or self.initial.get("department")
++            or current.department_id
++        )
++        if str(dept_id).isdigit():
++            self.fields["position"].queryset = active_or_current(
++                Position.objects.filter(department_id=dept_id), current.position_id
++            )
++        else:
++            self.fields["position"].queryset = Position.objects.none()
++        # Same blank label as the HTMX-swapped list (hrd/_position_options.html).
++        self.fields["position"].empty_label = "---------"
++
++        # Managers: people still working here, never the person themselves.
++        managers = Employee.objects.exclude(
++            status__in=[Employee.Status.RESIGNED, Employee.Status.TERMINATED]
++        )
++        if current.manager_id:
++            managers = Employee.objects.filter(Q(pk__in=managers) | Q(pk=current.manager_id))
++        if current.pk:
++            managers = managers.exclude(pk=current.pk)
++        self.fields["manager"].queryset = managers
++
++        # Logins: only those not yet linked to an employee.
++        users = User.objects.filter(employee__isnull=True)
++        if current.user_id:
++            users = User.objects.filter(Q(employee__isnull=True) | Q(pk=current.user_id))
++        self.fields["user"].queryset = users.order_by("username")
++
+     def clean(self):
+         cleaned = super().clean()
+         department = cleaned.get("department")
+@@ -47,6 +99,7 @@ class EmployeeForm(forms.ModelForm):
+             raise forms.ValidationError("An employee cannot be their own manager.")
+         return manager
+ 
++
+ class EmployeeCreateForm(EmployeeForm):
+     """Add-employee form, with an optional 'create a login' section."""
+ 
+@@ -105,6 +158,7 @@ class EmployeeCreateForm(EmployeeForm):
+         self.created_login = (username, password)
+         return employee
+ 
++
+ class LeaveTypeForm(forms.ModelForm):
+     class Meta:
+         model = LeaveType
+diff --git a/apps/hrd/tests.py b/apps/hrd/tests.py
+index 07d52d3..d6a6362 100644
+--- a/apps/hrd/tests.py
++++ b/apps/hrd/tests.py
+@@ -173,6 +173,46 @@ class EmployeeTests(HrdTestCase):
+         self.assertEqual(response.status_code, 200)
+         self.assertFalse(Employee.objects.exists())
+ 
++    def test_position_options_lists_only_that_departments_active_positions(self):
++        Position.objects.create(title="Accountant", department=self.other_dept)
++        Position.objects.create(title="Old Role", department=self.dept, is_active=False)
++        self.login_with("view_employee", "add_employee")
++        response = self.client.get(reverse("hrd:position_options"), {"department": self.dept.pk})
++        self.assertContains(response, "Sales Rep")
++        self.assertNotContains(response, "Accountant")
++        self.assertNotContains(response, "Old Role")
++
++    def test_position_options_needs_permission(self):
++        self.login_with("view_employee")  # can look, but not add or change
++        response = self.client.get(reverse("hrd:position_options"), {"department": self.dept.pk})
++        self.assertEqual(response.status_code, 403)
++
++    def test_form_offers_only_unlinked_users(self):
++        linked = User.objects.create_user("linkeduser", password="x")
++        User.objects.create_user("freeuser", password="x")
++        zed = self.make_employee("E9", "Zed", "zed@example.com")
++        zed.user = linked
++        zed.save()
++        self.login_with("view_employee", "add_employee")
++        response = self.client.get(reverse("hrd:employee_create"))
++        self.assertContains(response, "freeuser")
++        self.assertNotContains(response, "linkeduser")
++
++    def test_form_hides_inactive_departments(self):
++        Department.objects.create(name="Closed Dept", is_active=False)
++        self.login_with("view_employee", "add_employee")
++        response = self.client.get(reverse("hrd:employee_create"))
++        self.assertNotContains(response, "Closed Dept")
++
++    def test_create_form_can_be_prefilled_from_a_user(self):
++        user = User.objects.create_user(
++            "pre", password="x", email="pre@example.com", first_name="Pre", last_name="Fill"
++        )
++        self.login_with("view_employee", "add_employee")
++        response = self.client.get(reverse("hrd:employee_create"), {"user": user.pk})
++        self.assertContains(response, "pre@example.com")
++
++
+ class LeaveTests(HrdTestCase):
+     def setUp(self):
+         self.dept = Department.objects.create(name="Sales")
+diff --git a/apps/hrd/urls.py b/apps/hrd/urls.py
+index 1bd645f..9cfc1a4 100644
+--- a/apps/hrd/urls.py
++++ b/apps/hrd/urls.py
+@@ -12,6 +12,7 @@ urlpatterns = [
+     path("positions/<int:pk>/edit/", views.position_edit, name="position_edit"),
+     path("employees/", views.employee_list, name="employee_list"),
+     path("employees/new/", views.employee_create, name="employee_create"),
++    path("employees/position-options/", views.position_options, name="position_options"),
+     path("employees/<int:pk>/", views.employee_detail, name="employee_detail"),
+     path("employees/<int:pk>/edit/", views.employee_edit, name="employee_edit"),
+     path("leave/types/", views.leavetype_list, name="leavetype_list"),
+diff --git a/apps/hrd/views.py b/apps/hrd/views.py
+index 4813bd0..7f6a12a 100644
+--- a/apps/hrd/views.py
++++ b/apps/hrd/views.py
+@@ -2,6 +2,7 @@ from datetime import date
+ 
+ from django.contrib import messages
+ from django.contrib.auth.decorators import login_required, permission_required
++from django.contrib.auth.models import User
+ from django.core.exceptions import PermissionDenied
+ from django.db.models import Q
+ from django.shortcuts import get_object_or_404, redirect, render
+@@ -120,8 +121,21 @@ def employee_detail(request, pk):
+ @login_required
+ @permission_required("hrd.add_employee", raise_exception=True)
+ def employee_create(request):
++    # Coming from the Users list ("Create employee record"): prefill from that login.
++    initial = {}
++    user_id = request.GET.get("user", "")
++    if user_id.isdigit():
++        linked_user = User.objects.filter(pk=user_id, employee__isnull=True).first()
++        if linked_user:
++            initial = {
++                "user": linked_user.pk,
++                "first_name": linked_user.first_name,
++                "last_name": linked_user.last_name,
++                "email": linked_user.email,
++            }
+     form = EmployeeCreateForm(
+         request.POST or None,
++        initial=initial,
+         can_create_login=request.user.has_perm("hrd.create_employee_login"),
+     )
+     if request.method == "POST" and form.is_valid():
+@@ -299,6 +313,20 @@ def leave_all(request):
+         "status": status,
+     })
+ 
++@login_required
++def position_options(request):
++    """Returns just the <option> tags for one department (used by HTMX)."""
++    user = request.user
++    if not (user.has_perm("hrd.add_employee") or user.has_perm("hrd.change_employee")):
++        raise PermissionDenied
++    dept = request.GET.get("department", "")
++    if dept.isdigit():
++        positions = Position.objects.filter(department_id=dept, is_active=True)
++    else:
++        positions = Position.objects.none()
++    return render(request, "hrd/_position_options.html", {"positions": positions})
++
++
+ @login_required
+ def my_profile(request):
+     employee = current_employee(request.user)
+diff --git a/templates/base.html b/templates/base.html
+index 1668ff6..150ff6f 100644
+--- a/templates/base.html
++++ b/templates/base.html
+@@ -5,6 +5,7 @@
+   <meta name="viewport" content="width=device-width, initial-scale=1">
+   <title>{% block title %}ERP{% endblock %}</title>
+   <script src="https://cdn.tailwindcss.com"></script>
++  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+   <style>
+     form p { margin-bottom: 0.9rem; }
+     form label { display: block; font-weight: 500; margin-bottom: 0.25rem; }
+diff --git a/templates/core/user_list.html b/templates/core/user_list.html
+index e470df0..5dea9d0 100644
+--- a/templates/core/user_list.html
++++ b/templates/core/user_list.html
+@@ -13,6 +13,7 @@
+       <th class="p-3">Username</th>
+       <th class="p-3">Name</th>
+       <th class="p-3">Role</th>
++      <th class="p-3">Employee</th>
+       <th class="p-3">Status</th>
+       <th class="p-3"></th>
+     </tr>
+@@ -23,6 +24,13 @@
+       <td class="p-3">{{ u.username }}{% if u.is_superuser %} <span class="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded">superuser</span>{% endif %}</td>
+       <td class="p-3">{{ u.get_full_name|default:"-" }}</td>
+       <td class="p-3">{% for g in u.groups.all %}{{ g.name }}{% empty %}-{% endfor %}</td>
++      <td class="p-3">
++        {% if u.employee %}
++        <a href="{% url 'hrd:employee_detail' u.employee.pk %}" class="text-blue-600 hover:underline">{{ u.employee.full_name }}</a>
++        {% elif perms.hrd.add_employee %}
++        <a href="{% url 'hrd:employee_create' %}?user={{ u.pk }}" class="text-blue-600 hover:underline">Create employee record</a>
++        {% else %}-{% endif %}
++      </td>
+       <td class="p-3">{% if u.is_active %}Active{% else %}<span class="text-red-600">Disabled</span>{% endif %}</td>
+       <td class="p-3 text-right"><a href="{% url 'core:user_edit' u.pk %}" class="text-blue-600 hover:underline">Edit</a></td>
+     </tr>
+diff --git a/templates/hrd/_position_options.html b/templates/hrd/_position_options.html
+new file mode 100644
+index 0000000..a5a9516
+--- /dev/null
++++ b/templates/hrd/_position_options.html
+@@ -0,0 +1,2 @@
++<option value="">---------</option>
++{% for p in positions %}<option value="{{ p.pk }}">{{ p.title }}</option>{% endfor %}
+diff --git a/templates/hrd/form.html b/templates/hrd/form.html
+index e13eb04..04ec6a4 100644
+--- a/templates/hrd/form.html
++++ b/templates/hrd/form.html
+@@ -14,4 +14,21 @@
+     <a href="{{ cancel_url }}" class="px-4 py-2 text-gray-600 hover:underline">Cancel</a>
+   </div>
+ </form>
++
++<script>
++  // Add-employee form: "Create a login" replaces "pick an existing user".
++  const box = document.getElementById("id_create_login");
++  if (box) {
++    const userField = document.getElementById("id_user");
++    const userRow = userField.closest("p");
++    const roleRow = document.getElementById("id_role").closest("p");
++    function sync() {
++      userRow.style.display = box.checked ? "none" : "";
++      roleRow.style.display = box.checked ? "" : "none";
++      if (box.checked) userField.value = "";
++    }
++    box.addEventListener("change", sync);
++    sync();
++  }
++</script>
+ {% endblock %}
+\ No newline at end of file
+-- 
+2.43.0
+
+
+From 60034ea24bc5707fde40f873c5f354d94820831c Mon Sep 17 00:00:00 2001
+From: Patch <patch@example.invalid>
+Date: Fri, 11 Dec 2026 02:54:19 +0000
+Subject: [PATCH 2/2] Ignore __pycache__, *.pyc, db.sqlite3 and .env
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01DHa9FEKwVivjYvvtAnJ74V
+---
+ .gitignore | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/.gitignore b/.gitignore
+index 1589e74..3e3d115 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,3 +1,8 @@
+ .venv
+ .vscode
+-login.txt
+\ No newline at end of file
++login.txt
++# Python / Django artefacts (never commit these)
++__pycache__/
++*.pyc
++db.sqlite3
++.env
+-- 
+2.43.0
+
