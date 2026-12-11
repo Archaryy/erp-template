@@ -1,0 +1,336 @@
+from datetime import date
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required, permission_required
+from django.contrib.auth.models import User
+from django.core.exceptions import PermissionDenied
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from .forms import (
+    DepartmentForm, EmployeeCreateForm, EmployeeForm, LeaveRequestForm,
+    LeaveTypeForm, PositionForm,
+)
+from .models import Department, Employee, LeaveRequest, LeaveType, Position
+from .rules import can_review
+from apps.core.models import CompanyProfile
+
+@login_required
+@permission_required("hrd.view_department", raise_exception=True)
+def department_list(request):
+    return render(request, "hrd/department_list.html", {"departments": Department.objects.all()})
+
+
+@login_required
+@permission_required("hrd.add_department", raise_exception=True)
+def department_create(request):
+    form = DepartmentForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Department created.")
+        return redirect("hrd:department_list")
+    return render(request, "hrd/department_form.html", {"form": form, "title": "Add department"})
+
+
+@login_required
+@permission_required("hrd.change_department", raise_exception=True)
+def department_edit(request, pk):
+    department = get_object_or_404(Department, pk=pk)
+    form = DepartmentForm(request.POST or None, instance=department)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Department updated.")
+        return redirect("hrd:department_list")
+    return render(
+        request,
+        "hrd/department_form.html",
+        {"form": form, "title": f"Edit {department.name}"},
+    )
+    
+@login_required
+@permission_required("hrd.view_position", raise_exception=True)
+def position_list(request):
+    positions = Position.objects.select_related("department")
+    return render(request, "hrd/position_list.html", {"positions": positions})
+
+@login_required
+@permission_required("hrd.add_position", raise_exception=True)
+def position_create(request):
+    form = PositionForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Position created.")
+        return redirect("hrd:position_list")
+    return render(request, "hrd/position_form.html", {"form": form, "title": "Add position"})
+
+@login_required
+@permission_required("hrd.change_position", raise_exception=True)
+def position_edit(request, pk):
+    position = get_object_or_404(Position, pk=pk)
+    form = PositionForm(request.POST or None, instance=position)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Position updated.")
+        return redirect("hrd:position_list")
+    return render(
+        request,
+        "hrd/position_form.html",
+        {"form": form, "title": f"Edit {position.title}"},
+    )
+
+@login_required
+@permission_required("hrd.view_employee", raise_exception=True)
+def employee_list(request):
+    employees = Employee.objects.select_related("department", "position")
+    q = request.GET.get("q", "").strip()
+    dept = request.GET.get("department", "")
+    status = request.GET.get("status", "")
+    if q:
+        employees = employees.filter(
+            Q(first_name__icontains=q)
+            | Q(last_name__icontains=q)
+            | Q(employee_number__icontains=q)
+            | Q(email__icontains=q)
+        )
+    if dept.isdigit():
+        employees = employees.filter(department_id=dept)
+    if status in Employee.Status.values:
+        employees = employees.filter(status=status)
+    return render(request, "hrd/employee_list.html", {
+        "employees": employees,
+        "departments": Department.objects.all(),
+        "statuses": Employee.Status.choices,
+        "q": q,
+        "dept": dept,
+        "status": status,
+    })
+
+
+@login_required
+@permission_required("hrd.view_employee", raise_exception=True)
+def employee_detail(request, pk):
+    employee = get_object_or_404(
+        Employee.objects.select_related("department", "position", "manager"), pk=pk
+    )
+    return render(request, "hrd/employee_detail.html", {"employee": employee})
+
+
+@login_required
+@permission_required("hrd.add_employee", raise_exception=True)
+def employee_create(request):
+    # Coming from the Users list ("Create employee record"): prefill from that login.
+    initial = {}
+    user_id = request.GET.get("user", "")
+    if user_id.isdigit():
+        linked_user = User.objects.filter(pk=user_id, employee__isnull=True).first()
+        if linked_user:
+            initial = {
+                "user": linked_user.pk,
+                "first_name": linked_user.first_name,
+                "last_name": linked_user.last_name,
+                "email": linked_user.email,
+            }
+    form = EmployeeCreateForm(
+        request.POST or None,
+        initial=initial,
+        can_create_login=request.user.has_perm("hrd.create_employee_login"),
+    )
+    if request.method == "POST" and form.is_valid():
+        employee = form.save()
+        if form.created_login:
+            username, password = form.created_login
+            messages.success(
+                request,
+                f"Login created for {employee.full_name}. Username: {username} | "
+                f"Temporary password: {password} | Shown only once. "
+                f"Ask them to change it under 'Password'.",
+            )
+        else:
+            messages.success(request, "Employee created.")
+        return redirect("hrd:employee_detail", pk=employee.pk)
+    return render(request, "hrd/form.html", {
+        "form": form,
+        "title": "Add employee",
+        "cancel_url": reverse("hrd:employee_list"),
+    })
+
+@login_required
+@permission_required("hrd.change_employee", raise_exception=True)
+def employee_edit(request, pk):
+    employee = get_object_or_404(Employee, pk=pk)
+    form = EmployeeForm(request.POST or None, instance=employee)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Employee updated.")
+        return redirect("hrd:employee_detail", pk=employee.pk)
+    return render(request, "hrd/form.html", {
+        "form": form,
+        "title": f"Edit {employee.full_name}",
+        "cancel_url": reverse("hrd:employee_detail", args=[employee.pk]),
+    })
+
+
+@login_required
+@permission_required("hrd.view_leavetype", raise_exception=True)
+def leavetype_list(request):
+    return render(request, "hrd/leavetype_list.html", {"leavetypes": LeaveType.objects.all()})
+
+
+@login_required
+@permission_required("hrd.add_leavetype", raise_exception=True)
+def leavetype_create(request):
+    form = LeaveTypeForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Leave type created.")
+        return redirect("hrd:leavetype_list")
+    return render(request, "hrd/form.html", {
+        "form": form, "title": "Add leave type",
+        "cancel_url": reverse("hrd:leavetype_list"),
+    })
+
+
+@login_required
+@permission_required("hrd.change_leavetype", raise_exception=True)
+def leavetype_edit(request, pk):
+    leavetype = get_object_or_404(LeaveType, pk=pk)
+    form = LeaveTypeForm(request.POST or None, instance=leavetype)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Leave type updated.")
+        return redirect("hrd:leavetype_list")
+    return render(request, "hrd/form.html", {
+        "form": form, "title": f"Edit {leavetype.name}",
+        "cancel_url": reverse("hrd:leavetype_list"),
+    })
+
+
+def current_employee(user):
+    """The Employee record linked to this login, or None."""
+    return getattr(user, "employee", None)
+
+
+@login_required
+def my_leave(request):
+    employee = current_employee(request.user)
+    context = {
+        "employee": employee,
+        "is_approver": (
+            request.user.has_perm("hrd.approve_leaverequest")
+            or Employee.objects.filter(manager__user=request.user).exists()
+        ),
+    }
+    if employee:
+        used = {}
+        approved = employee.leave_requests.filter(
+            status=LeaveRequest.Status.APPROVED, start_date__year=date.today().year
+        )
+        for leave in approved:
+            used[leave.leave_type_id] = used.get(leave.leave_type_id, 0) + leave.days
+        context["balances"] = [
+            {"type": t, "used": used.get(t.pk, 0), "left": t.days_per_year - used.get(t.pk, 0)}
+            for t in LeaveType.objects.filter(is_active=True)
+        ]
+        context["leave_requests"] = employee.leave_requests.select_related("leave_type")
+    return render(request, "hrd/my_leave.html", context)
+
+
+@login_required
+def leave_create(request):
+    employee = current_employee(request.user)
+    if employee is None:
+        messages.error(request, "Your login is not linked to an employee record. Ask HR.")
+        return redirect("hrd:my_leave")
+    form = LeaveRequestForm(request.POST or None, employee=employee)
+    if request.method == "POST" and form.is_valid():
+        leave = form.save(commit=False)
+        leave.employee = employee
+        leave.save()
+        messages.success(request, "Leave request sent.")
+        return redirect("hrd:my_leave")
+    return render(request, "hrd/form.html", {
+        "form": form, "title": "Request leave",
+        "cancel_url": reverse("hrd:my_leave"),
+    })
+
+
+@login_required
+@require_POST
+def leave_cancel(request, pk):
+    leave = get_object_or_404(LeaveRequest, pk=pk, employee__user=request.user)
+    if leave.status == LeaveRequest.Status.PENDING:
+        leave.status = LeaveRequest.Status.CANCELLED
+        leave.save()
+        messages.success(request, "Request cancelled.")
+    return redirect("hrd:my_leave")
+
+
+@login_required
+def leave_approvals(request):
+    pending = LeaveRequest.objects.filter(
+        status=LeaveRequest.Status.PENDING
+    ).select_related("employee", "leave_type")
+    if not CompanyProfile.load().allow_self_approval:
+        pending = pending.exclude(employee__user=request.user)
+    if not request.user.has_perm("hrd.approve_leaverequest"):
+        pending = pending.filter(employee__manager__user=request.user)
+    return render(request, "hrd/leave_approvals.html", {"pending": pending})
+
+@login_required
+@require_POST
+def leave_review(request, pk):
+    leave = get_object_or_404(LeaveRequest.objects.select_related("employee__manager"), pk=pk)
+    if not can_review(request.user, leave):
+        raise PermissionDenied
+    action = request.POST.get("action")
+    if leave.status != LeaveRequest.Status.PENDING or action not in ("approve", "reject"):
+        messages.error(request, "This request can't be reviewed.")
+        return redirect("hrd:leave_approvals")
+    leave.status = (
+        LeaveRequest.Status.APPROVED if action == "approve" else LeaveRequest.Status.REJECTED
+    )
+    leave.reviewed_by = request.user
+    leave.reviewed_at = timezone.now()
+    leave.review_note = request.POST.get("note", "").strip()
+    leave.save()
+    messages.success(request, f"Request {leave.get_status_display().lower()}.")
+    return redirect("hrd:leave_approvals")
+
+
+@login_required
+@permission_required("hrd.view_leaverequest", raise_exception=True)
+def leave_all(request):
+    leave_requests = LeaveRequest.objects.select_related("employee", "leave_type")
+    status = request.GET.get("status", "")
+    if status in LeaveRequest.Status.values:
+        leave_requests = leave_requests.filter(status=status)
+    return render(request, "hrd/leave_all.html", {
+        "leave_requests": leave_requests,
+        "statuses": LeaveRequest.Status.choices,
+        "status": status,
+    })
+
+@login_required
+def position_options(request):
+    """Returns just the <option> tags for one department (used by HTMX)."""
+    user = request.user
+    if not (user.has_perm("hrd.add_employee") or user.has_perm("hrd.change_employee")):
+        raise PermissionDenied
+    dept = request.GET.get("department", "")
+    if dept.isdigit():
+        positions = Position.objects.filter(department_id=dept, is_active=True)
+    else:
+        positions = Position.objects.none()
+    return render(request, "hrd/_position_options.html", {"positions": positions})
+
+
+@login_required
+def my_profile(request):
+    employee = current_employee(request.user)
+    if employee is None:
+        messages.error(request, "Your login is not linked to an employee record. Ask HR.")
+        return redirect("hrd:my_leave")
+    return render(request, "hrd/employee_detail.html", {"employee": employee})
