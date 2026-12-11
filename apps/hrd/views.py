@@ -10,7 +10,8 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .forms import (
-    DepartmentForm, EmployeeForm, LeaveRequestForm, LeaveTypeForm, PositionForm,
+    DepartmentForm, EmployeeCreateForm, EmployeeForm, LeaveRequestForm,
+    LeaveTypeForm, PositionForm,
 )
 from .models import Department, Employee, LeaveRequest, LeaveType, Position
 from .rules import can_review
@@ -119,17 +120,28 @@ def employee_detail(request, pk):
 @login_required
 @permission_required("hrd.add_employee", raise_exception=True)
 def employee_create(request):
-    form = EmployeeForm(request.POST or None)
+    form = EmployeeCreateForm(
+        request.POST or None,
+        can_create_login=request.user.has_perm("hrd.create_employee_login"),
+    )
     if request.method == "POST" and form.is_valid():
         employee = form.save()
-        messages.success(request, "Employee created.")
+        if form.created_login:
+            username, password = form.created_login
+            messages.success(
+                request,
+                f"Login created for {employee.full_name}. Username: {username} | "
+                f"Temporary password: {password} | Shown only once. "
+                f"Ask them to change it under 'Password'.",
+            )
+        else:
+            messages.success(request, "Employee created.")
         return redirect("hrd:employee_detail", pk=employee.pk)
     return render(request, "hrd/form.html", {
         "form": form,
         "title": "Add employee",
         "cancel_url": reverse("hrd:employee_list"),
     })
-
 
 @login_required
 @permission_required("hrd.change_employee", raise_exception=True)

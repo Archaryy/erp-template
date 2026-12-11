@@ -59,6 +59,7 @@ class Employee(models.Model):
 
     class Meta:
         ordering = ["last_name", "first_name"]
+        permissions = [("create_employee_login", "Can create a login account for an employee")]
 
     @property
     def full_name(self):

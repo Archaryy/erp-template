@@ -8,9 +8,9 @@ HRD_ALL = HRD_EDIT + [f"hrd.delete_{m}" for m in HRD_MODELS]
 
 # role name -> list of "app.key"
 ROLES = {
-    "Super Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing", "core.manage_users", "hrd.approve_leaverequest"] + HRD_ALL,
+        "Super Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing", "core.manage_users", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL,
     "Company Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW,
-    "HR Manager": ["core.access_hrd", "hrd.approve_leaverequest"] + HRD_ALL,
+    "HR Manager": ["core.access_hrd", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL,
     "HR Staff": ["core.access_hrd"] + HRD_EDIT,
     "Sales Manager": ["core.access_sales", "core.access_marketing"],
     "Sales Rep": ["core.access_sales", "core.access_marketing"],

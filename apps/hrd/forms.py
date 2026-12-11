@@ -1,4 +1,9 @@
+import re
+import secrets
+
 from django import forms
+from django.contrib.auth.models import Group, User
+from django.db import transaction
 
 from .models import (
     Department, Employee, LeaveRequest, LeaveType, Position,
@@ -42,6 +47,63 @@ class EmployeeForm(forms.ModelForm):
             raise forms.ValidationError("An employee cannot be their own manager.")
         return manager
 
+class EmployeeCreateForm(EmployeeForm):
+    """Add-employee form, with an optional 'create a login' section."""
+
+    create_login = forms.BooleanField(required=False, label="Create a login for this person")
+    role = forms.ModelChoiceField(
+        queryset=Group.objects.none(), required=False,
+        empty_label="(Employee)", label="Login role",
+    )
+
+    def __init__(self, *args, can_create_login=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.can_create_login = can_create_login
+        self.created_login = None
+        if can_create_login:
+            # Never offer roles that can manage users: HR can't create admins.
+            self.fields["role"].queryset = (
+                Group.objects.exclude(permissions__codename="manage_users").order_by("name")
+            )
+        else:
+            del self.fields["create_login"]
+            del self.fields["role"]
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("create_login") and cleaned.get("user"):
+            self.add_error("user", "Pick an existing login OR tick 'Create a login', not both.")
+        return cleaned
+
+    def _unique_username(self):
+        local = self.cleaned_data["email"].split("@")[0].lower()
+        base = re.sub(r"[^\w.@+-]", "", local)[:30] or "user"
+        username, n = base, 1
+        while User.objects.filter(username__iexact=username).exists():
+            n += 1
+            username = f"{base}{n}"
+        return username
+
+    def save(self, commit=True):
+        if not (self.can_create_login and self.cleaned_data.get("create_login")):
+            return super().save(commit=commit)
+        with transaction.atomic():
+            password = secrets.token_urlsafe(9)
+            username = self._unique_username()
+            user = User.objects.create_user(
+                username=username,
+                email=self.cleaned_data["email"],
+                password=password,
+                first_name=self.cleaned_data["first_name"],
+                last_name=self.cleaned_data["last_name"],
+            )
+            role = self.cleaned_data.get("role") or Group.objects.filter(name="Employee").first()
+            if role:
+                user.groups.add(role)
+            self.instance.user = user
+            employee = super().save(commit=commit)
+        self.created_login = (username, password)
+        return employee
 
 class LeaveTypeForm(forms.ModelForm):
     class Meta:

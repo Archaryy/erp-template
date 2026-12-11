@@ -1,4 +1,4 @@
-from django.contrib.auth.models import Permission, User
+from django.contrib.auth.models import Group, Permission, User
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
@@ -128,6 +128,50 @@ class EmployeeTests(HrdTestCase):
         response = self.client.get(reverse("hrd:employee_list"), {"q": "ann"})
         self.assertContains(response, "Ann")
         self.assertNotContains(response, "Bob")
+    def test_hr_can_create_employee_with_login(self):
+        Group.objects.create(name="Employee")
+        self.login_with("view_employee", "add_employee", "create_employee_login")
+        response = self.client.post(
+            reverse("hrd:employee_create"), self.post_data(create_login="on", role="")
+        )
+        self.assertEqual(response.status_code, 302)
+        employee = Employee.objects.get(employee_number="E100")
+        self.assertIsNotNone(employee.user)
+        self.assertEqual(employee.user.username, "ann")
+        self.assertTrue(employee.user.groups.filter(name="Employee").exists())
+        self.assertTrue(employee.user.has_usable_password())
+
+    def test_without_the_key_no_login_is_created(self):
+        self.login_with("view_employee", "add_employee")
+        users_before = User.objects.count()
+        self.client.post(
+            reverse("hrd:employee_create"), self.post_data(create_login="on", role="")
+        )
+        self.assertEqual(User.objects.count(), users_before)
+        self.assertIsNone(Employee.objects.get(employee_number="E100").user)
+
+    def test_cannot_give_an_admin_role(self):
+        boss_group = Group.objects.create(name="Boss")
+        boss_group.permissions.add(
+            Permission.objects.get(content_type__app_label="core", codename="manage_users")
+        )
+        self.login_with("view_employee", "add_employee", "create_employee_login")
+        response = self.client.post(
+            reverse("hrd:employee_create"),
+            self.post_data(create_login="on", role=boss_group.pk),
+        )
+        self.assertEqual(response.status_code, 200)  # rejected, form shown again
+        self.assertFalse(Employee.objects.exists())
+
+    def test_cannot_link_existing_user_and_create_login(self):
+        existing = User.objects.create_user("someone", password="x")
+        self.login_with("view_employee", "add_employee", "create_employee_login")
+        response = self.client.post(
+            reverse("hrd:employee_create"),
+            self.post_data(create_login="on", role="", user=existing.pk),
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Employee.objects.exists())
 
 class LeaveTests(HrdTestCase):
     def setUp(self):
