@@ -2,6 +2,7 @@ from datetime import date
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -120,8 +121,21 @@ def employee_detail(request, pk):
 @login_required
 @permission_required("hrd.add_employee", raise_exception=True)
 def employee_create(request):
+    # Coming from the Users list ("Create employee record"): prefill from that login.
+    initial = {}
+    user_id = request.GET.get("user", "")
+    if user_id.isdigit():
+        linked_user = User.objects.filter(pk=user_id, employee__isnull=True).first()
+        if linked_user:
+            initial = {
+                "user": linked_user.pk,
+                "first_name": linked_user.first_name,
+                "last_name": linked_user.last_name,
+                "email": linked_user.email,
+            }
     form = EmployeeCreateForm(
         request.POST or None,
+        initial=initial,
         can_create_login=request.user.has_perm("hrd.create_employee_login"),
     )
     if request.method == "POST" and form.is_valid():
@@ -298,6 +312,20 @@ def leave_all(request):
         "statuses": LeaveRequest.Status.choices,
         "status": status,
     })
+
+@login_required
+def position_options(request):
+    """Returns just the <option> tags for one department (used by HTMX)."""
+    user = request.user
+    if not (user.has_perm("hrd.add_employee") or user.has_perm("hrd.change_employee")):
+        raise PermissionDenied
+    dept = request.GET.get("department", "")
+    if dept.isdigit():
+        positions = Position.objects.filter(department_id=dept, is_active=True)
+    else:
+        positions = Position.objects.none()
+    return render(request, "hrd/_position_options.html", {"positions": positions})
+
 
 @login_required
 def my_profile(request):

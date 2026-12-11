@@ -4,10 +4,17 @@ import secrets
 from django import forms
 from django.contrib.auth.models import Group, User
 from django.db import transaction
+from django.db.models import Q
+from django.urls import reverse_lazy
 
 from .models import (
     Department, Employee, LeaveRequest, LeaveType, Position,
 )
+
+
+def active_or_current(queryset, current_pk):
+    """Active records, plus the one already chosen (so editing never loses it)."""
+    return queryset.filter(Q(is_active=True) | Q(pk=current_pk))
 
 
 class DepartmentForm(forms.ModelForm):
@@ -27,11 +34,56 @@ class EmployeeForm(forms.ModelForm):
         model = Employee
         fields = [
             "employee_number", "first_name", "last_name", "email", "phone",
-            "department", "position", "manager", "user", "hire_date", "status",
+            "department", "position", "manager", "hire_date", "status", "user",
         ]
         widgets = {
             "hire_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            # When the department changes, ask the server for that department's positions.
+            "department": forms.Select(attrs={
+                "hx-get": reverse_lazy("hrd:position_options"),
+                "hx-target": "#id_position",
+                "hx-trigger": "change",
+            }),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        current = self.instance
+
+        self.fields["department"].queryset = active_or_current(
+            Department.objects.all(), current.department_id
+        )
+
+        # Positions: only those of the chosen department.
+        dept_id = (
+            self.data.get("department")
+            or self.initial.get("department")
+            or current.department_id
+        )
+        if str(dept_id).isdigit():
+            self.fields["position"].queryset = active_or_current(
+                Position.objects.filter(department_id=dept_id), current.position_id
+            )
+        else:
+            self.fields["position"].queryset = Position.objects.none()
+        # Same blank label as the HTMX-swapped list (hrd/_position_options.html).
+        self.fields["position"].empty_label = "---------"
+
+        # Managers: people still working here, never the person themselves.
+        managers = Employee.objects.exclude(
+            status__in=[Employee.Status.RESIGNED, Employee.Status.TERMINATED]
+        )
+        if current.manager_id:
+            managers = Employee.objects.filter(Q(pk__in=managers) | Q(pk=current.manager_id))
+        if current.pk:
+            managers = managers.exclude(pk=current.pk)
+        self.fields["manager"].queryset = managers
+
+        # Logins: only those not yet linked to an employee.
+        users = User.objects.filter(employee__isnull=True)
+        if current.user_id:
+            users = User.objects.filter(Q(employee__isnull=True) | Q(pk=current.user_id))
+        self.fields["user"].queryset = users.order_by("username")
 
     def clean(self):
         cleaned = super().clean()
@@ -46,6 +98,7 @@ class EmployeeForm(forms.ModelForm):
         if manager and self.instance.pk and manager.pk == self.instance.pk:
             raise forms.ValidationError("An employee cannot be their own manager.")
         return manager
+
 
 class EmployeeCreateForm(EmployeeForm):
     """Add-employee form, with an optional 'create a login' section."""
@@ -104,6 +157,7 @@ class EmployeeCreateForm(EmployeeForm):
             employee = super().save(commit=commit)
         self.created_login = (username, password)
         return employee
+
 
 class LeaveTypeForm(forms.ModelForm):
     class Meta:

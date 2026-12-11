@@ -14,4 +14,21 @@
     <a href="{{ cancel_url }}" class="px-4 py-2 text-gray-600 hover:underline">Cancel</a>
   </div>
 </form>
+
+<script>
+  // Add-employee form: "Create a login" replaces "pick an existing user".
+  const box = document.getElementById("id_create_login");
+  if (box) {
+    const userField = document.getElementById("id_user");
+    const userRow = userField.closest("p");
+    const roleRow = document.getElementById("id_role").closest("p");
+    function sync() {
+      userRow.style.display = box.checked ? "none" : "";
+      roleRow.style.display = box.checked ? "" : "none";
+      if (box.checked) userField.value = "";
+    }
+    box.addEventListener("change", sync);
+    sync();
+  }
+</script>
 {% endblock %}

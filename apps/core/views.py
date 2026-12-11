@@ -56,7 +56,7 @@ def company_settings(request):
 
 @manage_users_required
 def user_list(request):
-    users = User.objects.prefetch_related("groups").order_by("username")
+    users = User.objects.select_related("employee").prefetch_related("groups").order_by("username")
     return render(request, "core/user_list.html", {"users": users})
 
 

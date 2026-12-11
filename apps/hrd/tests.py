@@ -173,6 +173,46 @@ class EmployeeTests(HrdTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Employee.objects.exists())
 
+    def test_position_options_lists_only_that_departments_active_positions(self):
+        Position.objects.create(title="Accountant", department=self.other_dept)
+        Position.objects.create(title="Old Role", department=self.dept, is_active=False)
+        self.login_with("view_employee", "add_employee")
+        response = self.client.get(reverse("hrd:position_options"), {"department": self.dept.pk})
+        self.assertContains(response, "Sales Rep")
+        self.assertNotContains(response, "Accountant")
+        self.assertNotContains(response, "Old Role")
+
+    def test_position_options_needs_permission(self):
+        self.login_with("view_employee")  # can look, but not add or change
+        response = self.client.get(reverse("hrd:position_options"), {"department": self.dept.pk})
+        self.assertEqual(response.status_code, 403)
+
+    def test_form_offers_only_unlinked_users(self):
+        linked = User.objects.create_user("linkeduser", password="x")
+        User.objects.create_user("freeuser", password="x")
+        zed = self.make_employee("E9", "Zed", "zed@example.com")
+        zed.user = linked
+        zed.save()
+        self.login_with("view_employee", "add_employee")
+        response = self.client.get(reverse("hrd:employee_create"))
+        self.assertContains(response, "freeuser")
+        self.assertNotContains(response, "linkeduser")
+
+    def test_form_hides_inactive_departments(self):
+        Department.objects.create(name="Closed Dept", is_active=False)
+        self.login_with("view_employee", "add_employee")
+        response = self.client.get(reverse("hrd:employee_create"))
+        self.assertNotContains(response, "Closed Dept")
+
+    def test_create_form_can_be_prefilled_from_a_user(self):
+        user = User.objects.create_user(
+            "pre", password="x", email="pre@example.com", first_name="Pre", last_name="Fill"
+        )
+        self.login_with("view_employee", "add_employee")
+        response = self.client.get(reverse("hrd:employee_create"), {"user": user.pk})
+        self.assertContains(response, "pre@example.com")
+
+
 class LeaveTests(HrdTestCase):
     def setUp(self):
         self.dept = Department.objects.create(name="Sales")

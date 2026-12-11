@@ -13,6 +13,7 @@
       <th class="p-3">Username</th>
       <th class="p-3">Name</th>
       <th class="p-3">Role</th>
+      <th class="p-3">Employee</th>
       <th class="p-3">Status</th>
       <th class="p-3"></th>
     </tr>
@@ -23,6 +24,13 @@
       <td class="p-3">{{ u.username }}{% if u.is_superuser %} <span class="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded">superuser</span>{% endif %}</td>
       <td class="p-3">{{ u.get_full_name|default:"-" }}</td>
       <td class="p-3">{% for g in u.groups.all %}{{ g.name }}{% empty %}-{% endfor %}</td>
+      <td class="p-3">
+        {% if u.employee %}
+        <a href="{% url 'hrd:employee_detail' u.employee.pk %}" class="text-blue-600 hover:underline">{{ u.employee.full_name }}</a>
+        {% elif perms.hrd.add_employee %}
+        <a href="{% url 'hrd:employee_create' %}?user={{ u.pk }}" class="text-blue-600 hover:underline">Create employee record</a>
+        {% else %}-{% endif %}
+      </td>
       <td class="p-3">{% if u.is_active %}Active{% else %}<span class="text-red-600">Disabled</span>{% endif %}</td>
       <td class="p-3 text-right"><a href="{% url 'core:user_edit' u.pk %}" class="text-blue-600 hover:underline">Edit</a></td>
     </tr>
