@@ -5,7 +5,14 @@
 <h1 class="text-2xl font-bold mb-4">Welcome, {{ user.get_username }}</h1>
 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
   {% if perms.core.access_hrd %}
-  <a href="{% url 'hrd:employee_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md">HRD</a>
+  <a href="{% url 'hrd:employee_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
+    <div class="font-bold mb-2">HRD</div>
+    {% if hrd_stats %}
+    <div class="text-sm text-gray-600">{{ hrd_stats.employees }} active employees</div>
+    <div class="text-sm text-gray-600">{{ hrd_stats.on_leave_today }} on leave today</div>
+    <div class="text-sm text-gray-600">{{ hrd_stats.pending_leave }} leave requests pending</div>
+    {% endif %}
+  </a>
   {% endif %}
   {% if perms.core.access_sales %}
   <div class="bg-white p-6 rounded shadow">Sales (coming soon)</div>
@@ -15,6 +22,6 @@
   {% endif %}
 </div>
 {% if not perms.core.access_hrd and not perms.core.access_sales and not perms.core.access_marketing %}
-<p class="text-gray-500">Your role has no module access yet.</p>
+<p class="text-gray-500">Your role has no module access. Use <strong>My leave</strong> and <strong>My profile</strong> in the top bar.</p>
 {% endif %}
 {% endblock %}

@@ -242,3 +242,37 @@ class LeaveTests(HrdTestCase):
             reverse("hrd:leave_review", args=[leave.pk]), {"action": "approve"}
         )
         self.assertEqual(response.status_code, 403)
+
+class ProfileAndDashboardTests(HrdTestCase):
+    def setUp(self):
+        self.dept = Department.objects.create(name="Sales")
+        self.pos = Position.objects.create(title="Rep", department=self.dept)
+
+    def test_employee_sees_own_profile(self):
+        user = User.objects.create_user("ann", password="x")
+        Employee.objects.create(
+            employee_number="E1", first_name="Ann", last_name="Lee", email="a@x.com",
+            department=self.dept, position=self.pos, hire_date=date(2024, 1, 1), user=user,
+        )
+        self.client.login(username="ann", password="x")
+        response = self.client.get(reverse("hrd:my_profile"))
+        self.assertContains(response, "Ann Lee")
+
+    def test_user_without_employee_record_is_redirected(self):
+        User.objects.create_user("nobody", password="x")
+        self.client.login(username="nobody", password="x")
+        response = self.client.get(reverse("hrd:my_profile"))
+        self.assertEqual(response.status_code, 302)
+
+    def test_dashboard_shows_hrd_counters(self):
+        Employee.objects.create(
+            employee_number="E1", first_name="Ann", last_name="Lee", email="a@x.com",
+            department=self.dept, position=self.pos, hire_date=date(2024, 1, 1),
+        )
+        self.login_with("view_employee")
+        user = User.objects.get(username="u")
+        user.user_permissions.add(
+            Permission.objects.get(content_type__app_label="core", codename="access_hrd")
+        )
+        response = self.client.get(reverse("core:dashboard"))
+        self.assertContains(response, "1 active employees")

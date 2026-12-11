@@ -286,3 +286,11 @@ def leave_all(request):
         "statuses": LeaveRequest.Status.choices,
         "status": status,
     })
+
+@login_required
+def my_profile(request):
+    employee = current_employee(request.user)
+    if employee is None:
+        messages.error(request, "Your login is not linked to an employee record. Ask HR.")
+        return redirect("hrd:my_leave")
+    return render(request, "hrd/employee_detail.html", {"employee": employee})

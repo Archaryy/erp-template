@@ -5,7 +5,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.core.paginator import Paginator
 from .forms import CompanyProfileForm, UserCreateForm, UserEditForm
 from .models import AuditLog, CompanyProfile
-
+from datetime import date
 
 def manage_users_required(view):
     """Reusable lock: logged in AND holding the manage_users key."""
@@ -16,8 +16,26 @@ def manage_users_required(view):
 
 @login_required
 def dashboard(request):
-    return render(request, "core/dashboard.html")
+    context = {}
+    if request.user.has_perm("hrd.view_employee"):
+        # Imported here so the core app doesn't depend on HRD at load time.
+        from apps.hrd.models import Employee, LeaveRequest
 
+        today = date.today()
+        context["hrd_stats"] = {
+            "employees": Employee.objects.exclude(
+                status__in=[Employee.Status.RESIGNED, Employee.Status.TERMINATED]
+            ).count(),
+            "pending_leave": LeaveRequest.objects.filter(
+                status=LeaveRequest.Status.PENDING
+            ).count(),
+            "on_leave_today": LeaveRequest.objects.filter(
+                status=LeaveRequest.Status.APPROVED,
+                start_date__lte=today,
+                end_date__gte=today,
+            ).count(),
+        }
+    return render(request, "core/dashboard.html", context)
 
 @login_required
 @permission_required("core.access_hrd", raise_exception=True)
