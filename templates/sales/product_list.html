@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Products{% endblock %}
+
+{% block content %}
+{% include "sales/_subnav.html" %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">Products</h1>
+  {% if perms.sales.add_product %}
+  <a href="{% url 'sales:product_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Add product</a>
+  {% endif %}
+</div>
+
+<form method="get" class="flex gap-3 mb-4 items-end">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search name, SKU, category"
+         class="border border-slate-300 rounded px-3 py-2 bg-white">
+  <button class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Search</button>
+  <a href="{% url 'sales:product_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+</form>
+
+<table class="w-full bg-white rounded shadow text-left">
+  <thead class="border-b text-sm text-gray-500">
+    <tr>
+      <th class="p-3">SKU</th>
+      <th class="p-3">Name</th>
+      <th class="p-3">Category</th>
+      <th class="p-3 text-right">Price</th>
+      <th class="p-3">Status</th>
+      <th class="p-3"></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for p in products %}
+    <tr class="border-b last:border-0">
+      <td class="p-3">{{ p.sku }}</td>
+      <td class="p-3 font-medium">{{ p.name }}</td>
+      <td class="p-3">{{ p.category|default:"-" }}</td>
+      <td class="p-3 text-right whitespace-nowrap">{{ company.currency }} {{ p.unit_price|floatformat:"2g" }} <span class="text-xs text-gray-500">/ {{ p.unit }}</span></td>
+      <td class="p-3">{% if p.is_active %}On sale{% else %}<span class="text-red-600">Inactive</span>{% endif %}</td>
+      <td class="p-3 text-right">
+        {% if perms.sales.change_product %}<a href="{% url 'sales:product_edit' p.pk %}" class="text-blue-600 hover:underline">Edit</a>{% endif %}
+      </td>
+    </tr>
+    {% empty %}
+    <tr><td class="p-3 text-gray-500" colspan="6">No products found.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

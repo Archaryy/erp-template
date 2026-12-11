@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.models import User
 from django.db.models import Q
 
-from .models import Contact, Customer
+from .models import Contact, Customer, Product
 from .rules import visible_customers
 
 
@@ -48,3 +48,8 @@ class ContactForm(forms.ModelForm):
                 other.is_primary = False
                 other.save(update_fields=["is_primary"])
         return contact
+
+class ProductForm(forms.ModelForm):
+    class Meta:
+        model = Product
+        fields = ["sku", "name", "category", "description", "unit", "unit_price", "is_active"]

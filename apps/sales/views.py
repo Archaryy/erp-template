@@ -4,8 +4,8 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
-from .forms import ContactForm, CustomerForm
-from .models import Contact, Customer
+from .forms import ContactForm, CustomerForm, ProductForm
+from .models import Contact, Customer, Product
 from .rules import visible_customers
 
 
@@ -120,4 +120,48 @@ def contact_edit(request, pk):
         "form": form,
         "title": f"Edit {contact.full_name}",
         "cancel_url": reverse("sales:customer_detail", args=[contact.customer_id]),
+    })
+@login_required
+@permission_required("sales.view_product", raise_exception=True)
+def product_list(request):
+    products = Product.objects.all()
+    # Row rule: people who can't edit the price list only see products on sale.
+    if not request.user.has_perm("sales.change_product"):
+        products = products.filter(is_active=True)
+    q = request.GET.get("q", "").strip()
+    if q:
+        products = products.filter(
+            Q(name__icontains=q) | Q(sku__icontains=q) | Q(category__icontains=q)
+        )
+    return render(request, "sales/product_list.html", {"products": products, "q": q})
+
+
+@login_required
+@permission_required("sales.add_product", raise_exception=True)
+def product_create(request):
+    form = ProductForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Product created.")
+        return redirect("sales:product_list")
+    return render(request, "sales/form.html", {
+        "form": form,
+        "title": "Add product",
+        "cancel_url": reverse("sales:product_list"),
+    })
+
+
+@login_required
+@permission_required("sales.change_product", raise_exception=True)
+def product_edit(request, pk):
+    product = get_object_or_404(Product, pk=pk)
+    form = ProductForm(request.POST or None, instance=product)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Product updated.")
+        return redirect("sales:product_list")
+    return render(request, "sales/form.html", {
+        "form": form,
+        "title": f"Edit {product.name}",
+        "cancel_url": reverse("sales:product_list"),
     })

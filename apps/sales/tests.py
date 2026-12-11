@@ -1,10 +1,10 @@
 from django.contrib.auth.models import Permission, User
 from django.test import TestCase
 from django.urls import reverse
-
+from decimal import Decimal
 from apps.core.models import AuditLog
 
-from .models import Contact, Customer
+from .models import Contact, Customer, Product
 
 REP_KEYS = [
     "view_customer", "add_customer", "change_customer",
@@ -166,3 +166,65 @@ class DashboardTests(SalesTestCase):
         self.login("rep1")
         response = self.client.get(reverse("core:dashboard"))
         self.assertContains(response, "1 prospects (yours)")
+
+class ProductTests(SalesTestCase):
+    def setUp(self):
+        super().setUp()
+        self.viewer = self.make_user("viewer", ["view_product"])
+        self.editor = self.make_user("editor", ["view_product", "add_product", "change_product"])
+        Product.objects.create(sku="A-1", name="Widget", unit_price="19.99")
+        Product.objects.create(sku="B-2", name="Retired Gadget", unit_price="5.00", is_active=False)
+
+    def product_data(self, **overrides):
+        data = {
+            "sku": "C-3", "name": "Gizmo", "category": "", "description": "",
+            "unit": "pcs", "unit_price": "10.50", "is_active": "on",
+        }
+        data.update(overrides)
+        return data
+
+    def test_no_key_gets_403(self):
+        User.objects.create_user("nobody", password="x")
+        self.login("nobody")
+        self.assertEqual(self.client.get(reverse("sales:product_list")).status_code, 403)
+
+    def test_viewer_sees_only_products_on_sale_and_cannot_edit(self):
+        self.login("viewer")
+        response = self.client.get(reverse("sales:product_list"))
+        self.assertContains(response, "Widget")
+        self.assertNotContains(response, "Retired Gadget")
+        self.assertEqual(self.client.get(reverse("sales:product_create")).status_code, 403)
+
+    def test_editor_sees_inactive_products_too(self):
+        self.login("editor")
+        response = self.client.get(reverse("sales:product_list"))
+        self.assertContains(response, "Retired Gadget")
+
+    def test_editor_can_create_and_it_is_audited(self):
+        self.login("editor")
+        response = self.client.post(reverse("sales:product_create"), self.product_data())
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Product.objects.get(sku="C-3").unit_price, Decimal("10.50"))
+        self.assertTrue(AuditLog.objects.filter(model_name="Product", action="created").exists())
+
+    def test_negative_price_is_rejected(self):
+        self.login("editor")
+        response = self.client.post(
+            reverse("sales:product_create"), self.product_data(unit_price="-1")
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Product.objects.filter(sku="C-3").exists())
+
+    def test_duplicate_sku_is_rejected(self):
+        self.login("editor")
+        response = self.client.post(
+            reverse("sales:product_create"), self.product_data(sku="A-1")
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Product.objects.filter(sku="A-1").count(), 1)
+
+    def test_money_is_stored_exactly(self):
+        for i in range(3):
+            Product.objects.create(sku=f"X{i}", name="x", unit_price=Decimal("0.10"))
+        total = sum(p.unit_price for p in Product.objects.filter(name="x"))
+        self.assertEqual(total, Decimal("0.30"))  # with floats this would be 0.30000000000000004

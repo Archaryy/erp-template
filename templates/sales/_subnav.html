@@ -1,3 +1,4 @@
 <div class="flex flex-wrap gap-4 mb-4 text-sm border-b pb-2">
   {% if perms.sales.view_customer %}<a href="{% url 'sales:customer_list' %}" class="text-blue-600 hover:underline">Customers</a>{% endif %}
+  {% if perms.sales.view_product %}<a href="{% url 'sales:product_list' %}" class="text-blue-600 hover:underline">Products</a>{% endif %}
 </div>

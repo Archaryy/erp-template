@@ -11,18 +11,21 @@ SALES_VIEW = [f"sales.view_{m}" for m in SALES_MODELS]
 SALES_EDIT = SALES_VIEW + [f"sales.{a}_{m}" for m in SALES_MODELS for a in ("add", "change")]
 # view_all_customer lifts the row rule: see every customer, not just your own.
 SALES_ALL = SALES_EDIT + [f"sales.delete_{m}" for m in SALES_MODELS] + ["sales.view_all_customer"]
+# The price list: everyone in Sales can view it, only managers can change it.
+PRODUCT_VIEW = ["sales.view_product"]
+PRODUCT_ALL = PRODUCT_VIEW + ["sales.add_product", "sales.change_product", "sales.delete_product"]
 
 # role name -> list of "app.key"
 ROLES = {
-        "Super Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing", "core.manage_users", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL + SALES_ALL,
-    "Company Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"],
+    "Super Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing", "core.manage_users", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL + SALES_ALL + PRODUCT_ALL,
+    "Company Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW,
     "HR Manager": ["core.access_hrd", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL,
     "HR Staff": ["core.access_hrd"] + HRD_EDIT,
-    "Sales Manager": ["core.access_sales", "core.access_marketing"] + SALES_ALL,
-    "Sales Rep": ["core.access_sales", "core.access_marketing"] + SALES_EDIT,
+    "Sales Manager": ["core.access_sales", "core.access_marketing"] + SALES_ALL + PRODUCT_ALL,
+    "Sales Rep": ["core.access_sales", "core.access_marketing"] + SALES_EDIT + PRODUCT_VIEW,
     "Marketing Manager": ["core.access_marketing", "core.access_sales"],
     "Marketing Staff": ["core.access_marketing"],
-    "Finance": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"],
+    "Finance": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW,
     "Employee": [],
 }
 
