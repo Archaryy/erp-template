@@ -1,3 +1,8 @@
 .venv
 .vscode
 login.txt
+# Python / Django artefacts (never commit these)
+__pycache__/
+*.pyc
+db.sqlite3
+.env
