@@ -22,4 +22,9 @@ urlpatterns = [
     path("pipeline/new/", views.opportunity_create, name="opportunity_create"),
     path("pipeline/<int:pk>/edit/", views.opportunity_edit, name="opportunity_edit"),
     path("pipeline/<int:pk>/move/", views.opportunity_move, name="opportunity_move"),
+    path("quotes/", views.quote_list, name="quote_list"),
+    path("quotes/new/", views.quote_create, name="quote_create"),
+    path("quotes/<int:pk>/", views.quote_detail, name="quote_detail"),
+    path("quotes/<int:pk>/edit/", views.quote_edit, name="quote_edit"),
+    path("quotes/<int:pk>/status/", views.quote_status, name="quote_status"),
 ]

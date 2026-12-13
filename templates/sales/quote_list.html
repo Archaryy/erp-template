@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Quotes{% endblock %}
+
+{% block content %}
+{% include "sales/_subnav.html" %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">Quotes</h1>
+  {% if perms.sales.add_quote %}
+  <a href="{% url 'sales:quote_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">New quote</a>
+  {% endif %}
+</div>
+
+{% if not perms.sales.view_all_quote %}
+<p class="text-sm text-gray-500 mb-3">Showing your quotes only.</p>
+{% endif %}
+
+<form method="get" class="flex flex-wrap gap-3 mb-4 items-end">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search number or customer"
+         class="border border-slate-300 rounded px-3 py-2 bg-white">
+  <select name="status" class="border border-slate-300 rounded px-3 py-2 bg-white">
+    <option value="">All statuses</option>
+    {% for value, label in statuses %}
+    <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Filter</button>
+  <a href="{% url 'sales:quote_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+</form>
+
+<table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr>
+      <th class="p-3">Number</th>
+      <th class="p-3">Customer</th>
+      <th class="p-3">Date</th>
+      <th class="p-3">Status</th>
+      <th class="p-3 text-right">Total</th>
+      <th class="p-3">Owner</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for q in quotes %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium"><a href="{% url 'sales:quote_detail' q.pk %}" class="text-blue-600 hover:underline">{{ q.number }}</a></td>
+      <td class="p-3">{{ q.customer.name }}</td>
+      <td class="p-3">{{ q.issue_date }}</td>
+      <td class="p-3">{{ q.get_status_display }}</td>
+      <td class="p-3 text-right whitespace-nowrap">{{ company.currency }} {{ q.total|floatformat:"2g" }}</td>
+      <td class="p-3">{{ q.owner.username|default:"-" }}</td>
+    </tr>
+    {% empty %}
+    <tr><td class="p-3 text-gray-500" colspan="6">No quotes found.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

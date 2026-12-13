@@ -1,6 +1,4 @@
 from django.apps import AppConfig
-
-
 class SalesConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "apps.sales"
@@ -15,4 +13,6 @@ class SalesConfig(AppConfig):
             self.get_model("Product"),
             self.get_model("Lead"),
             self.get_model("Opportunity"),
+            self.get_model("Quote"),
+            self.get_model("QuoteLine"),
         )

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+{% include "sales/_subnav.html" %}
+<h1 class="text-2xl font-bold mb-4">{{ title }}</h1>
+
+<form method="post" class="space-y-6">
+  {% csrf_token %}
+  {% if form.errors or formset.total_error_count %}
+  <div class="p-3 rounded bg-red-100 text-red-800">Not saved. Please fix the errors below.</div>
+  {% endif %}
+
+  <div class="bg-white p-6 rounded shadow max-w-2xl">
+    {{ form.as_p }}
+  </div>
+
+  <div class="bg-white p-6 rounded shadow">
+    <h2 class="text-lg font-bold mb-1">Lines</h2>
+    <p class="text-sm text-gray-500 mb-3">Pick a product to fill in its name and price, or type your own line. Empty rows are ignored. Save to get more empty rows.</p>
+    {{ formset.management_form }}
+    {% if formset.non_form_errors %}<div class="text-red-600 mb-2">{{ formset.non_form_errors }}</div>{% endif %}
+    <table class="w-full text-left text-sm">
+      <thead class="border-b text-gray-500">
+        <tr>
+          <th class="p-2">Product</th>
+          <th class="p-2">Description</th>
+          <th class="p-2">Qty</th>
+          <th class="p-2">Unit price</th>
+          <th class="p-2">Remove</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for line in formset %}
+        <tr class="border-b last:border-0 align-top">
+          <td class="p-2">{% for hidden in line.hidden_fields %}{{ hidden }}{% endfor %}{{ line.product }}{{ line.product.errors }}</td>
+          <td class="p-2">{{ line.description }}{{ line.description.errors }}{{ line.non_field_errors }}</td>
+          <td class="p-2">{{ line.quantity }}{{ line.quantity.errors }}</td>
+          <td class="p-2">{{ line.unit_price }}{{ line.unit_price.errors }}</td>
+          <td class="p-2">{% if line.instance.pk %}{{ line.DELETE }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="flex gap-3">
+    <button class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Save</button>
+    <a href="{{ cancel_url }}" class="px-4 py-2 text-gray-600 hover:underline">Cancel</a>
+  </div>
+</form>
+{% endblock %}

@@ -10,19 +10,17 @@ from django.views.decorators.http import require_POST
 
 from .forms import (
     ContactForm, CustomerForm, LeadConvertForm, LeadForm, OpportunityForm, ProductForm,
+    QuoteForm, QuoteLineFormSet,
 )
-from .models import Contact, Customer, Lead, Opportunity, Product
+from .models import Contact, Customer, Lead, Opportunity, Product, Quote
 from .rules import (
-    STAGE_MOVES, allowed_targets, visible_customers, visible_leads, visible_opportunities,
+    QUOTE_ACTIONS, STAGE_MOVES, allowed_quote_targets, allowed_targets,
+    visible_customers, visible_leads, visible_opportunities, visible_quotes,
 )
 from .services import LeadNotConvertible, convert_lead
 
-
-
-
 def can_assign_owner(user):
     return user.has_perm("sales.view_all_customer")
-
 
 @login_required
 @permission_required("sales.view_customer", raise_exception=True)
@@ -363,3 +361,108 @@ def opportunity_move(request, pk):
         return render(request, "sales/_board.html", board_context(request, notice, level))
     (messages.error if level == "error" else messages.success)(request, notice)
     return redirect("sales:opportunity_board")
+
+# ---------- Quotes ----------
+
+@login_required
+@permission_required("sales.view_quote", raise_exception=True)
+def quote_list(request):
+    quotes = visible_quotes(request.user).select_related("customer", "owner").prefetch_related("lines")
+    q = request.GET.get("q", "").strip()
+    status = request.GET.get("status", "")
+    if q:
+        quotes = quotes.filter(Q(number__icontains=q) | Q(customer__name__icontains=q))
+    if status in Quote.Status.values:
+        quotes = quotes.filter(status=status)
+    return render(request, "sales/quote_list.html", {
+        "quotes": quotes,
+        "statuses": Quote.Status.choices,
+        "q": q,
+        "status": status,
+    })
+
+
+@login_required
+@permission_required("sales.view_quote", raise_exception=True)
+def quote_detail(request, pk):
+    quote = get_object_or_404(
+        visible_quotes(request.user).select_related("customer", "owner", "opportunity"), pk=pk
+    )
+    can_change = request.user.has_perm("sales.change_quote")
+    return render(request, "sales/quote_detail.html", {
+        "quote": quote,
+        "lines": quote.lines.select_related("product"),
+        "actions": QUOTE_ACTIONS[quote.status] if can_change else [],
+    })
+
+
+@login_required
+@permission_required("sales.add_quote", raise_exception=True)
+def quote_create(request):
+    assign = request.user.has_perm("sales.view_all_quote")
+    initial = {"owner": request.user.pk}
+    customer_id = request.GET.get("customer", "")
+    if customer_id.isdigit() and visible_customers(request.user).filter(pk=customer_id).exists():
+        initial["customer"] = customer_id
+    form = QuoteForm(request.POST or None, user=request.user, can_assign_owner=assign, initial=initial)
+    formset = QuoteLineFormSet(request.POST or None, instance=Quote())
+    if request.method == "POST" and form.is_valid() and formset.is_valid():
+        with transaction.atomic():
+            quote = save_owned(form, request.user, assign)
+            formset.instance = quote
+            formset.save()
+        messages.success(request, f"Quote {quote.number} created.")
+        return redirect("sales:quote_detail", pk=quote.pk)
+    return render(request, "sales/quote_form.html", {
+        "form": form, "formset": formset, "title": "New quote",
+        "cancel_url": reverse("sales:quote_list"),
+    })
+
+
+@login_required
+@permission_required("sales.change_quote", raise_exception=True)
+def quote_edit(request, pk):
+    quote = get_object_or_404(visible_quotes(request.user), pk=pk)
+    if not quote.is_editable:
+        messages.error(request, "Only draft quotes can be edited. Recall it to draft first.")
+        return redirect("sales:quote_detail", pk=quote.pk)
+    form = QuoteForm(request.POST or None, instance=quote, user=request.user,
+                     can_assign_owner=request.user.has_perm("sales.view_all_quote"))
+    formset = QuoteLineFormSet(request.POST or None, instance=quote)
+    if request.method == "POST" and form.is_valid() and formset.is_valid():
+        with transaction.atomic():
+            form.save()
+            formset.save()
+        messages.success(request, "Quote saved.")
+        return redirect("sales:quote_detail", pk=quote.pk)
+    return render(request, "sales/quote_form.html", {
+        "form": form, "formset": formset, "title": f"Edit {quote.number}",
+        "cancel_url": reverse("sales:quote_detail", args=[quote.pk]),
+    })
+
+
+@login_required
+@permission_required("sales.change_quote", raise_exception=True)
+@require_POST
+def quote_status(request, pk):
+    visible = get_object_or_404(visible_quotes(request.user), pk=pk)
+    target = request.POST.get("to", "")
+    seen_status = request.POST.get("from", "")
+    level = messages.SUCCESS
+    with transaction.atomic():
+        quote = Quote.objects.select_for_update().get(pk=visible.pk)
+        if quote.status != seen_status:
+            text = f"{quote.number} is already {quote.get_status_display().lower()} (changed by someone else)."
+            level = messages.ERROR
+        elif target not in allowed_quote_targets(quote.status):
+            text = "That change isn't allowed."
+            level = messages.ERROR
+        elif target == Quote.Status.SENT and not quote.lines.exists():
+            text = "Add at least one line before sending the quote."
+            level = messages.ERROR
+        else:
+            quote.status = target
+            quote.save()
+            text = f"{quote.number} is now {quote.get_status_display().lower()}."
+    messages.add_message(request, level, text)
+    return redirect("sales:quote_detail", pk=quote.pk)

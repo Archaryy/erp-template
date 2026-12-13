@@ -1,9 +1,10 @@
 from django import forms
 from django.contrib.auth.models import User
 from django.db.models import Q
+from django.forms import inlineformset_factory
 
-from .models import Contact, Customer, Lead, Opportunity, Product
-from .rules import visible_customers
+from .models import Contact, Customer, Lead, Opportunity, Product, Quote, QuoteLine
+from .rules import visible_customers, visible_opportunities
 
 
 def owner_choices(current_owner_id=None):
@@ -129,3 +130,64 @@ class LeadConvertForm(forms.Form):
         elif not has_existing and not has_new:
             self.add_error("new_customer_name", "Pick an existing customer or type a name for a new one.")
         return cleaned
+
+class QuoteForm(OwnedForm):
+    """Quote header. The status is NOT here: it changes only through the status buttons."""
+
+    class Meta:
+        model = Quote
+        fields = ["customer", "opportunity", "issue_date", "valid_until", "tax_rate", "notes", "owner"]
+        widgets = {
+            "issue_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+            "valid_until": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        }
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["customer"].queryset = visible_customers(user)
+        self.fields["opportunity"].queryset = visible_opportunities(user).select_related("customer")
+        self.fields["opportunity"].label_from_instance = lambda o: f"{o.title} ({o.customer.name})"
+
+    def clean(self):
+        cleaned = super().clean()
+        customer = cleaned.get("customer")
+        opportunity = cleaned.get("opportunity")
+        if customer and opportunity and opportunity.customer_id != customer.pk:
+            self.add_error("opportunity", "This opportunity belongs to a different customer.")
+        return cleaned
+
+
+class QuoteLineForm(forms.ModelForm):
+    """One row of the quote. Pick a product and its name and price are filled in for you."""
+
+    class Meta:
+        model = QuoteLine
+        fields = ["product", "description", "quantity", "unit_price"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["product"].queryset = Product.objects.filter(
+            Q(is_active=True) | Q(pk=self.instance.product_id)
+        )
+        # Filled from the product when left empty, so not required on their own.
+        self.fields["description"].required = False
+        self.fields["unit_price"].required = False
+
+    def clean(self):
+        cleaned = super().clean()
+        product = cleaned.get("product")
+        if product:
+            if not cleaned.get("description"):
+                cleaned["description"] = product.name
+            if cleaned.get("unit_price") is None:
+                cleaned["unit_price"] = product.unit_price  # the price SNAPSHOT
+        if not cleaned.get("description"):
+            self.add_error("description", "Pick a product or describe the line.")
+        if cleaned.get("unit_price") is None and "unit_price" not in self.errors:
+            self.add_error("unit_price", "Enter a price (or pick a product).")
+        return cleaned
+
+
+QuoteLineFormSet = inlineformset_factory(
+    Quote, QuoteLine, form=QuoteLineForm, extra=3, can_delete=True
+)

@@ -5,7 +5,7 @@ from decimal import Decimal
 from unittest import mock
 from apps.core.models import AuditLog
 
-from .models import Contact, Customer, Product, Lead, Opportunity
+from .models import Contact, Customer, Product, Lead, Opportunity, Quote, QuoteLine
 from .services import convert_lead
 
 REP_KEYS = [
@@ -13,8 +13,9 @@ REP_KEYS = [
     "view_contact", "add_contact", "change_contact",
     "view_lead", "add_lead", "change_lead",
     "view_opportunity", "add_opportunity", "change_opportunity",
+    "view_quote", "add_quote", "change_quote",
 ]
-MANAGER_KEYS = REP_KEYS + ["view_all_customer", "view_all_lead", "view_all_opportunity"]
+MANAGER_KEYS = REP_KEYS + ["view_all_customer", "view_all_lead", "view_all_opportunity", "view_all_quote"]
 
 class SalesTestCase(TestCase):
     def make_user(self, username, keys):
@@ -406,3 +407,183 @@ class PipelineBoardTests(SalesTestCase):
         self.assertContains(response, "Acme deal")
         self.assertNotContains(response, "Proposal →")
         self.assertEqual(self.move(self.mine, "proposal").status_code, 403)
+
+class QuoteTests(SalesTestCase):
+    def setUp(self):
+        super().setUp()
+        self.widget = Product.objects.create(sku="W-1", name="Widget", unit_price="19.99")
+
+    def create_data(self, **overrides):
+        """What the browser posts: the quote header plus 3 line rows (the 3rd one left empty)."""
+        data = {
+            "customer": self.acme.pk, "opportunity": "", "issue_date": "2026-12-01",
+            "valid_until": "", "tax_rate": "11", "notes": "",
+            "lines-TOTAL_FORMS": "3", "lines-INITIAL_FORMS": "0",
+            "lines-MIN_NUM_FORMS": "0", "lines-MAX_NUM_FORMS": "1000",
+            "lines-0-product": self.widget.pk, "lines-0-description": "",
+            "lines-0-quantity": "3", "lines-0-unit_price": "",
+            "lines-1-product": "", "lines-1-description": "Setup fee",
+            "lines-1-quantity": "1.5", "lines-1-unit_price": "10.01",
+            "lines-2-product": "", "lines-2-description": "",
+            "lines-2-quantity": "1", "lines-2-unit_price": "",
+        }
+        data.update(overrides)
+        return data
+
+    def make_quote(self, owner=None, status="draft"):
+        quote = Quote.objects.create(
+            customer=self.acme, owner=owner or self.rep1, tax_rate=Decimal("11"), status=status
+        )
+        QuoteLine.objects.create(quote=quote, description="Widget", quantity=3, unit_price="19.99")
+        QuoteLine.objects.create(quote=quote, description="Setup fee", quantity="1.5", unit_price="10.01")
+        return quote
+
+    def change_status(self, quote, to, seen=None):
+        return self.client.post(
+            reverse("sales:quote_status", args=[quote.pk]),
+            {"to": to, "from": seen or quote.status},
+        )
+
+    def test_create_with_lines_fills_in_product_and_calculates_totals(self):
+        self.login("rep1")
+        response = self.client.post(reverse("sales:quote_create"), self.create_data())
+        quote = Quote.objects.get()
+        self.assertRedirects(response, reverse("sales:quote_detail", args=[quote.pk]))
+        self.assertRegex(quote.number, r"^Q-\d{4}-0001$")
+        self.assertEqual(quote.owner, self.rep1)
+        self.assertEqual(quote.lines.count(), 2)  # the empty third row was ignored
+        widget_line = quote.lines.get(product=self.widget)
+        self.assertEqual((widget_line.description, widget_line.unit_price), ("Widget", Decimal("19.99")))
+        self.assertEqual(quote.subtotal, Decimal("74.99"))  # 3 x 19.99 + 1.5 x 10.01
+        self.assertEqual(quote.tax_amount, Decimal("8.25"))
+        self.assertEqual(quote.total, Decimal("83.24"))
+
+    def test_line_price_is_a_snapshot_of_the_product_price(self):
+        self.login("rep1")
+        self.client.post(reverse("sales:quote_create"), self.create_data())
+        self.widget.unit_price = Decimal("99.00")
+        self.widget.save()
+        self.assertEqual(Quote.objects.get().subtotal, Decimal("74.99"))
+
+    def test_a_line_needs_a_product_or_a_description(self):
+        self.login("rep1")
+        data = self.create_data(**{"lines-1-description": ""})  # no product, no description
+        response = self.client.post(reverse("sales:quote_create"), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Quote.objects.exists())
+
+    def test_opportunity_must_belong_to_the_customer(self):
+        deal = Opportunity.objects.create(title="Globex deal", customer=self.globex, owner=self.rep1)
+        self.login("rep1")
+        response = self.client.post(
+            reverse("sales:quote_create"), self.create_data(opportunity=deal.pk)
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Quote.objects.exists())
+
+    def test_rep_cannot_quote_someone_elses_customer(self):
+        self.login("rep1")
+        response = self.client.post(
+            reverse("sales:quote_create"), self.create_data(customer=self.globex.pk)
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Quote.objects.exists())
+
+    def test_rep_sees_only_own_quotes(self):
+        mine = self.make_quote(owner=self.rep1)
+        theirs = self.make_quote(owner=self.rep2)
+        self.login("rep1")
+        listing = self.client.get(reverse("sales:quote_list"))
+        self.assertContains(listing, mine.number)
+        self.assertNotContains(listing, theirs.number)
+        self.assertEqual(
+            self.client.get(reverse("sales:quote_detail", args=[theirs.pk])).status_code, 404
+        )
+
+    def test_numbers_count_up(self):
+        first, second = self.make_quote(), self.make_quote()
+        self.assertTrue(first.number.endswith("-0001"))
+        self.assertTrue(second.number.endswith("-0002"))
+
+    def test_number_collision_is_retried(self):
+        existing = self.make_quote()
+        real_next_number = Quote._next_number
+        calls = []
+
+        def flaky(self):
+            calls.append(1)
+            return existing.number if len(calls) == 1 else real_next_number(self)
+
+        with mock.patch.object(Quote, "_next_number", flaky):
+            quote = Quote.objects.create(customer=self.acme)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(quote.number.endswith("-0002"))
+
+    def test_detail_page_shows_the_totals(self):
+        quote = self.make_quote()
+        self.login("rep1")
+        response = self.client.get(reverse("sales:quote_detail", args=[quote.pk]))
+        self.assertContains(response, "83.24")
+        self.assertContains(response, "Setup fee")
+
+    def test_status_flow_and_sending_needs_a_line(self):
+        empty = Quote.objects.create(customer=self.acme, owner=self.rep1)
+        full = self.make_quote()
+        self.login("rep1")
+        self.change_status(empty, "sent")
+        empty.refresh_from_db()
+        self.assertEqual(empty.status, "draft")  # refused: no lines
+        self.change_status(full, "sent")
+        full.refresh_from_db()  # the page reloads between clicks
+        self.change_status(full, "accepted")
+        full.refresh_from_db()
+        self.assertEqual(full.status, "accepted")
+        self.change_status(full, "draft")  # accepted quotes are final
+        full.refresh_from_db()
+        self.assertEqual(full.status, "accepted")
+
+    def test_stale_status_change_is_refused(self):
+        quote = self.make_quote()
+        Quote.objects.filter(pk=quote.pk).update(status="sent")  # a colleague sent it first
+        self.login("rep1")
+        self.change_status(quote, "accepted", seen="draft")
+        quote.refresh_from_db()
+        self.assertEqual(quote.status, "sent")
+
+    def test_only_drafts_can_be_edited(self):
+        quote = self.make_quote(status="sent")
+        self.login("rep1")
+        url = reverse("sales:quote_edit", args=[quote.pk])
+        self.assertEqual(self.client.get(url).status_code, 302)
+        response = self.client.post(url, self.create_data(tax_rate="50"))
+        self.assertEqual(response.status_code, 302)
+        quote.refresh_from_db()
+        self.assertEqual(quote.tax_rate, Decimal("11.00"))
+
+    def test_editing_a_draft_changes_lines_and_removes_marked_ones(self):
+        quote = self.make_quote()
+        first, second = quote.lines.all()
+        self.login("rep1")
+        data = {
+            "customer": self.acme.pk, "opportunity": "", "issue_date": "2026-12-01",
+            "valid_until": "", "tax_rate": "0", "notes": "",
+            "lines-TOTAL_FORMS": "2", "lines-INITIAL_FORMS": "2",
+            "lines-MIN_NUM_FORMS": "0", "lines-MAX_NUM_FORMS": "1000",
+            "lines-0-id": first.pk, "lines-0-quote": quote.pk, "lines-0-product": "",
+            "lines-0-description": "Widget", "lines-0-quantity": "10", "lines-0-unit_price": "19.99",
+            "lines-1-id": second.pk, "lines-1-quote": quote.pk, "lines-1-product": "",
+            "lines-1-description": "Setup fee", "lines-1-quantity": "1.5", "lines-1-unit_price": "10.01",
+            "lines-1-DELETE": "on",
+        }
+        response = self.client.post(reverse("sales:quote_edit", args=[quote.pk]), data)
+        self.assertEqual(response.status_code, 302)
+        quote.refresh_from_db()
+        self.assertEqual(quote.lines.count(), 1)
+        self.assertEqual(quote.subtotal, Decimal("199.90"))
+        self.assertEqual(quote.total, Decimal("199.90"))  # tax is now 0
+
+    def test_quote_changes_are_audited(self):
+        self.login("rep1")
+        self.client.post(reverse("sales:quote_create"), self.create_data())
+        self.assertTrue(AuditLog.objects.filter(model_name="Quote", action="created").exists())
+        self.assertTrue(AuditLog.objects.filter(model_name="QuoteLine", action="created").exists())

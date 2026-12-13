@@ -1,4 +1,4 @@
-from .models import Customer, Lead, Opportunity
+from .models import Customer, Lead, Opportunity, Quote
 
 
 def _owned(model, user, see_all_key):
@@ -20,6 +20,8 @@ def visible_leads(user):
 def visible_opportunities(user):
     return _owned(Opportunity, user, "sales.view_all_opportunity")
 
+def visible_quotes(user):
+    return _owned(Quote, user, "sales.view_all_quote")
 
 # Where may an opportunity go next? You can't jump from Qualification straight to Won.
 STAGE_MOVES = {
@@ -33,3 +35,16 @@ STAGE_MOVES = {
 
 def allowed_targets(stage):
     return [target for target, _label in STAGE_MOVES.get(stage, [])]
+
+# A quote's life: draft -> sent -> accepted / rejected. Only drafts can be edited.
+QUOTE_ACTIONS = {
+    "draft": [("sent", "Mark as sent")],
+    "sent": [("accepted", "Customer accepted"), ("rejected", "Customer rejected"),
+             ("draft", "Recall to draft")],
+    "accepted": [],
+    "rejected": [("draft", "Reopen as draft")],
+}
+
+
+def allowed_quote_targets(status):
+    return [target for target, _label in QUOTE_ACTIONS.get(status, [])]

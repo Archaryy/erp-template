@@ -1,7 +1,10 @@
-from django.conf import settings
-from django.db import models
-from django.core.validators import MinValueValidator
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 
+from django.conf import settings
+from django.core.validators import MinValueValidator
+from django.db import IntegrityError, models, transaction
+from django.utils import timezone
 
 class Customer(models.Model):
     class Status(models.TextChoices):
@@ -136,3 +139,95 @@ class Opportunity(models.Model):
 
     def __str__(self):
         return f"{self.title} ({self.customer})"
+
+CENT = Decimal("0.01")
+
+
+def money(value):
+    """Round to cents the way people expect (0.005 becomes 0.01)."""
+    return value.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+class Quote(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        SENT = "sent", "Sent"
+        ACCEPTED = "accepted", "Accepted"
+        REJECTED = "rejected", "Rejected"
+
+    number = models.CharField(max_length=20, unique=True, editable=False)
+
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="quotes")
+    opportunity = models.ForeignKey(Opportunity, on_delete=models.SET_NULL, null=True, blank=True, related_name="quotes")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
+    issue_date = models.DateField(default=date.today)
+    valid_until = models.DateField(blank=True, null=True)
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0, validators=[MinValueValidator(0)], help_text="Percent, e.g 11 for 11%")
+    notes = models.TextField(blank=True)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="quotes")
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        permissions = [("view_all_quote", "Can see every quote, not only their own")]
+
+    # --- numbering: Q-2026-0001, Q-2026-0002, ... ---
+    def _next_number(self):
+        year = timezone.now().year
+        prefix = f"Q-{year}-"
+        last = Quote.objects.filter(number__startswith=prefix).order_by("-number").first()
+        sequence = int(last.number.rsplit("-", 1)[1]) + 1 if last else 1
+        return f"{prefix}{sequence:04d}"
+
+    def save(self, *args, **kwargs):
+        if self.number:
+            return super().save(*args, **kwargs)
+        # Two people saving at once could pick the same number; the unique constraint
+        # catches that, and we simply try the next one.
+        for attempt in range(5):
+            self.number = self._next_number()
+            try:
+                with transaction.atomic():
+                    return super().save(*args, **kwargs)
+            except IntegrityError:
+                if attempt == 4:
+                    raise
+
+    # --- money ---
+    @property
+    def subtotal(self):
+        return sum((line.line_total for line in self.lines.all()), Decimal("0.00"))
+
+    @property
+    def tax_amount(self):
+        return money(self.subtotal * self.tax_rate / 100)
+
+    @property
+    def total(self):
+        return self.subtotal + self.tax_amount
+
+    @property
+    def is_editable(self):
+        return self.status == self.Status.DRAFT
+
+    def __str__(self):
+        return f"{self.number} ({self.customer})"
+
+
+class QuoteLine(models.Model):
+    quote = models.ForeignKey(Quote, on_delete=models.CASCADE, related_name="lines")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, null=True, blank=True)
+    description = models.CharField(max_length=255)
+    quantity = models.DecimalField(max_digits=10, decimal_places=2, default=1, validators=[MinValueValidator(Decimal(0.01))])
+    unit_price = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
+
+    class Meta:
+        ordering = ["id"]
+
+    @property
+    def line_total(self):
+        return money(self.quantity * self.unit_price)
+
+    def __str__(self):
+        return f"{self.quantity} x {self.description}"

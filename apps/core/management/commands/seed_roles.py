@@ -20,18 +20,22 @@ PIPELINE_VIEW = [f"sales.view_{m}" for m in PIPELINE_MODELS]
 PIPELINE_EDIT = PIPELINE_VIEW + [f"sales.{a}_{m}" for m in PIPELINE_MODELS for a in ("add", "change")]
 PIPELINE_SEE_ALL = [f"sales.view_all_{m}" for m in PIPELINE_MODELS]
 PIPELINE_ALL = PIPELINE_EDIT + [f"sales.delete_{m}" for m in PIPELINE_MODELS] + PIPELINE_SEE_ALL
-
+# Quotes (their lines are edited together with the quote, so they need no keys of their own).
+QUOTE_VIEW = ["sales.view_quote"]
+QUOTE_EDIT = QUOTE_VIEW + ["sales.add_quote", "sales.change_quote"]
+QUOTE_SEE_ALL = ["sales.view_all_quote"]
+QUOTE_ALL = QUOTE_EDIT + ["sales.delete_quote"] + QUOTE_SEE_ALL
 # role name -> list of "app.key"
 ROLES = {
-    "Super Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing", "core.manage_users", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL + SALES_ALL + PRODUCT_ALL + PIPELINE_ALL,
-    "Company Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW + PIPELINE_VIEW + PIPELINE_SEE_ALL,
+    "Super Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing", "core.manage_users", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL + SALES_ALL + PRODUCT_ALL + PIPELINE_ALL + QUOTE_ALL,
+    "Company Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW + PIPELINE_VIEW + PIPELINE_SEE_ALL + QUOTE_VIEW + QUOTE_SEE_ALL,
     "HR Manager": ["core.access_hrd", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL,
     "HR Staff": ["core.access_hrd"] + HRD_EDIT,
-    "Sales Manager": ["core.access_sales", "core.access_marketing"] + SALES_ALL + PRODUCT_ALL + PIPELINE_ALL,
+    "Sales Manager": ["core.access_sales", "core.access_marketing"] + SALES_ALL + PRODUCT_ALL + PIPELINE_ALL + QUOTE_ALL,
     "Sales Rep": ["core.access_sales", "core.access_marketing"] + SALES_EDIT + PRODUCT_VIEW,
-    "Marketing Manager": ["core.access_marketing", "core.access_sales"] + PIPELINE_EDIT,
+    "Marketing Manager": ["core.access_marketing", "core.access_sales"] + PIPELINE_EDIT + QUOTE_EDIT,
     "Marketing Staff": ["core.access_marketing"],
-    "Finance": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW + PIPELINE_VIEW + PIPELINE_SEE_ALL,
+    "Finance": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW + PIPELINE_VIEW + PIPELINE_SEE_ALL + QUOTE_VIEW + QUOTE_SEE_ALL,
     "Employee": [],
 }
 
