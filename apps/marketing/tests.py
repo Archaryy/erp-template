@@ -225,3 +225,222 @@ class DashboardTests(MarketingTestCase):
         response = self.client.get(reverse("core:dashboard"))
         self.assertContains(response, "1 active campaign")
         self.assertContains(response, "1 content item due this week")
+
+# ---------------------------------------------------------------------------
+# Public lead capture: the one page that needs no login
+# ---------------------------------------------------------------------------
+
+from django.core.cache import cache  # noqa: E402
+from django.test import override_settings  # noqa: E402
+
+from . import public  # noqa: E402
+
+
+@override_settings(CAPTURE_MIN_SECONDS=0)  # most tests are not about the "too fast" rule
+class CaptureTests(MarketingTestCase):
+    def setUp(self):
+        cache.clear()  # the rate limiter lives in the cache; start every test clean
+        self.campaign = Campaign.objects.create(
+            name="Spring launch", channel="email", status="active",
+            start_date=date(2026, 3, 1), capture_enabled=True,
+        )
+
+    def url(self, token=None):
+        return reverse("capture:form", args=[token or self.campaign.capture_token])
+
+    def send(self, token=None, **overrides):
+        data = {
+            "name": "Dewi Lestari", "email": "dewi@example.com", "phone": "0812",
+            "company": "Lestari Co", "message": "Please call me.",
+            "stamp": public.make_stamp(), "website": "",
+        }
+        data.update(overrides)
+        return self.client.post(self.url(token), data)
+
+    def sales_user(self, username, *codenames):
+        user = User.objects.create_user(username, password="x")
+        for codename in codenames:
+            user.user_permissions.add(
+                Permission.objects.get(content_type__app_label="sales", codename=codename)
+            )
+        return user
+
+    # --- the happy path ---
+    def test_valid_submit_creates_a_linked_lead(self):
+        response = self.send()
+        self.assertRedirects(response, reverse("capture:thanks", args=[self.campaign.capture_token]))
+        lead = Lead.objects.get()
+        self.assertEqual(lead.campaign, self.campaign)
+        self.assertEqual((lead.first_name, lead.last_name), ("Dewi", "Lestari"))
+        self.assertEqual(lead.email, "dewi@example.com")
+        self.assertEqual(lead.source, "website")
+        self.assertEqual(lead.status, "new")
+        self.assertEqual(lead.notes, "Please call me.")
+
+    def test_page_and_thanks_load_and_are_kept_out_of_search_engines(self):
+        page = self.client.get(self.url())
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page["X-Robots-Tag"], "noindex, nofollow")
+        thanks = self.client.get(reverse("capture:thanks", args=[self.campaign.capture_token]))
+        self.assertEqual(thanks.status_code, 200)
+        self.assertEqual(thanks["X-Robots-Tag"], "noindex, nofollow")
+
+    # --- who gets in ---
+    def test_wrong_token_is_404(self):
+        self.assertEqual(self.client.get(self.url("not-a-real-token")).status_code, 404)
+        self.assertEqual(self.send("not-a-real-token").status_code, 404)
+        self.assertEqual(Lead.objects.count(), 0)
+
+    def test_switched_off_campaign_is_404(self):
+        Campaign.objects.update(capture_enabled=False)
+        self.assertEqual(self.client.get(self.url()).status_code, 404)
+        self.assertEqual(self.send().status_code, 404)
+        self.assertEqual(Lead.objects.count(), 0)
+
+    def test_completed_campaign_is_404(self):
+        Campaign.objects.update(status="completed")
+        self.assertEqual(self.client.get(self.url()).status_code, 404)
+        self.assertEqual(self.send().status_code, 404)
+        self.assertEqual(Lead.objects.count(), 0)
+
+    # --- bot defences ---
+    def test_honeypot_looks_like_success_but_creates_nothing(self):
+        response = self.send(website="http://spam.example")
+        self.assertRedirects(response, reverse("capture:thanks", args=[self.campaign.capture_token]))
+        self.assertEqual(Lead.objects.count(), 0)
+
+    @override_settings(CAPTURE_MIN_SECONDS=3)
+    def test_submitting_too_fast_is_refused(self):
+        response = self.send()  # stamp was made a split second ago
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "very quick")
+        self.assertEqual(Lead.objects.count(), 0)
+
+    def test_missing_or_forged_stamp_is_refused(self):
+        for bad in ("", "garbage", public.make_stamp() + "x"):
+            response = self.send(stamp=bad)
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "expired")
+        self.assertEqual(Lead.objects.count(), 0)
+
+    @override_settings(CAPTURE_MAX_PER_HOUR=3)
+    def test_rate_limit_stops_a_flood(self):
+        codes = [self.send(email=f"p{i}@example.com").status_code for i in range(5)]
+        self.assertEqual(codes, [302, 302, 302, 429, 429])
+        self.assertEqual(Lead.objects.count(), 3)
+
+    def test_same_email_twice_makes_one_lead(self):
+        self.send()
+        response = self.send()
+        self.assertEqual(response.status_code, 302)  # still a friendly thanks
+        self.assertEqual(Lead.objects.count(), 1)
+
+    # --- bad input ---
+    def test_missing_name_and_bad_email_show_errors_and_create_nothing(self):
+        response = self.send(name="", email="not-an-email")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "This field is required")
+        self.assertContains(response, "valid email")
+        self.assertEqual(Lead.objects.count(), 0)
+
+    def test_too_long_message_is_refused(self):
+        response = self.send(message="x" * 2001)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Lead.objects.count(), 0)
+
+    # --- privacy ---
+    def test_public_pages_leak_nothing(self):
+        Campaign.objects.create(name="Secret rival campaign", start_date=date(2026, 1, 1))
+        Lead.objects.create(first_name="Existing", last_name="Customer", email="e@example.com")
+        for page in (
+            self.client.get(self.url()),
+            self.client.get(reverse("capture:thanks", args=[self.campaign.capture_token])),
+            self.send(),
+        ):
+            text = page.content.decode()
+            for secret in ("Secret rival campaign", "Existing", "Customer", "Spring launch", "e@example.com"):
+                self.assertNotIn(secret, text)
+
+    def test_nothing_else_is_reachable_without_login(self):
+        for name in ("marketing:campaign_list", "marketing:content_calendar"):
+            self.assertEqual(self.client.get(reverse(name)).status_code, 302)  # sent to login
+
+    # --- audit ---
+    def test_audit_log_records_the_lead_with_no_user(self):
+        self.send()
+        log = AuditLog.objects.get(model_name="Lead", action="created")
+        self.assertIsNone(log.user)
+
+    # --- who owns the new lead ---
+    def test_lead_goes_to_campaign_owner_who_can_work_leads(self):
+        rep = self.sales_user("rep", "view_lead")
+        self.campaign.owner = rep
+        self.campaign.save()
+        self.send()
+        self.assertEqual(Lead.objects.get().owner, rep)
+
+    def test_lead_is_unassigned_if_owner_cannot_work_leads(self):
+        marketer = self.make_user("marketer", "view_campaign")
+        self.campaign.owner = marketer
+        self.campaign.save()
+        self.send()
+        self.assertIsNone(Lead.objects.get().owner)
+
+    def test_unowned_lead_is_hidden_from_reps_and_visible_to_managers(self):
+        self.sales_user("rep", "view_lead")
+        self.sales_user("boss", "view_lead", "view_all_lead")
+        self.send()
+        self.assertIsNone(Lead.objects.get().owner)
+        self.login("rep")
+        self.assertNotContains(self.client.get(reverse("sales:lead_list")), "Dewi")
+        self.client.logout()
+        self.login("boss")
+        self.assertContains(self.client.get(reverse("sales:lead_list")), "Dewi")
+
+
+@override_settings(CAPTURE_MIN_SECONDS=0)
+class CaptureStaffControlTests(MarketingTestCase):
+    def setUp(self):
+        cache.clear()
+        self.campaign = Campaign.objects.create(
+            name="Spring launch", status="active", start_date=date(2026, 3, 1), capture_enabled=True,
+        )
+        self.detail = reverse("marketing:campaign_detail", args=[self.campaign.pk])
+
+    def test_link_is_shown_only_to_people_who_may_change_the_campaign(self):
+        self.make_user("viewer", "view_campaign")
+        self.make_user("editor", "view_campaign", "change_campaign")
+        self.login("viewer")
+        self.assertNotContains(self.client.get(self.detail), self.campaign.capture_token)
+        self.client.logout()
+        self.login("editor")
+        self.assertContains(self.client.get(self.detail), self.campaign.capture_token)
+
+    def test_toggle_needs_the_key_and_a_post(self):
+        url = reverse("marketing:capture_toggle", args=[self.campaign.pk])
+        self.make_user("viewer", "view_campaign")
+        self.make_user("editor", "view_campaign", "change_campaign")
+        self.login("viewer")
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.client.logout()
+        self.login("editor")
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.client.post(url)
+        self.campaign.refresh_from_db()
+        self.assertFalse(self.campaign.capture_enabled)
+        self.assertEqual(self.client.get(reverse("capture:form", args=[self.campaign.capture_token])).status_code, 404)
+
+    def test_new_link_kills_the_old_one(self):
+        old = self.campaign.capture_token
+        self.make_user("editor", "view_campaign", "change_campaign")
+        self.login("editor")
+        self.client.post(reverse("marketing:capture_regenerate", args=[self.campaign.pk]))
+        self.campaign.refresh_from_db()
+        self.assertNotEqual(self.campaign.capture_token, old)
+        self.assertEqual(self.client.get(reverse("capture:form", args=[old])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("capture:form", args=[self.campaign.capture_token])).status_code, 200)
+
+    def test_new_campaigns_each_get_their_own_token(self):
+        other = Campaign.objects.create(name="Autumn", start_date=date(2026, 9, 1))
+        self.assertNotEqual(other.capture_token, self.campaign.capture_token)
+        self.assertFalse(other.capture_enabled)  # off until a manager turns it on

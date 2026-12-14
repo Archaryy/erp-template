@@ -133,3 +133,8 @@ MAILERS = {
 # Login behaviour
 LOGIN_REDIRECT_URL = "core:dashboard"
 LOGOUT_REDIRECT_URL = "login"
+
+# Faster tests: a cheap password hasher, only while running "manage.py test"
+import sys
+if "test" in sys.argv:
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]

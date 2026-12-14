@@ -5,9 +5,10 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 from .forms import CampaignForm, ContentItemForm
-from .models import Campaign, Channel, ContentItem
+from .models import Campaign, Channel, ContentItem, generate_token
 from .results import campaign_results
 
 @login_required
@@ -35,11 +36,39 @@ def campaign_list(request):
 @permission_required("marketing.view_campaign", raise_exception=True)
 def campaign_detail(request, pk):
     campaign = get_object_or_404(Campaign.objects.select_related("owner"), pk=pk)
-    return render(request, "marketing/campaign_detail.html", {
+    context = {
         "campaign": campaign,
         "results": campaign_results(campaign),
         "content": campaign.content_items.select_related("assignee"),
-    })
+    }
+    # The public link is a secret-ish address: only people who may change the campaign see it.
+    if request.user.has_perm("marketing.change_campaign"):
+        context["capture_url"] = request.build_absolute_uri(
+            reverse("capture:form", args=[campaign.capture_token])
+        )
+    return render(request, "marketing/campaign_detail.html", context)
+
+
+@login_required
+@permission_required("marketing.change_campaign", raise_exception=True)
+@require_POST
+def capture_toggle(request, pk):
+    campaign = get_object_or_404(Campaign, pk=pk)
+    campaign.capture_enabled = not campaign.capture_enabled
+    campaign.save(update_fields=["capture_enabled"])
+    messages.success(request, "Public form is now %s." % ("ON" if campaign.capture_enabled else "OFF"))
+    return redirect("marketing:campaign_detail", pk=pk)
+
+
+@login_required
+@permission_required("marketing.change_campaign", raise_exception=True)
+@require_POST
+def capture_regenerate(request, pk):
+    campaign = get_object_or_404(Campaign, pk=pk)
+    campaign.capture_token = generate_token()
+    campaign.save(update_fields=["capture_token"])
+    messages.success(request, "New link created. The old link no longer works.")
+    return redirect("marketing:campaign_detail", pk=pk)
 
 
 @login_required

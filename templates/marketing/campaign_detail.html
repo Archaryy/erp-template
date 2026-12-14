@@ -27,6 +27,29 @@
   {% endif %}
 </dl>
 
+{% if capture_url %}
+<h2 class="text-lg font-bold mb-2">Public enquiry form</h2>
+<div class="bg-white p-4 rounded shadow max-w-3xl mb-6">
+  <p class="text-sm mb-2">
+    Status: {% if campaign.capture_enabled %}<strong class="text-green-700">ON</strong>{% else %}<strong class="text-slate-600">OFF</strong>{% endif %}
+    {% if campaign.status == "completed" %}<span class="text-amber-700">&middot; the campaign is completed, so the link is closed.</span>{% endif %}
+  </p>
+  <div class="flex gap-2 mb-3">
+    <input id="capture-url" type="text" readonly value="{{ capture_url }}" class="flex-1 border border-slate-300 rounded px-2 py-1 text-sm bg-slate-50">
+    <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('capture-url').value)" class="px-3 py-1 border border-slate-300 rounded hover:bg-slate-50 text-sm">Copy</button>
+  </div>
+  <div class="flex gap-2">
+    <form method="post" action="{% url 'marketing:capture_toggle' campaign.pk %}">{% csrf_token %}
+      <button class="px-3 py-1 border border-slate-300 rounded hover:bg-slate-50 text-sm">{% if campaign.capture_enabled %}Turn off{% else %}Turn on{% endif %}</button>
+    </form>
+    <form method="post" action="{% url 'marketing:capture_regenerate' campaign.pk %}" onsubmit="return confirm('The old link will stop working. Continue?')">{% csrf_token %}
+      <button class="px-3 py-1 border border-slate-300 rounded hover:bg-slate-50 text-sm">Make a new link</button>
+    </form>
+  </div>
+  <p class="text-xs text-gray-500 mt-2">Anyone with this link can send an enquiry, which arrives as a new lead on this campaign.</p>
+</div>
+{% endif %}
+
 <h2 class="text-lg font-bold mb-2">Results</h2>
 <div class="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-3xl mb-2">
   <div class="bg-white p-4 rounded shadow"><div class="text-2xl font-bold">{{ results.leads }}</div><div class="text-sm text-gray-500">Leads</div></div>

@@ -3,6 +3,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 
+import secrets
 
 class Channel(models.TextChoices):
     EMAIL = "email", "Email"
@@ -13,6 +14,8 @@ class Channel(models.TextChoices):
     REFERRAL = "referral", "Referral"
     OTHER = "other", "Other"
 
+def generate_token():
+    return secrets.token_urlsafe(16)
 
 class Campaign(models.Model):
     class Status(models.TextChoices):
@@ -29,6 +32,8 @@ class Campaign(models.Model):
     budget = models.DecimalField(max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(0)])
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="campaigns")
     description = models.TextField(blank=True)
+    capture_enabled = models.BooleanField(default=False)
+    capture_token = models.CharField(max_length=32, unique=True, default=generate_token)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
