@@ -45,19 +45,31 @@ def dashboard(request):
             "prospects": customers.filter(status=Customer.Status.PROSPECT).count(),
             "all": request.user.has_perm("sales.view_all_customer"),
         }
-        if request.user.has_perm("sales.view_opportunity"):
-            from django.db.models import Sum
+    if request.user.has_perm("sales.view_opportunity"):
+        from django.db.models import Sum
 
-            from apps.sales.models import Opportunity
-            from apps.sales.rules import visible_opportunities
+        from apps.sales.models import Opportunity
+        from apps.sales.rules import visible_opportunities
 
-            open_deals = visible_opportunities(request.user).exclude(
-                stage__in=[Opportunity.Stage.WON, Opportunity.Stage.LOST]
-            )
-            context["sales_stats"]["open_deals"] = open_deals.count()
-            context["sales_stats"]["pipeline"] = (
-                open_deals.aggregate(total=Sum("expected_value"))["total"] or 0
-            )
+        open_deals = visible_opportunities(request.user).exclude(
+            stage__in=[Opportunity.Stage.WON, Opportunity.Stage.LOST]
+        )
+        context["sales_stats"]["open_deals"] = open_deals.count()
+        context["sales_stats"]["pipeline"] = (
+            open_deals.aggregate(total=Sum("expected_value"))["total"] or 0
+        )
+    if request.user.has_perm("marketing.view_campaign"):
+        from datetime import timedelta
+
+        from apps.marketing.models import Campaign, ContentItem
+
+        context["marketing_stats"] = {
+            "active_campaigns": Campaign.objects.filter(status=Campaign.Status.ACTIVE).count(),
+            "content_this_week": ContentItem.objects.filter(
+                publish_date__gte=date.today(),
+                publish_date__lt=date.today() + timedelta(days=7),
+            ).exclude(status=ContentItem.Status.PUBLISHED).count(),
+        }
     return render(request, "core/dashboard.html", context)
 
 @login_required

@@ -6,5 +6,6 @@ urlpatterns = [
     path("accounts/", include("django.contrib.auth.urls")),
     path("hrd/", include("apps.hrd.urls")),
     path("sales/", include("apps.sales.urls")),
+    path("marketing/", include("apps.marketing.urls")),
     path("", include("apps.core.urls")),
 ]

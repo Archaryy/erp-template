@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}{{ campaign.name }}{% endblock %}
+
+{% block content %}
+{% include "marketing/_subnav.html" %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">{{ campaign.name }}
+    <span class="text-sm font-normal bg-slate-200 px-2 py-0.5 rounded align-middle">{{ campaign.get_status_display }}</span>
+  </h1>
+  <div class="flex gap-2">
+    {% if perms.marketing.add_contentitem %}
+    <a href="{% url 'marketing:content_create' %}?campaign={{ campaign.pk }}" class="px-4 py-2 border border-slate-300 rounded hover:bg-white">Add content</a>
+    {% endif %}
+    {% if perms.marketing.change_campaign %}
+    <a href="{% url 'marketing:campaign_edit' campaign.pk %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Edit</a>
+    {% endif %}
+  </div>
+</div>
+
+<dl class="bg-white p-6 rounded shadow grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl mb-6">
+  <div><dt class="text-sm text-gray-500">Channel</dt><dd>{{ campaign.get_channel_display }}</dd></div>
+  <div><dt class="text-sm text-gray-500">Owner</dt><dd>{{ campaign.owner.username|default:"-" }}</dd></div>
+  <div><dt class="text-sm text-gray-500">Dates</dt><dd>{{ campaign.start_date }}{% if campaign.end_date %} &rarr; {{ campaign.end_date }}{% endif %}</dd></div>
+  <div><dt class="text-sm text-gray-500">Budget</dt><dd>{{ company.currency }} {{ campaign.budget|floatformat:"2g" }}</dd></div>
+  {% if campaign.description %}
+  <div class="md:col-span-2"><dt class="text-sm text-gray-500">Description</dt><dd>{{ campaign.description|linebreaksbr }}</dd></div>
+  {% endif %}
+</dl>
+
+<h2 class="text-lg font-bold mb-2">Results</h2>
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-3xl mb-2">
+  <div class="bg-white p-4 rounded shadow"><div class="text-2xl font-bold">{{ results.leads }}</div><div class="text-sm text-gray-500">Leads</div></div>
+  <div class="bg-white p-4 rounded shadow"><div class="text-2xl font-bold">{{ results.converted }}</div><div class="text-sm text-gray-500">Converted to deals</div></div>
+  <div class="bg-white p-4 rounded shadow"><div class="text-2xl font-bold">{{ results.deals_won }}</div><div class="text-sm text-gray-500">Deals won</div></div>
+  <div class="bg-white p-4 rounded shadow"><div class="text-2xl font-bold">{{ company.currency }} {{ results.won_value|floatformat:"0g" }}</div><div class="text-sm text-gray-500">Won deal value</div></div>
+  <div class="bg-white p-4 rounded shadow"><div class="text-2xl font-bold">{{ company.currency }} {{ results.open_value|floatformat:"0g" }}</div><div class="text-sm text-gray-500">Still open</div></div>
+  <div class="bg-white p-4 rounded shadow"><div class="text-2xl font-bold">{% if results.cost_per_lead is not None %}{{ company.currency }} {{ results.cost_per_lead|floatformat:"2g" }}{% else %}-{% endif %}</div><div class="text-sm text-gray-500">Cost per lead</div></div>
+  <div class="bg-white p-4 rounded shadow"><div class="text-2xl font-bold">{% if results.return_on_budget is not None %}{{ results.return_on_budget }}x{% else %}-{% endif %}</div><div class="text-sm text-gray-500">Won value per 1 of budget</div></div>
+</div>
+<p class="text-xs text-gray-500 mb-6 max-w-3xl">Counts only deals that came from this campaign's leads. Values are the deals' expected value, not invoiced revenue.</p>
+
+<h2 class="text-lg font-bold mb-2">Content</h2>
+<table class="w-full bg-white rounded shadow text-left text-sm max-w-3xl">
+  <tbody>
+    {% for item in content %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 whitespace-nowrap">{{ item.publish_date }}</td>
+      <td class="p-3 font-medium">{{ item.title }}</td>
+      <td class="p-3">{{ item.get_status_display }}</td>
+      <td class="p-3 text-right">{% if perms.marketing.change_contentitem %}<a href="{% url 'marketing:content_edit' item.pk %}" class="text-blue-600 hover:underline">Edit</a>{% endif %}</td>
+    </tr>
+    {% empty %}
+    <tr><td class="p-3 text-gray-500">No content planned for this campaign.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

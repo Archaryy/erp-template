@@ -4,6 +4,7 @@ from django.urls import reverse
 from decimal import Decimal
 from unittest import mock
 from apps.core.models import AuditLog
+from apps.marketing.models import Campaign
 
 from .models import Contact, Customer, Product, Lead, Opportunity, Quote, QuoteLine
 from .services import convert_lead
@@ -272,7 +273,21 @@ class LeadTests(SalesTestCase):
         self.login("rep1")
         response = self.client.get(reverse("sales:lead_edit", args=[self.bob.pk]))
         self.assertEqual(response.status_code, 404)
+    
+    def test_lead_can_be_linked_to_a_campaign_but_not_to_a_finished_one(self):
+        from datetime import date
 
+        live = Campaign.objects.create(name="Live push", start_date=date(2026, 3, 1))
+        done = Campaign.objects.create(name="Finished", start_date=date(2025, 1, 1), status="completed")
+        self.login("rep1")
+        page = self.client.get(reverse("sales:lead_create"))
+        self.assertContains(page, "Live push")
+        self.assertNotContains(page, "Finished")
+        self.client.post(reverse("sales:lead_create"), self.lead_data(campaign=live.pk))
+        self.assertEqual(Lead.objects.get(company="Umbrella").campaign, live)
+        rejected = self.client.post(reverse("sales:lead_create"), self.lead_data(company="Nope", campaign=done.pk))
+        self.assertEqual(rejected.status_code, 200)
+        self.assertFalse(Lead.objects.filter(company="Nope").exists())
 
 class ConvertLeadTests(SalesTestCase):
     def setUp(self):
@@ -587,3 +602,55 @@ class QuoteTests(SalesTestCase):
         self.client.post(reverse("sales:quote_create"), self.create_data())
         self.assertTrue(AuditLog.objects.filter(model_name="Quote", action="created").exists())
         self.assertTrue(AuditLog.objects.filter(model_name="QuoteLine", action="created").exists())
+
+class AcceptQuoteWinsDealTests(SalesTestCase):
+    def setUp(self):
+        super().setUp()
+        self.deal = Opportunity.objects.create(
+            title="Acme deal", customer=self.acme, owner=self.rep1, stage="negotiation"
+        )
+        self.quote = Quote.objects.create(
+            customer=self.acme, owner=self.rep1, opportunity=self.deal, status="sent"
+        )
+        QuoteLine.objects.create(quote=self.quote, description="Widget", quantity=1, unit_price="10")
+
+    def respond(self, to):
+        return self.client.post(
+            reverse("sales:quote_status", args=[self.quote.pk]), {"to": to, "from": "sent"}
+        )
+
+    def test_accepting_a_quote_moves_its_deal_to_won(self):
+        self.login("rep1")
+        response = self.respond("accepted")
+        self.deal.refresh_from_db()
+        self.assertEqual(self.deal.stage, "won")
+        self.assertContains(self.client.get(response["Location"]), "moved to Won")
+        log = AuditLog.objects.filter(model_name="Opportunity", action="updated").first()
+        self.assertEqual(log.changes["stage"], ["negotiation", "won"])
+
+    def test_a_deal_still_in_qualification_is_left_alone(self):
+        Opportunity.objects.filter(pk=self.deal.pk).update(stage="qualification")
+        self.login("rep1")
+        self.respond("accepted")
+        self.deal.refresh_from_db()
+        self.assertEqual(self.deal.stage, "qualification")
+        self.quote.refresh_from_db()
+        self.assertEqual(self.quote.status, "accepted")  # the quote itself is still accepted
+
+    def test_rejecting_a_quote_leaves_the_deal_alone(self):
+        self.login("rep1")
+        self.respond("rejected")
+        self.deal.refresh_from_db()
+        self.assertEqual(self.deal.stage, "negotiation")
+
+    def test_someone_who_cannot_change_opportunities_cannot_win_a_deal_this_way(self):
+        # Can see every deal (so the owner rule is not what stops them), but may not change deals.
+        self.make_user(
+            "quoter", ["view_quote", "change_quote", "view_all_quote", "view_all_opportunity"]
+        )
+        self.login("quoter")
+        self.respond("accepted")
+        self.quote.refresh_from_db()
+        self.deal.refresh_from_db()
+        self.assertEqual(self.quote.status, "accepted")
+        self.assertEqual(self.deal.stage, "negotiation")

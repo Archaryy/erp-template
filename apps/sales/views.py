@@ -189,7 +189,7 @@ def save_owned(form, user, may_assign):
 @login_required
 @permission_required("sales.view_lead", raise_exception=True)
 def lead_list(request):
-    leads = visible_leads(request.user).select_related("owner")
+    leads = visible_leads(request.user).select_related("owner", "campaign")
     q = request.GET.get("q", "").strip()
     status = request.GET.get("status", "")
     if q:
@@ -464,5 +464,25 @@ def quote_status(request, pk):
             quote.status = target
             quote.save()
             text = f"{quote.number} is now {quote.get_status_display().lower()}."
+            if target == Quote.Status.ACCEPTED:
+                text += win_linked_deal(request.user, quote)
     messages.add_message(request, level, text)
     return redirect("sales:quote_detail", pk=quote.pk)
+def win_linked_deal(user, quote):
+    """An accepted quote closes its deal, but only where that is allowed (see the rules above)."""
+    if not quote.opportunity_id or not user.has_perm("sales.change_opportunity"):
+        return ""
+    deal = (
+        visible_opportunities(user)
+        .select_for_update()
+        .filter(
+            pk=quote.opportunity_id,
+            stage__in=[Opportunity.Stage.PROPOSAL, Opportunity.Stage.NEGOTIATION],
+        )
+        .first()
+    )
+    if deal is None:
+        return ""
+    deal.stage = Opportunity.Stage.WON
+    deal.save()
+    return f' The deal "{deal.title}" moved to Won.'

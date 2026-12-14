@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Campaigns{% endblock %}
+
+{% block content %}
+{% include "marketing/_subnav.html" %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">Campaigns</h1>
+  {% if perms.marketing.add_campaign %}
+  <a href="{% url 'marketing:campaign_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">New campaign</a>
+  {% endif %}
+</div>
+
+<form method="get" class="flex flex-wrap gap-3 mb-4 items-end">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search name"
+         class="border border-slate-300 rounded px-3 py-2 bg-white">
+  <select name="status" class="border border-slate-300 rounded px-3 py-2 bg-white">
+    <option value="">All statuses</option>
+    {% for value, label in statuses %}
+    <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <select name="channel" class="border border-slate-300 rounded px-3 py-2 bg-white">
+    <option value="">All channels</option>
+    {% for value, label in channels %}
+    <option value="{{ value }}" {% if channel == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Filter</button>
+  <a href="{% url 'marketing:campaign_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+</form>
+
+<table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr>
+      <th class="p-3">Name</th>
+      <th class="p-3">Channel</th>
+      <th class="p-3">Status</th>
+      <th class="p-3">Dates</th>
+      <th class="p-3 text-right">Budget</th>
+      <th class="p-3 text-right">Leads</th>
+      <th class="p-3">Owner</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for c in campaigns %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium"><a href="{% url 'marketing:campaign_detail' c.pk %}" class="text-blue-600 hover:underline">{{ c.name }}</a></td>
+      <td class="p-3">{{ c.get_channel_display }}</td>
+      <td class="p-3">{{ c.get_status_display }}</td>
+      <td class="p-3 whitespace-nowrap">{{ c.start_date }}{% if c.end_date %} &rarr; {{ c.end_date }}{% endif %}</td>
+      <td class="p-3 text-right whitespace-nowrap">{{ company.currency }} {{ c.budget|floatformat:"2g" }}</td>
+      <td class="p-3 text-right">{{ c.lead_count }}</td>
+      <td class="p-3">{{ c.owner.username|default:"-" }}</td>
+    </tr>
+    {% empty %}
+    <tr><td class="p-3 text-gray-500" colspan="7">No campaigns found.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

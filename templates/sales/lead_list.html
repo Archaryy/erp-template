@@ -33,6 +33,7 @@
       <th class="p-3">Name</th>
       <th class="p-3">Company</th>
       <th class="p-3">Source</th>
+      <th class="p-3">Campaign</th>
       <th class="p-3">Status</th>
       <th class="p-3">Owner</th>
       <th class="p-3"></th>
@@ -44,6 +45,7 @@
       <td class="p-3 font-medium">{{ l.full_name }}</td>
       <td class="p-3">{{ l.company|default:"-" }}</td>
       <td class="p-3">{{ l.get_source_display }}</td>
+      <td class="p-3">{{ l.campaign.name|default:"-" }}</td>
       <td class="p-3">{{ l.get_status_display }}</td>
       <td class="p-3">{{ l.owner.username|default:"-" }}</td>
       <td class="p-3 text-right whitespace-nowrap">
@@ -56,7 +58,7 @@
       </td>
     </tr>
     {% empty %}
-    <tr><td class="p-3 text-gray-500" colspan="6">No leads found.</td></tr>
+    <tr><td class="p-3 text-gray-500" colspan="7">No leads found.</td></tr>
     {% endfor %}
   </tbody>
 </table>
