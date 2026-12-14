@@ -1,11 +1,11 @@
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Get in touch</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <style>
     .field label { display: block; font-weight: 500; margin-bottom: 0.25rem; }
     .field input, .field textarea { border: 1px solid #cbd5e1; border-radius: 0.375rem; padding: 0.5rem 0.7rem; width: 100%; background: white; }
@@ -37,7 +37,7 @@
       </div>
       {% endfor %}
 
-      <button type="submit" class="w-full bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Send</button>
+      <button type="submit" class="btn btn-primary w-full">Send</button>
     </form>
   </main>
 </body>

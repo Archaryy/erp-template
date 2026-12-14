@@ -6,7 +6,7 @@
 
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4 print:hidden">
   <h1 class="text-2xl font-bold">{{ quote.number }}
-    <span class="text-sm font-normal bg-slate-200 px-2 py-0.5 rounded align-middle">{{ quote.get_status_display }}</span>
+    <span class="badge badge-grey text-sm font-normal align-middle">{{ quote.get_status_display }}</span>
   </h1>
   <div class="flex flex-wrap gap-2">
     {% for target, label in actions %}
@@ -14,11 +14,11 @@
       {% csrf_token %}
       <input type="hidden" name="to" value="{{ target }}">
       <input type="hidden" name="from" value="{{ quote.status }}">
-      <button class="px-3 py-2 border border-slate-300 rounded hover:bg-white">{{ label }}</button>
+      <button class="btn btn-secondary">{{ label }}</button>
     </form>
     {% endfor %}
     {% if quote.is_editable and perms.sales.change_quote %}
-    <a href="{% url 'sales:quote_edit' quote.pk %}" class="px-3 py-2 border border-slate-300 rounded hover:bg-white">Edit</a>
+    <a href="{% url 'sales:quote_edit' quote.pk %}" class="btn btn-secondary">Edit</a>
     {% endif %}
     <button onclick="window.print()" class="bg-slate-800 text-white px-3 py-2 rounded hover:bg-slate-700">Print / save as PDF</button>
   </div>

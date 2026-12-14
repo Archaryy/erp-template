@@ -6,14 +6,14 @@
 <div class="flex items-center justify-between mb-4">
   <h1 class="text-2xl font-bold">Products</h1>
   {% if perms.sales.add_product %}
-  <a href="{% url 'sales:product_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Add product</a>
+  <a href="{% url 'sales:product_create' %}" class="btn btn-primary">Add product</a>
   {% endif %}
 </div>
 
 <form method="get" class="flex gap-3 mb-4 items-end">
   <input type="text" name="q" value="{{ q }}" placeholder="Search name, SKU, category"
-         class="border border-slate-300 rounded px-3 py-2 bg-white">
-  <button class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Search</button>
+         class="input">
+  <button class="btn btn-primary">Search</button>
   <a href="{% url 'sales:product_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
 </form>
 
@@ -41,7 +41,7 @@
       </td>
     </tr>
     {% empty %}
-    <tr><td class="p-3 text-gray-500" colspan="6">No products found.</td></tr>
+    {% include "components/_empty_row.html" with cols=6 text="No products found." %}
     {% endfor %}
   </tbody>
 </table>

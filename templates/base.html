@@ -1,23 +1,11 @@
-<!DOCTYPE html>
+{% load static %}<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}ERP{% endblock %}</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
-  <style>
-    form p { margin-bottom: 0.9rem; }
-    form label { display: block; font-weight: 500; margin-bottom: 0.25rem; }
-    form input[type=text], form input[type=password], form input[type=email],
-    form input[type=number], form input[type=date], form select {
-      border: 1px solid #cbd5e1; border-radius: 0.375rem;
-      padding: 0.4rem 0.6rem; width: 100%; background: white;
-    }
-    form .helptext { display: block; color: #64748b; font-size: 0.8rem; }
-    form ul { color: #64748b; font-size: 0.8rem; }
-    form ul.errorlist { color: #dc2626; font-size: 0.9rem; font-weight: 500; margin-bottom: 0.25rem; list-style: none; padding: 0; }
-  </style>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <script src="{% static 'js/htmx.min.js' %}" defer></script>
 </head>
 <body class="bg-gray-100 text-gray-800">
   {% if user.is_authenticated %}

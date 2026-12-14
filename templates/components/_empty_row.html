@@ -1,0 +1,4 @@
+{% comment %}
+  A table row that says there is nothing to show. Use it inside the empty part of a loop:
+  include "components/_empty_row.html" with cols=5 text="No customers found."
+{% endcomment %}<tr><td class="p-3 text-gray-500" colspan="{{ cols|default:1 }}">{{ text }}</td></tr>

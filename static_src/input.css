@@ -1,0 +1,37 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Form styling shared by every page that extends base.html (moved here from base.html). */
+form p { margin-bottom: 0.9rem; }
+form label { display: block; font-weight: 500; margin-bottom: 0.25rem; }
+form input[type=text], form input[type=password], form input[type=email],
+form input[type=number], form input[type=date], form select {
+  border: 1px solid #cbd5e1; border-radius: 0.375rem;
+  padding: 0.4rem 0.6rem; width: 100%; background: white;
+}
+form .helptext { display: block; color: #64748b; font-size: 0.8rem; }
+form ul { color: #64748b; font-size: 0.8rem; }
+form ul.errorlist { color: #dc2626; font-size: 0.9rem; font-weight: 500; margin-bottom: 0.25rem; list-style: none; padding: 0; }
+
+/* ------------------------------------------------------------------
+   Reusable pieces. Use these names in templates instead of repeating
+   long strings of utility classes. After changing this file, rebuild:
+     .\tools\tailwindcss.exe -c tailwind.config.js -i static_src\input.css -o static\css\app.css --minify
+   ------------------------------------------------------------------ */
+@layer components {
+  /* Buttons: always combine .btn with one style, e.g. class="btn btn-primary" */
+  .btn { @apply inline-block px-4 py-2 rounded; }
+  .btn-primary { @apply bg-slate-800 text-white hover:bg-slate-700; }
+  .btn-secondary { @apply border border-slate-300 hover:bg-white; }
+  .btn-sm { @apply px-3 py-1 text-sm; }
+
+  /* Search boxes and dropdowns in filter bars */
+  .input { @apply border border-slate-300 rounded px-3 py-2 bg-white; }
+
+  /* Small status labels */
+  .badge { @apply text-xs px-2 py-0.5 rounded; }
+  .badge-green { @apply bg-green-100 text-green-800; }
+  .badge-amber { @apply bg-amber-100 text-amber-800; }
+  .badge-grey { @apply bg-slate-200; }
+}

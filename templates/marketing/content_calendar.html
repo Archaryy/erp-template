@@ -6,14 +6,14 @@
 <div class="flex items-center justify-between mb-4">
   <h1 class="text-2xl font-bold">Content calendar</h1>
   {% if perms.marketing.add_contentitem %}
-  <a href="{% url 'marketing:content_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">New content item</a>
+  <a href="{% url 'marketing:content_create' %}" class="btn btn-primary">New content item</a>
   {% endif %}
 </div>
 
 <div class="flex flex-wrap items-center gap-4 mb-4">
-  <a href="?month={{ previous_month }}" class="px-3 py-1 border border-slate-300 rounded hover:bg-white">&larr;</a>
+  <a href="?month={{ previous_month }}" class="btn btn-secondary btn-sm">&larr;</a>
   <div class="font-bold w-40 text-center">{{ month_label }}</div>
-  <a href="?month={{ next_month }}" class="px-3 py-1 border border-slate-300 rounded hover:bg-white">&rarr;</a>
+  <a href="?month={{ next_month }}" class="btn btn-secondary btn-sm">&rarr;</a>
   <form method="get" class="flex gap-2 items-center">
     <input type="hidden" name="month" value="{{ this_month }}">
     <select name="status" class="border border-slate-300 rounded px-3 py-1 bg-white">
@@ -22,7 +22,7 @@
       <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
-    <button class="px-3 py-1 border border-slate-300 rounded hover:bg-white">Filter</button>
+    <button class="btn btn-secondary btn-sm">Filter</button>
   </form>
   <span class="text-sm text-gray-500">{{ total }} item{{ total|pluralize }}</span>
 </div>

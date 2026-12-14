@@ -30,7 +30,7 @@
             </td>
         </tr>
         {% empty %}
-        <tr><td class="p-3 text-gray-500" colspan="5">Nothing logged yet.</td></tr>
+        {% include "components/_empty_row.html" with cols=5 text="Nothing logged yet." %}
         {% endfor %}
     </tbody>
 </table>

@@ -5,10 +5,10 @@
 {% include "sales/_subnav.html" %}
 <div class="flex gap-2">
   {% if perms.sales.add_quote %}
-  <a href="{% url 'sales:quote_create' %}?customer={{ customer.pk }}" class="px-4 py-2 border border-slate-300 rounded hover:bg-white">New quote</a>
+  <a href="{% url 'sales:quote_create' %}?customer={{ customer.pk }}" class="btn btn-secondary">New quote</a>
   {% endif %}
   {% if perms.sales.change_customer %}
-  <a href="{% url 'sales:customer_edit' customer.pk %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Edit</a>
+  <a href="{% url 'sales:customer_edit' customer.pk %}" class="btn btn-primary">Edit</a>
   {% endif %}
 </div>
 
@@ -25,7 +25,7 @@
 <div class="flex items-center justify-between mb-2">
   <h2 class="text-lg font-bold">Contacts</h2>
   {% if perms.sales.add_contact %}
-  <a href="{% url 'sales:contact_create' %}?customer={{ customer.pk }}" class="px-3 py-1 border border-slate-300 rounded hover:bg-white">Add contact</a>
+  <a href="{% url 'sales:contact_create' %}?customer={{ customer.pk }}" class="btn btn-secondary btn-sm">Add contact</a>
   {% endif %}
 </div>
 <table class="w-full bg-white rounded shadow text-left text-sm">
@@ -41,7 +41,7 @@
   <tbody>
     {% for c in contacts %}
     <tr class="border-b last:border-0">
-      <td class="p-3 font-medium">{{ c.full_name }}{% if c.is_primary %} <span class="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded">primary</span>{% endif %}</td>
+      <td class="p-3 font-medium">{{ c.full_name }}{% if c.is_primary %} <span class="badge badge-green">primary</span>{% endif %}</td>
       <td class="p-3">{{ c.job_title|default:"-" }}</td>
       <td class="p-3">{{ c.email|default:"-" }}</td>
       <td class="p-3">{{ c.phone|default:"-" }}</td>
@@ -50,7 +50,7 @@
       </td>
     </tr>
     {% empty %}
-    <tr><td class="p-3 text-gray-500" colspan="5">No contacts yet.</td></tr>
+    {% include "components/_empty_row.html" with cols=5 text="No contacts yet." %}
     {% endfor %}
   </tbody>
 </table>

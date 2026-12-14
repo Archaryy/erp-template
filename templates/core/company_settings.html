@@ -6,6 +6,6 @@
 <form method="post" class="bg-white p-6 rounded shadow max-w-lg space-y-4">
   {% csrf_token %}
   {{ form.as_p }}
-  <button class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Save</button>
+  <button class="btn btn-primary">Save</button>
 </form>
 {% endblock %}

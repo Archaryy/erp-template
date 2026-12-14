@@ -7,10 +7,10 @@
   <h1 class="text-2xl font-bold">My leave</h1>
   <div class="flex gap-3">
     {% if is_approver %}
-    <a href="{% url 'hrd:leave_approvals' %}" class="px-4 py-2 border border-slate-300 rounded hover:bg-white">Approvals</a>
+    <a href="{% url 'hrd:leave_approvals' %}" class="btn btn-secondary">Approvals</a>
     {% endif %}
     {% if employee %}
-    <a href="{% url 'hrd:leave_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Request leave</a>
+    <a href="{% url 'hrd:leave_create' %}" class="btn btn-primary">Request leave</a>
     {% endif %}
   </div>
 </div>
@@ -59,7 +59,7 @@
       </td>
     </tr>
     {% empty %}
-    <tr><td class="p-3 text-gray-500" colspan="7">No leave requests yet.</td></tr>
+    {% include "components/_empty_row.html" with cols=7 text="No leave requests yet." %}
     {% endfor %}
   </tbody>
 </table>

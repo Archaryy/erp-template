@@ -1,0 +1,14 @@
+{% comment %}
+  The standard "edit one record" card: errors banner, the fields, Save and Cancel.
+  Needs in the page context: form, cancel_url.
+{% endcomment %}<form method="post" class="bg-white p-6 rounded shadow max-w-lg">
+  {% csrf_token %}
+  {% if form.errors %}
+  <div class="mb-4 p-3 rounded bg-red-100 text-red-800">Not saved. Please fix the errors below.</div>
+  {% endif %}
+  {{ form.as_p }}
+  <div class="flex gap-3">
+    <button class="btn btn-primary">Save</button>
+    <a href="{{ cancel_url }}" class="px-4 py-2 text-gray-600 hover:underline">Cancel</a>
+  </div>
+</form>

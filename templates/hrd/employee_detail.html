@@ -6,7 +6,7 @@
 <div class="flex items-center justify-between mb-4">
   <h1 class="text-2xl font-bold">{{ employee.full_name }}</h1>
   {% if perms.hrd.change_employee %}
-  <a href="{% url 'hrd:employee_edit' employee.pk %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Edit</a>
+  <a href="{% url 'hrd:employee_edit' employee.pk %}" class="btn btn-primary">Edit</a>
   {% endif %}
 </div>
 

@@ -6,7 +6,7 @@
 <div class="flex items-center justify-between mb-4">
   <h1 class="text-2xl font-bold">Customers</h1>
   {% if perms.sales.add_customer %}
-  <a href="{% url 'sales:customer_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Add customer</a>
+  <a href="{% url 'sales:customer_create' %}" class="btn btn-primary">Add customer</a>
   {% endif %}
 </div>
 
@@ -16,14 +16,14 @@
 
 <form method="get" class="flex flex-wrap gap-3 mb-4 items-end">
   <input type="text" name="q" value="{{ q }}" placeholder="Search name, email, industry"
-         class="border border-slate-300 rounded px-3 py-2 bg-white">
-  <select name="status" class="border border-slate-300 rounded px-3 py-2 bg-white">
+         class="input">
+  <select name="status" class="input">
     <option value="">All statuses</option>
     {% for value, label in statuses %}
     <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select>
-  <button class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Filter</button>
+  <button class="btn btn-primary">Filter</button>
   <a href="{% url 'sales:customer_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
 </form>
 
@@ -45,7 +45,7 @@
       <td class="p-3">{{ c.owner.username|default:"-" }}</td>
     </tr>
     {% empty %}
-    <tr><td class="p-3 text-gray-500" colspan="4">No customers found.</td></tr>
+    {% include "components/_empty_row.html" with cols=4 text="No customers found." %}
     {% endfor %}
   </tbody>
 </table>

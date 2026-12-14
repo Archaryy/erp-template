@@ -6,7 +6,7 @@
 <div class="flex items-center justify-between mb-4">
   <h1 class="text-2xl font-bold">Positions</h1>
   {% if perms.hrd.add_position %}
-  <a href="{% url 'hrd:position_create' %}" class="bg-slate-800 text-white px-4 py-2 rounded hover:bg-slate-700">Add position</a>
+  <a href="{% url 'hrd:position_create' %}" class="btn btn-primary">Add position</a>
   {% endif %}
 </div>
 
@@ -32,7 +32,7 @@
       </td>
     </tr>
     {% empty %}
-    <tr><td class="p-3 text-gray-500" colspan="4">No positions yet.</td></tr>
+    {% include "components/_empty_row.html" with cols=4 text="No positions yet." %}
     {% endfor %}
   </tbody>
 </table>
