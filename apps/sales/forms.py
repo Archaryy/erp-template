@@ -5,7 +5,7 @@ from django.forms import inlineformset_factory
 
 from .models import Contact, Customer, Lead, Opportunity, Product, Quote, QuoteLine
 from .rules import visible_customers, visible_opportunities
-
+from apps.marketing.models import Campaign
 
 def owner_choices(current_owner_id=None):
     """People who can own sales records: anyone who can view customers (plus the current owner)."""
@@ -75,12 +75,14 @@ class LeadForm(OwnedForm):
         model = Lead
         fields = [
             "first_name", "last_name", "company", "email", "phone",
-            "source", "status", "notes", "owner",
+            "source", "campaign", "status", "notes", "owner",
         ]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # "Converted" is set only by the Convert action, never by hand.
+        # Finished campaigns aren't offered for new leads (the current one stays).
+        self.fields["campaign"].queryset = Campaign.objects.filter(
+            ~Q(status=Campaign.Status.COMPLETED) | Q(pk=self.instance.campaign_id))        # "Converted" is set only by the Convert action, never by hand.
         self.fields["status"].choices = [
             choice for choice in Lead.Status.choices if choice[0] != Lead.Status.CONVERTED
         ]

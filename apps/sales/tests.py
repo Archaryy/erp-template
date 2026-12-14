@@ -4,6 +4,7 @@ from django.urls import reverse
 from decimal import Decimal
 from unittest import mock
 from apps.core.models import AuditLog
+from apps.marketing.models import Campaign
 
 from .models import Contact, Customer, Product, Lead, Opportunity, Quote, QuoteLine
 from .services import convert_lead
@@ -272,7 +273,21 @@ class LeadTests(SalesTestCase):
         self.login("rep1")
         response = self.client.get(reverse("sales:lead_edit", args=[self.bob.pk]))
         self.assertEqual(response.status_code, 404)
+    
+    def test_lead_can_be_linked_to_a_campaign_but_not_to_a_finished_one(self):
+        from datetime import date
 
+        live = Campaign.objects.create(name="Live push", start_date=date(2026, 3, 1))
+        done = Campaign.objects.create(name="Finished", start_date=date(2025, 1, 1), status="completed")
+        self.login("rep1")
+        page = self.client.get(reverse("sales:lead_create"))
+        self.assertContains(page, "Live push")
+        self.assertNotContains(page, "Finished")
+        self.client.post(reverse("sales:lead_create"), self.lead_data(campaign=live.pk))
+        self.assertEqual(Lead.objects.get(company="Umbrella").campaign, live)
+        rejected = self.client.post(reverse("sales:lead_create"), self.lead_data(company="Nope", campaign=done.pk))
+        self.assertEqual(rejected.status_code, 200)
+        self.assertFalse(Lead.objects.filter(company="Nope").exists())
 
 class ConvertLeadTests(SalesTestCase):
     def setUp(self):

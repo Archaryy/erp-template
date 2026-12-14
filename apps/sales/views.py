@@ -189,7 +189,7 @@ def save_owned(form, user, may_assign):
 @login_required
 @permission_required("sales.view_lead", raise_exception=True)
 def lead_list(request):
-    leads = visible_leads(request.user).select_related("owner")
+    leads = visible_leads(request.user).select_related("owner", "campaign")
     q = request.GET.get("q", "").strip()
     status = request.GET.get("status", "")
     if q:
