@@ -43,7 +43,7 @@
     {% if quote.customer.address %}<div>{{ quote.customer.address|linebreaksbr }}</div>{% endif %}
   </div>
 
-  <table class="w-full text-left text-sm mb-6">
+  <div class="overflow-x-auto"><table class="w-full text-left text-sm mb-6">
     <thead class="border-b text-gray-500">
       <tr>
         <th class="py-2">Description</th>
@@ -64,7 +64,7 @@
       <tr><td class="py-2 text-gray-500" colspan="4">No lines yet.</td></tr>
       {% endfor %}
     </tbody>
-  </table>
+  </table></div>
 
   <dl class="ml-auto w-64 text-sm space-y-1">
     <div class="flex justify-between"><dt>Subtotal</dt><dd>{{ company.currency }} {{ quote.subtotal|floatformat:"2g" }}</dd></div>

@@ -27,7 +27,7 @@
   <a href="{% url 'sales:customer_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
 </form>
 
-<table class="w-full bg-white rounded shadow text-left">
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left">
   <thead class="border-b text-sm text-gray-500">
     <tr>
       <th class="p-3">Name</th>
@@ -48,6 +48,6 @@
     {% include "components/_empty_row.html" with cols=4 text="No customers found." %}
     {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% include "components/_pager.html" %}
 {% endblock %}

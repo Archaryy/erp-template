@@ -10,7 +10,7 @@
   {% endif %}
 </div>
 
-<table class="w-full bg-white rounded shadow text-left">
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left">
   <thead class="border-b text-sm text-gray-500">
     <tr>
       <th class="p-3">Title</th>
@@ -35,5 +35,5 @@
     {% include "components/_empty_row.html" with cols=4 text="No positions yet." %}
     {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% endblock %}

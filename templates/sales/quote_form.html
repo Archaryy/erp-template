@@ -20,7 +20,7 @@
     <p class="text-sm text-gray-500 mb-3">Pick a product to fill in its name and price, or type your own line. Empty rows are ignored. Save to get more empty rows.</p>
     {{ formset.management_form }}
     {% if formset.non_form_errors %}<div class="text-red-600 mb-2">{{ formset.non_form_errors }}</div>{% endif %}
-    <table class="w-full text-left text-sm">
+    <div class="overflow-x-auto"><table class="w-full text-left text-sm">
       <thead class="border-b text-gray-500">
         <tr>
           <th class="p-2">Product</th>
@@ -41,7 +41,7 @@
         </tr>
         {% endfor %}
       </tbody>
-    </table>
+    </table></div>
   </div>
 
   <div class="flex gap-3">

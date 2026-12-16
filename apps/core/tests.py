@@ -432,3 +432,43 @@ class SeedDemoTests(TestCase):
         self.assertEqual(hr_manager.employee.employee_number, "DEMO-002")
         run_seed_demo("--with-logins")
         self.assertEqual(User.objects.count(), 7)
+
+
+# ---------------------------------------------------------------------------
+# Guard rails for people extending the template
+# ---------------------------------------------------------------------------
+
+from unittest import mock  # noqa: E402
+
+from django.apps import apps as django_apps  # noqa: E402
+from django.db.models.signals import post_save  # noqa: E402
+
+from . import audit  # noqa: E402
+from .models import ModuleAccess  # noqa: E402
+
+
+class EveryModelIsAuditedTests(TestCase):
+    """A new model that nobody registered with the audit log would change silently."""
+
+    def test_every_app_model_is_registered(self):
+        skip = {AuditLog, ModuleAccess}  # the log itself, and the permissions-only holder
+        missing = []
+        for model in django_apps.get_models():
+            if not model.__module__.startswith("apps.") or model in skip:
+                continue
+            if audit._after_save not in post_save._live_receivers(model)[0]:
+                missing.append(model.__name__)
+        self.assertEqual(missing, [], "Add these to audit.register(...) in their apps.py")
+
+
+class SeedRolesErrorTests(TestCase):
+    def test_a_misspelt_key_is_named_in_the_error(self):
+        with mock.patch.dict(
+            "apps.core.management.commands.seed_roles.ROLES",
+            {"Broken role": ["sales.view_custmer"]},
+            clear=True,
+        ):
+            with self.assertRaises(CommandError) as ctx:
+                call_command("seed_roles", stdout=StringIO())
+        self.assertIn("sales.view_custmer", str(ctx.exception))
+        self.assertIn("Broken role", str(ctx.exception))

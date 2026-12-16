@@ -27,7 +27,7 @@
   <a href="{% url 'sales:quote_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
 </form>
 
-<table class="w-full bg-white rounded shadow text-left text-sm">
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
   <thead class="border-b text-gray-500">
     <tr>
       <th class="p-3">Number</th>
@@ -52,6 +52,6 @@
     {% include "components/_empty_row.html" with cols=6 text="No quotes found." %}
     {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% include "components/_pager.html" %}
 {% endblock %}

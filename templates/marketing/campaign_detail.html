@@ -63,7 +63,7 @@
 <p class="text-xs text-gray-500 mb-6 max-w-3xl">Counts only deals that came from this campaign's leads. Values are the deals' expected value, not invoiced revenue.</p>
 
 <h2 class="text-lg font-bold mb-2">Content</h2>
-<table class="w-full bg-white rounded shadow text-left text-sm max-w-3xl">
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm max-w-3xl">
   <tbody>
     {% for item in content %}
     <tr class="border-b last:border-0">
@@ -76,5 +76,5 @@
     {% include "components/_empty_row.html" with cols=1 text="No content planned for this campaign." %}
     {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% endblock %}

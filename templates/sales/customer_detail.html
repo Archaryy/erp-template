@@ -28,7 +28,7 @@
   <a href="{% url 'sales:contact_create' %}?customer={{ customer.pk }}" class="btn btn-secondary btn-sm">Add contact</a>
   {% endif %}
 </div>
-<table class="w-full bg-white rounded shadow text-left text-sm">
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
   <thead class="border-b text-gray-500">
     <tr>
       <th class="p-3">Name</th>
@@ -53,5 +53,5 @@
     {% include "components/_empty_row.html" with cols=5 text="No contacts yet." %}
     {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% endblock %}

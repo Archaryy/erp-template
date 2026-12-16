@@ -1,6 +1,8 @@
 # ERP Template
 
-A generic, reusable ERP starter for any company: HRD, Sales and Marketing modules on a shared core with roles and permissions. Built with Django, HTMX and Tailwind.
+A generic, reusable ERP starter for any company: **HRD, Sales and Marketing** modules on a shared **Core** (users, roles, audit log, company settings). Built with Django, HTMX and Tailwind. No external services, no CDN: it runs fully offline.
+
+It is meant to be cloned, then customised for a real organisation. See [docs/ADDING_A_MODULE.md](docs/ADDING_A_MODULE.md) for how to add your own module.
 
 ## Quickstart (Windows PowerShell)
 
@@ -18,16 +20,48 @@ Open http://127.0.0.1:8000 and log in.
 
 On Mac or Linux, activate with `source .venv/bin/activate` and use `python3`.
 
-## What's built so far
+### Try it with demo data
 
-- Login, logout, role-based dashboard
-- Roles: Super Admin, Company Admin, HR Manager, HR Staff, Sales Manager, Sales Rep, Marketing Manager, Marketing Staff, Finance, Employee
-- Company settings
-- User management (create, edit, assign role)
-- Audit log (who changed what, when)
-- HRD: departments, positions, employees (search and filters), leave types, leave requests with manager/HR approval
-- Self-service: "My leave" and "My profile" for every employee
-- Sales: customers and contacts, with an owner. Reps see only their own customers; managers see all
+```powershell
+python manage.py seed_demo                 # departments, positions, 16 employees, leave requests
+python manage.py seed_demo --with-logins   # also creates one login per role (development only)
+```
+
+`--with-logins` refuses to run when `DJANGO_DEBUG=0`. Demo logins use the password `demo-pass-123`:
+`siti.rahma` (HR Manager), `dewi.lestari` (HR Staff), `agus.wijaya` (Sales Manager), `rina.wulandari` (Sales Rep), `maya.putri` (Marketing Manager), `citra.anggraini` (Marketing Staff), `rudi.hartono` (Finance).
+
+## What's inside
+
+**Core**
+- Login, logout, password change, a dashboard with a card per module you may open
+- Roles (Django groups) seeded by `seed_roles`, enforced with permission keys
+- User management, company settings (name, currency)
+- Audit log: who changed what and when, with search and filters
+
+**HRD**: departments, positions (with a "manager level" flag), employees, leave types, leave requests with manager/HR approval, "My leave" and "My profile" self-service.
+
+**Sales**: customers and contacts, price list, leads, opportunities on a pipeline board (HTMX), quotes with line items and tax. Reps see only their own records; managers see all.
+
+**Marketing**: campaigns with results, a content calendar, and an optional **public enquiry form** per campaign that creates leads (off by default; signed timestamp, honeypot, per-IP rate limit, unguessable link).
+
+Every list is paginated and searchable; pages work on a phone (collapsing menu, scrollable tables).
+
+## Roles
+
+| Role | Can do |
+|---|---|
+| Super Admin | Everything, including user management |
+| Company Admin | Read-only view of every module |
+| HR Manager | Full HRD, approves leave, creates employee logins |
+| HR Staff | Add and edit HRD records |
+| Sales Manager | Full Sales, sees every rep's records, reads Marketing |
+| Sales Rep | Own customers, leads, deals and quotes only |
+| Marketing Manager | Full Marketing, works leads and quotes |
+| Marketing Staff | Add and edit campaigns and content |
+| Finance | Read-only across modules |
+| Employee | Only "My leave" and "My profile" |
+
+The exact keys live in `apps/core/management/commands/seed_roles.py`.
 
 ## Run the tests
 
@@ -35,9 +69,17 @@ On Mac or Linux, activate with `source .venv/bin/activate` and use `python3`.
 python manage.py test
 ```
 
+## Styling (Tailwind)
+
+The built stylesheet `static/css/app.css` is committed, so you only need Tailwind if you change templates or `static_src/input.css`. Download the **v3.4.17** standalone CLI into `tools/` (git-ignored) from the Tailwind releases page, then:
+
+```powershell
+.\tools\tailwindcss.exe -c tailwind.config.js -i static_src\input.css -o static\css\app.css --minify
+```
+
 ## Configuration
 
-Set these environment variables in production:
+Settings come from environment variables; the defaults are for local development only. See `.env.example`.
 
 | Variable | Meaning |
 |---|---|
@@ -45,6 +87,14 @@ Set these environment variables in production:
 | `DJANGO_DEBUG` | `0` in production |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames |
 
-## Plan
+PowerShell example: `$env:DJANGO_DEBUG = "0"`.
 
-See [PLAN.md](PLAN.md) for the roadmap.
+Optional, for the public enquiry form: add `CAPTURE_MAX_PER_HOUR = 5` and `CAPTURE_MIN_SECONDS = 3` to `config/settings.py` to change the limits (those are the defaults). Behind a reverse proxy the rate limit sees the proxy's address, so configure the proxy's forwarded address handling before relying on it.
+
+## Roadmap
+
+Orders, invoices and payments; attendance and payroll; notifications and attachments; branding, module switches, API, Indonesian language, Docker/PostgreSQL. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

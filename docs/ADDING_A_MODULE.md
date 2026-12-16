@@ -1,0 +1,79 @@
+# Adding a module
+
+Every module (HRD, Sales, Marketing) follows the same recipe. Use `apps/marketing` as the smallest worked example. Below, the new module is called **inventory**.
+
+## 1. Create the app
+
+```powershell
+mkdir apps\inventory
+python manage.py startapp inventory apps\inventory
+```
+
+In `apps/inventory/apps.py` set `name = "apps.inventory"`. Then register it in `config/settings.py` (`INSTALLED_APPS`) and mount its URLs in `config/urls.py`:
+
+```python
+path("inventory/", include("apps.inventory.urls")),
+```
+
+## 2. Models, then migrate
+
+Write models in `models.py`, then `python manage.py makemigrations inventory` and `python manage.py migrate`. Django creates four keys per model automatically (`add_`, `change_`, `delete_`, `view_`). If some people should see only their own records, add a custom key to the model's `Meta.permissions`, for example `("view_all_item", "Can see every item, not only their own")`.
+
+## 3. The module's access key
+
+In `apps/core/models.py`, add `("access_inventory", "Can open the Inventory module")` to the permissions list, then `makemigrations core` and `migrate`. This key decides whether the dashboard shows the module at all.
+
+## 4. Roles
+
+In `apps/core/management/commands/seed_roles.py`:
+- define `INVENTORY_VIEW`, `INVENTORY_EDIT`, `INVENTORY_ALL` the way the other modules do,
+- add them (and `core.access_inventory`) to the roles that should have them.
+
+Run `python manage.py seed_roles` (safe to repeat). A typo in a key now stops with a message naming the key.
+
+## 5. Row rules
+
+If a role should only see its own records, put the rule in one place, `apps/inventory/rules.py`, as `visible_items(user)`, and use it in **every** view and in the dashboard. See `apps/sales/rules.py`. A record someone else owns must answer **404**, not 403, so its existence is not revealed.
+
+## 6. Views, URLs, templates
+
+- Protect every view with `@login_required` and `@permission_required("inventory.view_item", raise_exception=True)`.
+- Lists: use `paginate(request, queryset)` and `keep_filters(request)` from `apps/core/pagination.py` and include `components/_pager.html`. Give the queryset an explicit `.order_by(...)`.
+- Forms: extend with `components/_form_card.html`. Empty tables: `components/_empty_row.html`.
+- Destructive or state-changing actions are **POST only**.
+
+## 7. Audit log
+
+In `apps/inventory/apps.py`:
+
+```python
+def ready(self):
+    from apps.core import audit
+    audit.register(self.get_model("Item"))
+```
+
+There is a test that fails if a model is left unregistered.
+
+## 8. Dashboard card
+
+Add a block for the module in `apps/core/views.py` (`dashboard`) guarded by `request.user.has_perm("inventory.view_item")`, and a card in `templates/core/dashboard.html`.
+
+## 9. Tests
+
+Write them as you go: a happy path, a "wrong role gets 403", a "someone else's record gets 404", and one for each rule you added. Run `python manage.py test`.
+
+## 10. Demo data (optional)
+
+Extend `apps/core/management/commands/seed_demo.py` so a new clone has something to look at.
+
+## Checklist
+
+- [ ] `INSTALLED_APPS` and `config/urls.py`
+- [ ] Models + migration
+- [ ] `access_inventory` key
+- [ ] Roles in `seed_roles.py`
+- [ ] Row rules in `rules.py`, used everywhere
+- [ ] Every view has a permission check
+- [ ] `audit.register(...)`
+- [ ] Dashboard card
+- [ ] Tests green

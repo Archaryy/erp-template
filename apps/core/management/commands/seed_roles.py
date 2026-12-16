@@ -1,5 +1,5 @@
 from django.contrib.auth.models import Group, Permission
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
 HRD_MODELS = ["department", "position", "employee", "leavetype", "leaverequest"]  # add every new HRD model here
 HRD_VIEW = [f"hrd.view_{m}" for m in HRD_MODELS]
@@ -54,11 +54,18 @@ class Command(BaseCommand):
             perms = []
             for key in keys:
                 app_label, codename = key.split(".")
-                perms.append(
-                    Permission.objects.get(
-                        content_type__app_label=app_label, codename=codename
+                try:
+                    perms.append(
+                        Permission.objects.get(
+                            content_type__app_label=app_label, codename=codename
+                        )
                     )
-                )
+                except Permission.DoesNotExist:
+                    raise CommandError(
+                        f'Role "{role_name}" lists the key "{key}", but no such permission exists. '
+                        "Check the spelling, or run `python manage.py migrate` first "
+                        "(new models create their keys when migrated)."
+                    )
             group.permissions.set(perms)
             status = "created" if created else "updated"
             self.stdout.write(f"{role_name}: {status} ({len(perms)} keys)")
