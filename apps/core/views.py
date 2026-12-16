@@ -1,11 +1,12 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.models import User
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
-from django.core.paginator import Paginator
 from .forms import CompanyProfileForm, UserCreateForm, UserEditForm
 from .models import AuditLog, CompanyProfile
 from datetime import date
+from apps.core.pagination import keep_filters, paginate
 
 def manage_users_required(view):
     """Reusable lock: logged in AND holding the manage_users key."""
@@ -35,6 +36,16 @@ def dashboard(request):
                 end_date__gte=today,
             ).count(),
         }
+        # Names of people on approved leave today (first five, plus a "+ n more" count).
+        out_today = list(
+            LeaveRequest.objects.filter(
+                status=LeaveRequest.Status.APPROVED,
+                start_date__lte=today,
+                end_date__gte=today,
+            ).select_related("employee")
+        )
+        context["hrd_stats"]["out_names"] = [l.employee.full_name for l in out_today[:5]]
+        context["hrd_stats"]["out_more"] = max(len(out_today) - 5, 0)
     if request.user.has_perm("sales.view_customer"):
         from apps.sales.models import Customer
         from apps.sales.rules import visible_customers
@@ -54,16 +65,48 @@ def dashboard(request):
         open_deals = visible_opportunities(request.user).exclude(
             stage__in=[Opportunity.Stage.WON, Opportunity.Stage.LOST]
         )
-        context["sales_stats"]["open_deals"] = open_deals.count()
-        context["sales_stats"]["pipeline"] = (
-            open_deals.aggregate(total=Sum("expected_value"))["total"] or 0
-        )
+        # setdefault: a role may see deals without being allowed to see customers.
+        sales = context.setdefault("sales_stats", {})
+        sales["open_deals"] = open_deals.count()
+        sales["pipeline"] = open_deals.aggregate(total=Sum("expected_value"))["total"] or 0
+
+        # One row per open stage, with a bar width relative to the biggest stage.
+        per_stage = {
+            row["stage"]: row
+            for row in open_deals.order_by().values("stage").annotate(n=Count("id"), value=Sum("expected_value"))
+        }
+        stages = []
+        for stage in (Opportunity.Stage.QUALIFICATION, Opportunity.Stage.PROPOSAL, Opportunity.Stage.NEGOTIATION):
+            row = per_stage.get(stage.value, {})
+            stages.append({"label": stage.label, "count": row.get("n", 0), "value": row.get("value") or 0})
+        biggest = max((s["value"] for s in stages), default=0)
+        for s in stages:
+            s["pct"] = round(s["value"] * 100 / biggest) if biggest else 0
+        sales["stages"] = stages
+    if request.user.has_perm("sales.view_quote"):
+        from apps.sales.models import Quote
+        from apps.sales.rules import visible_quotes
+
+        sales = context.setdefault("sales_stats", {})
+        sales["quotes_waiting"] = visible_quotes(request.user).filter(status=Quote.Status.SENT).count()
     if request.user.has_perm("marketing.view_campaign"):
         from datetime import timedelta
 
         from apps.marketing.models import Campaign, ContentItem
+        from apps.sales.models import Lead
+
+        month_start = date.today().replace(day=1)
+        due_soon = ContentItem.objects.filter(
+            publish_date__gte=date.today(),
+            publish_date__lt=date.today() + timedelta(days=7),
+        ).exclude(status=ContentItem.Status.PUBLISHED).order_by("publish_date", "title")
 
         context["marketing_stats"] = {
+            # A count only (no names), so it is safe for roles that can't open Sales.
+            "leads_this_month": Lead.objects.filter(
+                campaign__isnull=False, created_at__date__gte=month_start
+            ).count(),
+            "due_items": list(due_soon[:5]),
             "active_campaigns": Campaign.objects.filter(status=Campaign.Status.ACTIVE).count(),
             "content_this_week": ContentItem.objects.filter(
                 publish_date__gte=date.today(),
@@ -92,7 +135,16 @@ def company_settings(request):
 @manage_users_required
 def user_list(request):
     users = User.objects.select_related("employee").prefetch_related("groups").order_by("username")
-    return render(request, "core/user_list.html", {"users": users})
+    q = request.GET.get("q", "").strip()
+    if q:
+        users = users.filter(
+            Q(username__icontains=q) | Q(first_name__icontains=q)
+            | Q(last_name__icontains=q) | Q(email__icontains=q)
+        )
+    page = paginate(request, users)
+    return render(request, "core/user_list.html", {
+        "users": page, "page": page, "filters": keep_filters(request), "q": q,
+    })
 
 
 @manage_users_required
@@ -120,6 +172,20 @@ def user_edit(request, pk):
     )
 @manage_users_required
 def audit_list(request):
-    paginator = Paginator(AuditLog.objects.select_related("user"), 50)
-    page = paginator.get_page(request.GET.get("page"))
-    return render(request, "core/audit_list.html", {"page": page})
+    logs = AuditLog.objects.select_related("user")
+    q = request.GET.get("q", "").strip()
+    action = request.GET.get("action", "")
+    model = request.GET.get("model", "")
+    if q:
+        logs = logs.filter(Q(object_repr__icontains=q) | Q(user__username__icontains=q))
+    if action in dict(AuditLog.ACTION_CHOICES):
+        logs = logs.filter(action=action)
+    if model:
+        logs = logs.filter(model_name=model)  # an unknown name simply matches nothing
+    model_names = AuditLog.objects.order_by().values_list("model_name", flat=True).distinct().order_by("model_name")
+    page = paginate(request, logs, per_page=50)
+    return render(request, "core/audit_list.html", {
+        "page": page, "filters": keep_filters(request),
+        "q": q, "action": action, "model": model,
+        "actions": AuditLog.ACTION_CHOICES, "model_names": model_names,
+    })

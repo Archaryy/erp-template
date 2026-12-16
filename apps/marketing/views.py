@@ -10,11 +10,12 @@ from django.views.decorators.http import require_POST
 from .forms import CampaignForm, ContentItemForm
 from .models import Campaign, Channel, ContentItem, generate_token
 from .results import campaign_results
+from apps.core.pagination import keep_filters, paginate
 
 @login_required
 @permission_required("marketing.view_campaign", raise_exception=True)
 def campaign_list(request):
-    campaigns = Campaign.objects.select_related("owner").annotate(lead_count=Count("leads"))
+    campaigns = Campaign.objects.select_related("owner").annotate(lead_count=Count("leads")).order_by("-start_date", "name")
     q = request.GET.get("q", "").strip()
     status = request.GET.get("status", "")
     channel = request.GET.get("channel", "")
@@ -24,8 +25,11 @@ def campaign_list(request):
         campaigns = campaigns.filter(status=status)
     if channel in Channel.values:
         campaigns = campaigns.filter(channel=channel)
+    page = paginate(request, campaigns)
     return render(request, "marketing/campaign_list.html", {
-        "campaigns": campaigns,
+        "campaigns": page,
+        "page": page,
+        "filters": keep_filters(request),
         "statuses": Campaign.Status.choices,
         "channels": Channel.choices,
         "q": q, "status": status, "channel": channel,

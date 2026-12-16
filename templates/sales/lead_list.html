@@ -14,7 +14,7 @@
 <p class="text-sm text-gray-500 mb-3">Showing your leads only.</p>
 {% endif %}
 
-<form method="get" class="flex flex-wrap gap-3 mb-4 items-end">
+<form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
   <input type="text" name="q" value="{{ q }}" placeholder="Search name, company, email"
          class="input">
   <select name="status" class="input">
@@ -62,4 +62,5 @@
     {% endfor %}
   </tbody>
 </table>
+{% include "components/_pager.html" %}
 {% endblock %}

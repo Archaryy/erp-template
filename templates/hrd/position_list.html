@@ -22,7 +22,7 @@
   <tbody>
     {% for p in positions %}
     <tr class="border-b last:border-0">
-      <td class="p-3 font-medium">{{ p.title }}</td>
+      <td class="p-3 font-medium">{{ p.title }}{% if p.is_managerial %} <span class="badge badge-green">manager level</span>{% endif %}</td>
       <td class="p-3">{{ p.department.name }}</td>
       <td class="p-3">{% if p.is_active %}Active{% else %}<span class="text-red-600">Inactive</span>{% endif %}</td>
       <td class="p-3 text-right">

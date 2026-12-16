@@ -18,6 +18,7 @@ from .rules import (
     visible_customers, visible_leads, visible_opportunities, visible_quotes,
 )
 from .services import LeadNotConvertible, convert_lead
+from apps.core.pagination import keep_filters, paginate
 
 def can_assign_owner(user):
     return user.has_perm("sales.view_all_customer")
@@ -34,8 +35,11 @@ def customer_list(request):
         )
     if status in Customer.Status.values:
         customers = customers.filter(status=status)
+    page = paginate(request, customers)
     return render(request, "sales/customer_list.html", {
-        "customers": customers,
+        "customers": page,
+        "page": page,
+        "filters": keep_filters(request),
         "statuses": Customer.Status.choices,
         "q": q,
         "status": status,
@@ -142,7 +146,10 @@ def product_list(request):
         products = products.filter(
             Q(name__icontains=q) | Q(sku__icontains=q) | Q(category__icontains=q)
         )
-    return render(request, "sales/product_list.html", {"products": products, "q": q})
+    page = paginate(request, products)
+    return render(request, "sales/product_list.html", {
+        "products": page, "page": page, "filters": keep_filters(request), "q": q,
+    })
 
 
 @login_required
@@ -199,8 +206,11 @@ def lead_list(request):
         )
     if status in Lead.Status.values:
         leads = leads.filter(status=status)
+    page = paginate(request, leads)
     return render(request, "sales/lead_list.html", {
-        "leads": leads,
+        "leads": page,
+        "page": page,
+        "filters": keep_filters(request),
         "statuses": Lead.Status.choices,
         "q": q,
         "status": status,
@@ -374,8 +384,11 @@ def quote_list(request):
         quotes = quotes.filter(Q(number__icontains=q) | Q(customer__name__icontains=q))
     if status in Quote.Status.values:
         quotes = quotes.filter(status=status)
+    page = paginate(request, quotes)
     return render(request, "sales/quote_list.html", {
-        "quotes": quotes,
+        "quotes": page,
+        "page": page,
+        "filters": keep_filters(request),
         "statuses": Quote.Status.choices,
         "q": q,
         "status": status,

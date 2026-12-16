@@ -3,7 +3,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
-from datetime import date
+from datetime import date, timedelta
 
 from apps.core.models import AuditLog, CompanyProfile
 
@@ -360,3 +360,128 @@ class ProfileAndDashboardTests(HrdTestCase):
         )
         response = self.client.get(reverse("core:dashboard"))
         self.assertContains(response, "1 active employees")
+
+    def test_dashboard_names_who_is_out_today(self):
+        kind = LeaveType.objects.create(name="Annual", days_per_year=12)
+        for number, first, start, end, status in (
+            ("E1", "Ann", date.today(), date.today(), "approved"),                         # out today
+            ("E2", "Bob", date.today(), date.today(), "pending"),                          # not approved
+            ("E3", "Cy", date.today() - timedelta(days=5), date.today() - timedelta(days=3), "approved"),  # past
+        ):
+            employee = Employee.objects.create(
+                employee_number=number, first_name=first, last_name="Lee", email=f"{first}@x.com",
+                department=self.dept, position=self.pos, hire_date=date(2024, 1, 1),
+            )
+            LeaveRequest.objects.create(employee=employee, leave_type=kind,
+                                        start_date=start, end_date=end, status=status)
+        self.login_with("view_employee")
+        User.objects.get(username="u").user_permissions.add(
+            Permission.objects.get(content_type__app_label="core", codename="access_hrd"))
+        response = self.client.get(reverse("core:dashboard"))
+        self.assertContains(response, "Out today: Ann Lee")
+        self.assertNotContains(response, "Bob Lee")
+        self.assertNotContains(response, "Cy Lee")
+
+class LeaveListSearchTests(HrdTestCase):
+    """The HR 'all leave requests' list can be searched by employee."""
+
+    def setUp(self):
+        dept = Department.objects.create(name="Sales")
+        pos = Position.objects.create(title="Rep", department=dept)
+        kind = LeaveType.objects.create(name="Annual", days_per_year=12)
+        for number, first in (("E1", "Mia"), ("E2", "Ann")):
+            employee = Employee.objects.create(
+                employee_number=number, first_name=first, last_name="Lee", email=f"{first}@example.com",
+                department=dept, position=pos, hire_date=date(2024, 1, 1),
+            )
+            LeaveRequest.objects.create(
+                employee=employee, leave_type=kind,
+                start_date=date(2026, 3, 3), end_date=date(2026, 3, 5),
+            )
+        self.login_with("view_leaverequest")
+        self.url = reverse("hrd:leave_all")
+
+    def test_without_a_search_everyone_is_listed(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, "Mia Lee")
+        self.assertContains(response, "Ann Lee")
+
+    def test_search_by_name(self):
+        response = self.client.get(self.url + "?q=mia")
+        self.assertContains(response, "Mia Lee")
+        self.assertNotContains(response, "Ann Lee")
+
+    def test_search_by_employee_number(self):
+        response = self.client.get(self.url + "?q=E2")
+        self.assertContains(response, "Ann Lee")
+        self.assertNotContains(response, "Mia Lee")
+
+    def test_search_and_status_work_together(self):
+        LeaveRequest.objects.filter(employee__first_name="Mia").update(status="approved")
+        response = self.client.get(self.url + "?q=lee&status=approved")
+        self.assertContains(response, "Mia Lee")
+        self.assertNotContains(response, "Ann Lee")
+
+
+class ManagerDropdownTests(HrdTestCase):
+    """The Manager dropdown offers only working people in manager-level positions."""
+
+    def setUp(self):
+        self.dept = Department.objects.create(name="Sales")
+        self.lead_pos = Position.objects.create(title="Sales Manager", department=self.dept, is_managerial=True)
+        self.staff_pos = Position.objects.create(title="Sales Rep", department=self.dept)
+        self.boss = self.make("E1", "Boss", self.lead_pos)
+        self.worker = self.make("E2", "Worker", self.staff_pos)
+        self.gone = self.make("E3", "Gone", self.lead_pos, status="resigned")
+        self.login_with("view_employee", "add_employee", "change_employee", "view_position", "add_position", "change_position")
+
+    def make(self, number, first, position, status="active", manager=None):
+        return Employee.objects.create(
+            employee_number=number, first_name=first, last_name="Lee", email=f"{first}@example.com".lower(),
+            department=self.dept, position=position, hire_date=date(2024, 1, 1),
+            status=status, manager=manager,
+        )
+
+    def choices(self, response):
+        return set(response.context["form"].fields["manager"].queryset)
+
+    def test_only_working_people_in_manager_level_positions_are_offered(self):
+        response = self.client.get(reverse("hrd:employee_create"))
+        self.assertEqual(self.choices(response), {self.boss})
+
+    def test_nobody_is_offered_as_their_own_manager(self):
+        other_boss = self.make("E4", "Other", self.lead_pos)
+        response = self.client.get(reverse("hrd:employee_edit", args=[self.boss.pk]))
+        self.assertEqual(self.choices(response), {other_boss})
+
+    def test_an_existing_manager_stays_listed_even_if_their_position_is_no_longer_manager_level(self):
+        report = self.make("E5", "Report", self.staff_pos, manager=self.boss)
+        Position.objects.filter(pk=self.lead_pos.pk).update(is_managerial=False)
+        response = self.client.get(reverse("hrd:employee_edit", args=[report.pk]))
+        self.assertIn(self.boss, self.choices(response))
+
+    def test_a_crafted_post_cannot_pick_someone_who_is_not_a_manager(self):
+        data = {
+            "employee_number": "E9", "first_name": "New", "last_name": "Hire", "email": "new@example.com",
+            "phone": "", "department": self.dept.pk, "position": self.staff_pos.pk,
+            "manager": self.worker.pk,  # not manager level: the form must refuse
+            "hire_date": "2026-01-05", "status": "active", "user": "",
+        }
+        response = self.client.post(reverse("hrd:employee_create"), data)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Employee.objects.filter(employee_number="E9").exists())
+        data["manager"] = self.boss.pk
+        self.assertEqual(self.client.post(reverse("hrd:employee_create"), data).status_code, 302)
+        self.assertEqual(Employee.objects.get(employee_number="E9").manager, self.boss)
+
+    def test_position_form_saves_the_manager_level_flag(self):
+        response = self.client.post(reverse("hrd:position_create"), {
+            "title": "Team Lead", "department": self.dept.pk, "description": "",
+            "is_managerial": "on", "is_active": "on",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Position.objects.get(title="Team Lead").is_managerial)
+
+    def test_position_list_marks_manager_level_positions(self):
+        response = self.client.get(reverse("hrd:position_list"))
+        self.assertContains(response, "manager level", count=1)

@@ -4,6 +4,24 @@
 {% block content %}
 <h1 class="text-2xl font-bold mb-4">Audit Log</h1>
 
+<form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
+    <input type="text" name="q" value="{{ q }}" placeholder="Search record or user" class="input">
+    <select name="action" class="input">
+        <option value="">All actions</option>
+        {% for value, label in actions %}
+        <option value="{{ value }}" {% if action == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+    </select>
+    <select name="model" class="input">
+        <option value="">All record types</option>
+        {% for name in model_names %}
+        <option value="{{ name }}" {% if model == name %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+    </select>
+    <button class="btn btn-primary">Filter</button>
+    <a href="{% url 'core:audit_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+</form>
+
 <table class="w-full bg-white rounded shadow text-left text-sm">
     <thead class="border-b text-gray-500">
         <tr>
@@ -35,13 +53,5 @@
     </tbody>
 </table>
 
-<div class="mt-4 flex gap-4 text-sm">
-    {% if page.has_previous %}
-    <a href="?page={{ page.previous_page_number }}" class="text-blue-600 hover:underline">&larr; Newer</a>
-    {% endif %}
-    <span class="text-gray-500">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
-    {% if page.has_next %}
-    <a href="?page={{ page.previous_page_number }}" class="text-blue-600 hover:underline">Older &rarr;</a>
-    {% endif %}   
-</div>
+{% include "components/_pager.html" %}
 {% endblock content %}

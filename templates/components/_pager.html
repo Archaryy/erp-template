@@ -1,0 +1,14 @@
+{% comment %}
+  "Showing 26-50 of 130  <- Previous  Page 2 of 6  Next ->" under a list.
+  Needs in the page context: page (from paginate) and filters (from keep_filters).
+  Shows nothing when everything fits on one page.
+{% endcomment %}{% if page.paginator.num_pages > 1 %}
+<nav class="mt-4 flex items-center justify-between text-sm print:hidden" aria-label="Pages">
+  <span class="text-gray-500">Showing {{ page.start_index }}&ndash;{{ page.end_index }} of {{ page.paginator.count }}</span>
+  <div class="flex items-center gap-3">
+    {% if page.has_previous %}<a href="?{% if filters %}{{ filters }}&amp;{% endif %}page={{ page.previous_page_number }}" class="btn btn-secondary btn-sm">&larr; Previous</a>{% endif %}
+    <span class="text-gray-500">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?{% if filters %}{{ filters }}&amp;{% endif %}page={{ page.next_page_number }}" class="btn btn-secondary btn-sm">Next &rarr;</a>{% endif %}
+  </div>
+</nav>
+{% endif %}

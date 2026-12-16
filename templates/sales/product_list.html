@@ -10,7 +10,7 @@
   {% endif %}
 </div>
 
-<form method="get" class="flex gap-3 mb-4 items-end">
+<form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
   <input type="text" name="q" value="{{ q }}" placeholder="Search name, SKU, category"
          class="input">
   <button class="btn btn-primary">Search</button>
@@ -45,4 +45,5 @@
     {% endfor %}
   </tbody>
 </table>
+{% include "components/_pager.html" %}
 {% endblock %}

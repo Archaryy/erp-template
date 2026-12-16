@@ -11,6 +11,9 @@
     <div class="text-sm text-gray-600">{{ hrd_stats.employees }} active employees</div>
     <div class="text-sm text-gray-600">{{ hrd_stats.on_leave_today }} on leave today</div>
     <div class="text-sm text-gray-600">{{ hrd_stats.pending_leave }} leave requests pending</div>
+    {% if hrd_stats.out_names %}
+    <div class="text-xs text-gray-500 mt-2">Out today: {{ hrd_stats.out_names|join:", " }}{% if hrd_stats.out_more %} + {{ hrd_stats.out_more }} more{% endif %}</div>
+    {% endif %}
     {% endif %}
   </a>
   {% endif %}
@@ -25,6 +28,17 @@
     {% if sales_stats.open_deals is not None %}
     <div class="text-sm text-gray-600">{{ sales_stats.open_deals }} open deals ({{ company.currency }} {{ sales_stats.pipeline|floatformat:"0g" }})</div>
     {% endif %}
+    {% if sales_stats.quotes_waiting is not None %}
+    <div class="text-sm text-gray-600">{{ sales_stats.quotes_waiting }} quote{{ sales_stats.quotes_waiting|pluralize }} awaiting a reply</div>
+    {% endif %}
+    {% if sales_stats.stages %}
+    <div class="mt-3 space-y-1" aria-label="Open pipeline by stage">
+      {% for s in sales_stats.stages %}
+      <div class="text-xs text-gray-500 flex justify-between"><span>{{ s.label }} ({{ s.count }})</span><span>{{ company.currency }} {{ s.value|floatformat:"0g" }}</span></div>
+      <div class="h-2 bg-gray-100 rounded"><div class="h-2 bg-blue-500 rounded" style="width: {{ s.pct }}%"></div></div>
+      {% endfor %}
+    </div>
+    {% endif %}
   </a>
   {% else %}
   <div class="bg-white p-6 rounded shadow">Sales (coming soon)</div>
@@ -37,6 +51,12 @@
       {% if marketing_stats %}
       <div class="text-sm text-gray-600">{{ marketing_stats.active_campaigns }} active campaign{{ marketing_stats.active_campaigns|pluralize }}</div>
       <div class="text-sm text-gray-600">{{ marketing_stats.content_this_week }} content item{{ marketing_stats.content_this_week|pluralize }} due this week</div>
+      <div class="text-sm text-gray-600">{{ marketing_stats.leads_this_month }} lead{{ marketing_stats.leads_this_month|pluralize }} from campaigns this month</div>
+      {% if marketing_stats.due_items %}
+      <ul class="text-xs text-gray-500 mt-2 space-y-0.5">
+        {% for item in marketing_stats.due_items %}<li>{{ item.publish_date|date:"D j M" }} · {{ item.title }}</li>{% endfor %}
+      </ul>
+      {% endif %}
       {% endif %}
     </a>
     {% else %}

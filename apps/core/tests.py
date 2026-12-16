@@ -95,3 +95,340 @@ class AuditLogTests(TestCase):
         self.client.login(username="emp", password="x")
         response = self.client.get(reverse("core:audit_list"))
         self.assertEqual(response.status_code, 403)
+
+# ---------------------------------------------------------------------------
+# Paging: the helper functions, then the list pages that use them
+# ---------------------------------------------------------------------------
+
+from django.contrib.auth.models import Permission  # noqa: E402
+from django.test import RequestFactory  # noqa: E402
+
+from apps.sales.models import Customer  # noqa: E402
+
+from .pagination import PAGE_SIZE, keep_filters, paginate  # noqa: E402
+
+
+class PaginationHelperTests(TestCase):
+    def setUp(self):
+        self.factory = RequestFactory()
+        for i in range(60):
+            User.objects.create_user(f"user{i:02}", password="x")
+        self.users = User.objects.order_by("username")
+
+    def page(self, query=""):
+        return paginate(self.factory.get("/x/" + query), self.users, per_page=25)
+
+    def test_no_page_in_the_address_gives_page_one(self):
+        self.assertEqual(self.page().number, 1)
+
+    def test_a_page_number_picks_that_page(self):
+        page = self.page("?page=2")
+        self.assertEqual(page.number, 2)
+        self.assertEqual(page[0].username, "user25")
+
+    def test_nonsense_gives_page_one_instead_of_crashing(self):
+        self.assertEqual(self.page("?page=abc").number, 1)
+        self.assertEqual(self.page("?page=").number, 1)
+
+    def test_a_number_that_is_too_big_gives_the_last_page(self):
+        self.assertEqual(self.page("?page=999").number, 3)
+
+    def test_default_page_size_is_25(self):
+        self.assertEqual(PAGE_SIZE, 25)
+        self.assertEqual(len(paginate(self.factory.get("/x/"), self.users)), 25)
+
+    def test_keep_filters_drops_only_the_page_number(self):
+        request = self.factory.get("/x/?q=acme&status=new&page=3")
+        self.assertEqual(keep_filters(request), "q=acme&status=new")
+
+    def test_keep_filters_copes_with_no_page_and_with_nothing_at_all(self):
+        self.assertEqual(keep_filters(self.factory.get("/x/?q=acme")), "q=acme")
+        self.assertEqual(keep_filters(self.factory.get("/x/")), "")
+
+    def test_keep_filters_does_not_change_the_real_request(self):
+        request = self.factory.get("/x/?q=acme&page=3")
+        keep_filters(request)
+        self.assertEqual(request.GET["page"], "3")
+
+
+class PagedListPageTests(TestCase):
+    def setUp(self):
+        self.rep1 = User.objects.create_user("rep1", password="x")
+        self.rep2 = User.objects.create_user("rep2", password="x")
+        view_customer = Permission.objects.get(content_type__app_label="sales", codename="view_customer")
+        self.rep1.user_permissions.add(view_customer)
+        self.rep2.user_permissions.add(view_customer)
+        self.url = reverse("sales:customer_list")
+
+    def make_customers(self, owner, count, prefix="Client"):
+        Customer.objects.bulk_create(
+            Customer(name=f"{prefix} {i:02}", owner=owner) for i in range(count)
+        )
+
+    def test_first_page_has_25_rows_and_says_where_you_are(self):
+        self.make_customers(self.rep1, 30)
+        self.client.login(username="rep1", password="x")
+        response = self.client.get(self.url)
+        self.assertEqual(len(response.context["page"]), 25)
+        self.assertContains(response, "Showing 1&ndash;25 of 30")
+        self.assertContains(response, "Page 1 of 2")
+
+    def test_second_page_has_the_rest(self):
+        self.make_customers(self.rep1, 30)
+        self.client.login(username="rep1", password="x")
+        response = self.client.get(self.url + "?page=2")
+        self.assertEqual(len(response.context["page"]), 5)
+        self.assertContains(response, "Page 2 of 2")
+
+    def test_bad_page_numbers_do_not_crash(self):
+        self.make_customers(self.rep1, 30)
+        self.client.login(username="rep1", password="x")
+        self.assertEqual(self.client.get(self.url + "?page=abc").context["page"].number, 1)
+        self.assertEqual(self.client.get(self.url + "?page=999").context["page"].number, 2)
+
+    def test_no_pager_when_everything_fits_on_one_page(self):
+        self.make_customers(self.rep1, 5)
+        self.client.login(username="rep1", password="x")
+        self.assertNotContains(self.client.get(self.url), "Showing 1")
+
+    def test_next_link_keeps_the_search(self):
+        self.make_customers(self.rep1, 30, prefix="Acme")
+        self.make_customers(self.rep1, 3, prefix="Other")
+        self.client.login(username="rep1", password="x")
+        response = self.client.get(self.url + "?q=Acme")
+        self.assertContains(response, "of 30")  # the search narrowed it to the Acme ones
+        self.assertContains(response, 'href="?q=Acme&amp;page=2"')
+
+    def test_paging_never_reveals_someone_elses_rows(self):
+        self.make_customers(self.rep2, 60, prefix="Secret")
+        self.make_customers(self.rep1, 1, prefix="Mine")
+        self.client.login(username="rep1", password="x")
+        for query in ("", "?page=1", "?page=2", "?page=999"):
+            response = self.client.get(self.url + query)
+            self.assertContains(response, "Mine 00")
+            self.assertNotContains(response, "Secret")
+            self.assertNotContains(response, "Showing 1")  # one row: no pager, no hint of 60 more
+
+    def test_user_list_is_paged_too(self):
+        User.objects.create_superuser("boss", password="x")
+        for i in range(30):
+            User.objects.create_user(f"extra{i:02}", password="x")
+        self.client.login(username="boss", password="x")
+        self.assertEqual(len(self.client.get(reverse("core:user_list")).context["page"]), 25)
+
+
+class AuditPagerTests(TestCase):
+    """The audit log used to have an 'Older' link that went BACKWARDS."""
+
+    def setUp(self):
+        User.objects.create_superuser("boss", password="x")
+        self.client.login(username="boss", password="x")
+        self.url = reverse("core:audit_list")
+        CompanyProfile.load()
+        AuditLog.objects.all().delete()  # forget the rows created by making users
+        AuditLog.objects.bulk_create(
+            AuditLog(action="created", model_name="Thing", object_id=str(i), object_repr=f"Thing {i}")
+            for i in range(120)
+        )
+
+    def test_next_link_goes_forward(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, "Page 1 of 3")
+        self.assertContains(response, 'href="?page=2"')
+        self.assertNotContains(response, "Previous")
+
+    def test_middle_page_links_both_ways(self):
+        response = self.client.get(self.url + "?page=2")
+        self.assertContains(response, 'href="?page=1"')
+        self.assertContains(response, 'href="?page=3"')
+
+    def test_audit_log_shows_50_per_page(self):
+        self.assertEqual(len(self.client.get(self.url).context["page"]), 50)
+
+
+# ---------------------------------------------------------------------------
+# Search and filters on the users list and the audit log
+# ---------------------------------------------------------------------------
+
+import warnings  # noqa: E402
+
+
+class UserSearchTests(TestCase):
+    def setUp(self):
+        User.objects.create_superuser("boss", password="x")
+        User.objects.create_user("alice", password="x", first_name="Alice", email="alice@example.com")
+        User.objects.create_user("bob", password="x", first_name="Robert", email="rob@example.com")
+        self.client.login(username="boss", password="x")
+        self.url = reverse("core:user_list")
+
+    def test_search_by_username(self):
+        response = self.client.get(self.url + "?q=ali")
+        self.assertContains(response, "alice")
+        self.assertNotContains(response, "bob")
+
+    def test_search_by_first_name_and_email(self):
+        self.assertContains(self.client.get(self.url + "?q=robert"), "bob")
+        self.assertContains(self.client.get(self.url + "?q=rob@example"), "bob")
+
+    def test_the_search_box_keeps_what_you_typed(self):
+        self.assertContains(self.client.get(self.url + "?q=ali"), 'value="ali"')
+
+    def test_search_still_needs_the_manage_users_key(self):
+        User.objects.create_user("plain", password="x")
+        self.client.logout()
+        self.client.login(username="plain", password="x")
+        self.assertEqual(self.client.get(self.url + "?q=ali").status_code, 403)
+
+
+class AuditFilterTests(TestCase):
+    def setUp(self):
+        User.objects.create_superuser("boss", password="x")
+        self.client.login(username="boss", password="x")
+        self.url = reverse("core:audit_list")
+        CompanyProfile.load()  # the app creates this on the first page view; do it now so it can't sneak into the log mid-test
+        AuditLog.objects.all().delete()
+        rows = [
+            ("created", "Customer", "Acme Corp"),
+            ("updated", "Customer", "Globex Ltd"),
+            ("deleted", "Lead", "Dewi Lestari"),
+        ]
+        AuditLog.objects.bulk_create(
+            AuditLog(action=a, model_name=m, object_id=str(i), object_repr=r)
+            for i, (a, m, r) in enumerate(rows)
+        )
+
+    def test_search_by_record_name(self):
+        response = self.client.get(self.url + "?q=acme")
+        self.assertContains(response, "Acme Corp")
+        self.assertNotContains(response, "Globex")
+
+    def test_filter_by_action(self):
+        response = self.client.get(self.url + "?action=deleted")
+        self.assertContains(response, "Dewi Lestari")
+        self.assertNotContains(response, "Acme Corp")
+
+    def test_filter_by_record_type(self):
+        response = self.client.get(self.url + "?model=Customer")
+        self.assertContains(response, "Acme Corp")
+        self.assertContains(response, "Globex Ltd")
+        self.assertNotContains(response, "Dewi")
+
+    def test_an_unknown_record_type_matches_nothing(self):
+        self.assertContains(self.client.get(self.url + "?model=Nope"), "Nothing logged yet.")
+
+    def test_a_made_up_action_is_ignored_not_a_crash(self):
+        response = self.client.get(self.url + "?action=explode")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Acme Corp")
+
+    def test_record_type_dropdown_lists_each_type_once(self):
+        response = self.client.get(self.url)
+        self.assertEqual(list(response.context["model_names"]), ["Customer", "Lead"])
+
+    def test_filters_survive_going_to_the_next_page(self):
+        AuditLog.objects.bulk_create(
+            AuditLog(action="created", model_name="Thing", object_id=str(i), object_repr=f"Thing {i}")
+            for i in range(60)
+        )
+        response = self.client.get(self.url + "?model=Thing")
+        self.assertContains(response, 'href="?model=Thing&amp;page=2"')
+
+
+class EveryPagedListIsOrderedTests(TestCase):
+    """Paging an unordered list can repeat or skip rows between pages. Catch that early."""
+
+    def test_no_paged_list_triggers_the_unordered_warning(self):
+        User.objects.create_superuser("boss", password="x")
+        self.client.login(username="boss", password="x")
+        names = [
+            "sales:customer_list", "sales:product_list", "sales:lead_list", "sales:quote_list",
+            "marketing:campaign_list", "hrd:employee_list", "hrd:leave_all",
+            "core:user_list", "core:audit_list",
+        ]
+        for name in names:
+            with self.subTest(page=name), warnings.catch_warnings():
+                warnings.simplefilter("error", RuntimeWarning)
+                self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+
+
+# ---------------------------------------------------------------------------
+# The seed_demo command
+# ---------------------------------------------------------------------------
+
+from io import StringIO  # noqa: E402
+
+from django.core.management import CommandError, call_command  # noqa: E402
+from django.test import override_settings  # noqa: E402,F811
+
+from apps.hrd.models import Department, Employee, LeaveRequest, LeaveType, Position  # noqa: E402
+
+
+def run_seed_demo(*args):
+    out = StringIO()
+    call_command("seed_demo", *args, stdout=out)
+    return out.getvalue()
+
+
+class SeedDemoTests(TestCase):
+    def test_creates_a_complete_sample_company(self):
+        run_seed_demo()
+        self.assertEqual(Department.objects.count(), 6)
+        self.assertEqual(Position.objects.count(), 13)
+        self.assertEqual(LeaveType.objects.count(), 4)
+        self.assertEqual(Employee.objects.count(), 16)
+        self.assertEqual(LeaveRequest.objects.count(), 7)
+
+    def test_running_it_twice_adds_nothing(self):
+        run_seed_demo()
+        counts = (Department.objects.count(), Position.objects.count(), Employee.objects.count(), LeaveRequest.objects.count())
+        output = run_seed_demo()
+        self.assertEqual(
+            counts,
+            (Department.objects.count(), Position.objects.count(), Employee.objects.count(), LeaveRequest.objects.count()),
+        )
+        self.assertIn("already there", output)
+
+    def test_every_manager_is_in_a_manager_level_position(self):
+        """So the Manager dropdown on the employee form offers the whole demo hierarchy."""
+        run_seed_demo()
+        managers = Employee.objects.filter(reports__isnull=False).distinct()
+        self.assertGreaterEqual(managers.count(), 6)
+        for manager in managers:
+            self.assertTrue(manager.position.is_managerial, manager)
+
+    def test_the_chief_has_no_manager_and_everyone_else_does(self):
+        run_seed_demo()
+        self.assertIsNone(Employee.objects.get(employee_number="DEMO-001").manager)
+        self.assertFalse(Employee.objects.exclude(employee_number="DEMO-001").filter(manager__isnull=True).exists())
+
+    def test_demo_people_never_clash_with_real_employee_numbers(self):
+        run_seed_demo()
+        self.assertFalse(Employee.objects.exclude(employee_number__startswith="DEMO-").exists())
+
+    def test_it_leaves_existing_real_data_alone(self):
+        sales = Department.objects.create(name="Sales", description="my own text")
+        run_seed_demo()
+        sales.refresh_from_db()
+        self.assertEqual(sales.description, "my own text")
+        self.assertEqual(Department.objects.filter(name="Sales").count(), 1)
+
+    def test_no_logins_unless_asked(self):
+        run_seed_demo()
+        self.assertEqual(User.objects.count(), 0)
+
+    def test_logins_are_refused_when_debug_is_off(self):
+        with override_settings(DEBUG=False), self.assertRaises(CommandError):
+            run_seed_demo("--with-logins")
+        self.assertEqual(User.objects.count(), 0)
+
+    @override_settings(DEBUG=True)
+    def test_logins_work_and_are_not_duplicated(self):
+        output = run_seed_demo("--with-logins")
+        self.assertIn("demo-pass-123", output)
+        self.assertEqual(User.objects.count(), 7)
+        self.assertTrue(self.client.login(username="siti.rahma", password="demo-pass-123"))
+        self.assertEqual(self.client.get(reverse("hrd:employee_list")).status_code, 200)
+        hr_manager = User.objects.get(username="siti.rahma")
+        self.assertEqual(hr_manager.employee.employee_number, "DEMO-002")
+        run_seed_demo("--with-logins")
+        self.assertEqual(User.objects.count(), 7)

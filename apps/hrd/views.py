@@ -17,6 +17,7 @@ from .forms import (
 from .models import Department, Employee, LeaveRequest, LeaveType, Position
 from .rules import can_review
 from apps.core.models import CompanyProfile
+from apps.core.pagination import keep_filters, paginate
 
 @login_required
 @permission_required("hrd.view_department", raise_exception=True)
@@ -99,8 +100,11 @@ def employee_list(request):
         employees = employees.filter(department_id=dept)
     if status in Employee.Status.values:
         employees = employees.filter(status=status)
+    page = paginate(request, employees)
     return render(request, "hrd/employee_list.html", {
-        "employees": employees,
+        "employees": page,
+        "page": page,
+        "filters": keep_filters(request),
         "departments": Department.objects.all(),
         "statuses": Employee.Status.choices,
         "q": q,
@@ -305,12 +309,22 @@ def leave_review(request, pk):
 def leave_all(request):
     leave_requests = LeaveRequest.objects.select_related("employee", "leave_type")
     status = request.GET.get("status", "")
+    q = request.GET.get("q", "").strip()
+    if q:
+        leave_requests = leave_requests.filter(
+            Q(employee__first_name__icontains=q) | Q(employee__last_name__icontains=q)
+            | Q(employee__employee_number__icontains=q)
+        )
     if status in LeaveRequest.Status.values:
         leave_requests = leave_requests.filter(status=status)
+    page = paginate(request, leave_requests)
     return render(request, "hrd/leave_all.html", {
-        "leave_requests": leave_requests,
+        "leave_requests": page,
+        "page": page,
+        "filters": keep_filters(request),
         "statuses": LeaveRequest.Status.choices,
         "status": status,
+        "q": q,
     })
 
 @login_required

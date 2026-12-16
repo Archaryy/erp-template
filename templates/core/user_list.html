@@ -7,6 +7,12 @@
   <a href="{% url 'core:user_create' %}" class="btn btn-primary">Add user</a>
 </div>
 
+<form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search username, name, email" class="input">
+  <button class="btn btn-primary">Search</button>
+  <a href="{% url 'core:user_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+</form>
+
 <table class="w-full bg-white rounded shadow text-left">
   <thead class="border-b text-sm text-gray-500">
     <tr>
@@ -37,4 +43,5 @@
     {% endfor %}
   </tbody>
 </table>
+{% include "components/_pager.html" %}
 {% endblock %}

@@ -26,7 +26,7 @@ class DepartmentForm(forms.ModelForm):
 class PositionForm(forms.ModelForm):
     class Meta:
         model = Position
-        fields = ["title", "department", "description", "is_active"]
+        fields = ["title", "department", "description", "is_managerial", "is_active"]
 
 
 class EmployeeForm(forms.ModelForm):
@@ -69,15 +69,20 @@ class EmployeeForm(forms.ModelForm):
         # Same blank label as the HTMX-swapped list (hrd/_position_options.html).
         self.fields["position"].empty_label = "---------"
 
-        # Managers: people still working here, never the person themselves.
-        managers = Employee.objects.exclude(
+        # Managers: people still working here whose position is manager level,
+        # never the person themselves. The manager already chosen always stays
+        # in the list, so editing an old record never silently drops them.
+        managers = Employee.objects.filter(position__is_managerial=True).exclude(
             status__in=[Employee.Status.RESIGNED, Employee.Status.TERMINATED]
         )
         if current.manager_id:
             managers = Employee.objects.filter(Q(pk__in=managers) | Q(pk=current.manager_id))
         if current.pk:
             managers = managers.exclude(pk=current.pk)
-        self.fields["manager"].queryset = managers
+        self.fields["manager"].queryset = managers.select_related("position")
+        self.fields["manager"].help_text = (
+            "Only people in manager-level positions are listed (set that on the Positions page)."
+        )
 
         # Logins: only those not yet linked to an employee.
         users = User.objects.filter(employee__isnull=True)

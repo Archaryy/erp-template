@@ -172,6 +172,62 @@ class DashboardTests(SalesTestCase):
         response = self.client.get(reverse("core:dashboard"))
         self.assertContains(response, "1 prospects (yours)")
 
+
+class DashboardPipelineTests(SalesTestCase):
+    """The Sales card shows the open pipeline by stage, under the same row rules."""
+
+    def setUp(self):
+        super().setUp()
+        access = Permission.objects.get(content_type__app_label="core", codename="access_sales")
+        for user in (self.rep1, self.boss):
+            user.user_permissions.add(access)
+        Opportunity.objects.create(title="A", customer=self.acme, owner=self.rep1,
+                                   stage="proposal", expected_value=1000)
+        Opportunity.objects.create(title="B", customer=self.globex, owner=self.rep2,
+                                   stage="proposal", expected_value=3000)
+        Opportunity.objects.create(title="C", customer=self.globex, owner=self.rep2,
+                                   stage="won", expected_value=9999)
+        Quote.objects.create(customer=self.acme, owner=self.rep1, status="sent")
+        Quote.objects.create(customer=self.globex, owner=self.rep2, status="sent")
+        Quote.objects.create(customer=self.acme, owner=self.rep1, status="draft")
+
+    def stages(self, username):
+        self.login(username)
+        return {s["label"]: s for s in self.client.get(reverse("core:dashboard")).context["sales_stats"]["stages"]}
+
+    def test_rep_sees_only_their_own_value_per_stage(self):
+        proposal = self.stages("rep1")["Proposal"]
+        self.assertEqual((proposal["count"], proposal["value"]), (1, 1000))
+
+    def test_manager_sees_everyones_value_per_stage(self):
+        proposal = self.stages("boss")["Proposal"]
+        self.assertEqual((proposal["count"], proposal["value"]), (2, 4000))
+
+    def test_won_deals_are_not_in_the_open_pipeline(self):
+        self.assertEqual(set(self.stages("boss")), {"Qualification", "Proposal", "Negotiation"})
+        # The won deal (9999) must not leak into the open-pipeline total either.
+        stats = self.client.get(reverse("core:dashboard")).context["sales_stats"]
+        self.assertEqual(stats["pipeline"], 4000)
+        self.assertEqual(stats["open_deals"], 2)
+
+    def test_bars_are_relative_to_the_biggest_stage(self):
+        stages = self.stages("boss")
+        self.assertEqual(stages["Proposal"]["pct"], 100)
+        self.assertEqual(stages["Qualification"]["pct"], 0)
+
+    def test_quotes_waiting_counts_only_sent_and_respects_ownership(self):
+        self.login("rep1")
+        self.assertEqual(self.client.get(reverse("core:dashboard")).context["sales_stats"]["quotes_waiting"], 1)
+        self.login("boss")
+        self.assertEqual(self.client.get(reverse("core:dashboard")).context["sales_stats"]["quotes_waiting"], 2)
+
+    def test_user_who_sees_deals_but_not_customers_does_not_crash(self):
+        user = self.make_user("dealonly", ["view_opportunity"])
+        user.user_permissions.add(
+            Permission.objects.get(content_type__app_label="core", codename="access_sales"))
+        self.login("dealonly")
+        self.assertEqual(self.client.get(reverse("core:dashboard")).status_code, 200)
+
 class ProductTests(SalesTestCase):
     def setUp(self):
         super().setUp()

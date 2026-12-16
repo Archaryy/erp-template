@@ -225,6 +225,24 @@ class DashboardTests(MarketingTestCase):
         response = self.client.get(reverse("core:dashboard"))
         self.assertContains(response, "1 active campaign")
         self.assertContains(response, "1 content item due this week")
+        self.assertContains(response, "Soon")      # named in the due list
+        self.assertNotContains(response, "Later")  # a month away: not listed
+
+    def test_dashboard_counts_campaign_leads_this_month_only(self):
+        from apps.sales.models import Lead
+        campaign = Campaign.objects.create(name="A", start_date=date.today(), status="active")
+        Lead.objects.create(first_name="New", last_name="One", campaign=campaign)
+        Lead.objects.create(first_name="No", last_name="Campaign")  # not from a campaign
+        old = Lead.objects.create(first_name="Old", last_name="One", campaign=campaign)
+        Lead.objects.filter(pk=old.pk).update(created_at=date.today().replace(day=1) - timedelta(days=3))
+        user = self.make_user("viewer", "view_campaign")
+        user.user_permissions.add(
+            Permission.objects.get(content_type__app_label="core", codename="access_marketing")
+        )
+        self.login("viewer")
+        response = self.client.get(reverse("core:dashboard"))
+        self.assertEqual(response.context["marketing_stats"]["leads_this_month"], 1)
+        self.assertNotContains(response, "New One")  # a count only, no lead names
 
 # ---------------------------------------------------------------------------
 # Public lead capture: the one page that needs no login
