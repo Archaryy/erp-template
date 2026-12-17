@@ -1,9 +1,11 @@
+from datetime import date
+
 from django import forms
 from django.contrib.auth.models import User
 from django.db.models import Q
 from django.forms import inlineformset_factory
 
-from .models import Contact, Customer, Lead, Opportunity, Product, Quote, QuoteLine
+from .models import Contact, Customer, Lead, Opportunity, Payment, Product, Quote, QuoteLine
 from .rules import visible_customers, visible_opportunities
 from apps.marketing.models import Campaign
 
@@ -193,3 +195,17 @@ class QuoteLineForm(forms.ModelForm):
 QuoteLineFormSet = inlineformset_factory(
     Quote, QuoteLine, form=QuoteLineForm, extra=3, can_delete=True
 )
+
+
+class PaymentForm(forms.ModelForm):
+    class Meta:
+        model = Payment
+        fields = ["amount", "paid_on", "method", "reference"]
+        widgets = {"paid_on": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+        labels = {"paid_on": "Date received", "reference": "Bank reference (optional)"}
+
+    def clean_paid_on(self):
+        paid_on = self.cleaned_data["paid_on"]
+        if paid_on > date.today():
+            raise forms.ValidationError("This date is in the future.")
+        return paid_on

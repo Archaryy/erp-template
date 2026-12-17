@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from .forms import (
+    PaymentForm,
     ContactForm, CustomerForm, LeadConvertForm, LeadForm, OpportunityForm, ProductForm,
     QuoteForm, QuoteLineFormSet,
 )
@@ -17,7 +18,10 @@ from .rules import (
     QUOTE_ACTIONS, STAGE_MOVES, allowed_quote_targets, allowed_targets,
     visible_customers, visible_leads, visible_opportunities, visible_invoices, visible_quotes,
 )
-from .services import InvoiceRefused, LeadNotConvertible, convert_lead, create_invoice
+from .services import (
+    InvoiceRefused, LeadNotConvertible, PaymentRefused, convert_lead, create_invoice,
+    record_payment, void_invoice,
+)
 from apps.core.pagination import keep_filters, paginate
 
 def can_assign_owner(user):
@@ -545,16 +549,71 @@ def invoice_list(request):
     })
 
 
-@login_required
-@permission_required("sales.view_invoice", raise_exception=True)
-def invoice_detail(request, pk):
-    invoice = get_object_or_404(
-        visible_invoices(request.user).select_related("customer", "quote"), pk=pk
-    )
+def render_invoice(request, invoice, payment_form=None):
+    """The invoice page. The payment form is offered only while money can still be taken."""
+    open_statuses = (Invoice.Status.UNPAID, Invoice.Status.PARTLY_PAID)
+    if invoice.status in open_statuses and request.user.has_perm("sales.add_payment"):
+        payment_form = payment_form or PaymentForm(initial={"amount": invoice.balance})
+    else:
+        payment_form = None
+    payments = invoice.payments.all()
     return render(request, "sales/invoice_detail.html", {
         "invoice": invoice,
         # An accepted quote can no longer be edited, so its lines are the invoice's lines.
         "quote": invoice.quote,
         "lines": invoice.quote.lines.all(),
-        "payments": invoice.payments.all(),
+        "payments": payments,
+        "payment_form": payment_form,
+        "can_void": (
+            invoice.status != Invoice.Status.VOID
+            and not payments
+            and request.user.has_perm("sales.change_invoice")
+        ),
     })
+
+
+def get_invoice(request, pk):
+    return get_object_or_404(
+        visible_invoices(request.user).select_related("customer", "quote"), pk=pk
+    )
+
+
+@login_required
+@permission_required("sales.view_invoice", raise_exception=True)
+def invoice_detail(request, pk):
+    return render_invoice(request, get_invoice(request, pk))
+
+
+@login_required
+@permission_required("sales.add_payment", raise_exception=True)
+@require_POST
+def payment_add(request, pk):
+    invoice = get_invoice(request, pk)
+    form = PaymentForm(request.POST)
+    if form.is_valid():
+        try:
+            record_payment(invoice, recorded_by=request.user, **form.cleaned_data)
+        except PaymentRefused as refused:
+            form.add_error(None, str(refused))
+        else:
+            messages.success(request, "Payment recorded.")
+            return redirect("sales:invoice_detail", pk=invoice.pk)
+    invoice = get_invoice(request, pk)  # fresh, in case someone else just paid
+    if invoice.status not in (Invoice.Status.UNPAID, Invoice.Status.PARTLY_PAID):
+        for error in form.non_field_errors():
+            messages.error(request, error)
+    return render_invoice(request, invoice, form)
+
+
+@login_required
+@permission_required("sales.change_invoice", raise_exception=True)
+@require_POST
+def invoice_void(request, pk):
+    invoice = get_invoice(request, pk)
+    try:
+        void_invoice(invoice)
+    except InvoiceRefused as refused:
+        messages.error(request, str(refused))
+    else:
+        messages.success(request, f"{invoice.number} is now void.")
+    return redirect("sales:invoice_detail", pk=invoice.pk)

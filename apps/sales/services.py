@@ -103,3 +103,16 @@ def create_invoice(quote):
         issue_date=today,
         due_date=today + timedelta(days=PAYMENT_TERMS_DAYS),
     )
+
+
+@transaction.atomic
+def void_invoice(invoice):
+    """Cancel an invoice that should never have been sent. Final, and only before any money."""
+    invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
+    if invoice.status == Invoice.Status.VOID:
+        raise InvoiceRefused("This invoice is already void.")
+    if invoice.payments.exists():
+        raise InvoiceRefused("Money has been received on this invoice, so it can't be voided.")
+    invoice.status = Invoice.Status.VOID
+    invoice.save()
+    return invoice

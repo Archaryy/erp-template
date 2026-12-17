@@ -12,6 +12,13 @@
     {% if perms.sales.view_quote %}
     <a href="{% url 'sales:quote_detail' quote.pk %}" class="btn btn-secondary">Quote {{ quote.number }}</a>
     {% endif %}
+    {% if can_void %}
+    <form method="post" action="{% url 'sales:invoice_void' invoice.pk %}"
+          onsubmit="return confirm('Void {{ invoice.number }}? This cannot be undone, and the quote cannot be invoiced again.')">
+      {% csrf_token %}
+      <button class="btn btn-secondary">Void</button>
+    </form>
+    {% endif %}
     <button onclick="window.print()" class="bg-slate-800 text-white px-3 py-2 rounded hover:bg-slate-700">Print / save as PDF</button>
   </div>
 </div>
@@ -24,6 +31,7 @@
     </div>
     <div class="text-right text-sm">
       <div class="font-bold">{{ invoice.number }}</div>
+      {% if invoice.status == "void" %}<div class="text-2xl font-bold text-red-800">VOID</div>{% endif %}
       <div>Date: {{ invoice.issue_date }}</div>
       {% if invoice.due_date %}<div>Due: {{ invoice.due_date }}</div>{% endif %}
     </div>
@@ -80,4 +88,16 @@
   </div>
   {% endif %}
 </div>
+
+{% if payment_form %}
+<form method="post" action="{% url 'sales:payment_add' invoice.pk %}" class="bg-white p-6 rounded shadow max-w-lg mt-4 print:hidden">
+  {% csrf_token %}
+  <h2 class="font-bold mb-2">Record a payment</h2>
+  {% if payment_form.errors %}
+  <div class="mb-4 p-3 rounded bg-red-100 text-red-800">Not saved. Please fix the errors below.</div>
+  {% endif %}
+  {{ payment_form.as_p }}
+  <button class="btn btn-primary">Record payment</button>
+</form>
+{% endif %}
 {% endblock %}

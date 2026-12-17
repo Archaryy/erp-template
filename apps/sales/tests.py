@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 from io import StringIO
 from django.contrib.auth.models import Group, Permission, User
 from django.core.management import call_command
@@ -884,3 +885,86 @@ class InvoiceRoleTests(TestCase):
         self.assertFalse(has("Sales Manager", "add_payment"))
         self.assertFalse(has("Company Admin", "add_invoice"))
         self.assertFalse(Group.objects.filter(permissions__codename="delete_invoice").exists())
+
+
+class PaymentScreenTests(SalesTestCase):
+    def setUp(self):
+        super().setUp()
+        self.cashier = self.make_user("cashier", ["view_invoice", "view_all_invoice", "add_payment", "change_invoice"])
+        self.make_user("looker", ["view_invoice", "view_all_invoice"])
+        quote = Quote.objects.create(customer=self.acme, owner=self.rep1, status="accepted")
+        self.invoice = Invoice.objects.create(customer=self.acme, quote=quote, owner=self.rep1,
+                                              total=Decimal("100.00"))
+
+    def url(self, name="invoice_detail"):
+        return reverse(f"sales:{name}", args=[self.invoice.pk])
+
+    def pay(self, amount, **extra):
+        data = {"amount": amount, "paid_on": date.today().isoformat(), "method": "cash", "reference": ""}
+        data.update(extra)
+        return self.client.post(self.url("payment_add"), data)
+
+    def status(self):
+        self.invoice.refresh_from_db()
+        return self.invoice.status
+
+    def test_recording_a_payment(self):
+        self.login("cashier")
+        self.assertRedirects(self.pay("40", reference="TRX9"), self.url())
+        payment = Payment.objects.get()
+        self.assertEqual((payment.amount, payment.method, payment.reference, payment.recorded_by),
+                         (Decimal("40.00"), "cash", "TRX9", self.cashier))
+        self.assertEqual(self.status(), "partly_paid")
+        self.assertContains(self.client.get(self.url()), "TRX9")
+
+    def test_overpaying_and_future_dates_show_an_error_and_save_nothing(self):
+        self.login("cashier")
+        self.assertContains(self.pay("100.01"), "more than the 100.00 still owed")
+        tomorrow = (date.today() + timedelta(days=1)).isoformat()
+        self.assertContains(self.pay("10", paid_on=tomorrow), "in the future")
+        self.assertEqual(Payment.objects.count(), 0)
+
+    def test_form_disappears_once_paid(self):
+        self.login("cashier")
+        self.assertContains(self.client.get(self.url()), "Record a payment")
+        self.pay("100")
+        self.assertEqual(self.status(), "paid")
+        page = self.client.get(self.url())
+        self.assertNotContains(page, "Record a payment")
+        self.assertNotContains(page, ">Void<")
+
+    def test_without_the_keys_there_is_no_form_and_no_way_in(self):
+        self.login("looker")
+        page = self.client.get(self.url())
+        self.assertNotContains(page, "Record a payment")
+        self.assertNotContains(page, ">Void<")
+        self.assertEqual(self.pay("10").status_code, 403)
+        self.assertEqual(self.client.post(self.url("invoice_void")).status_code, 403)
+        self.assertEqual((Payment.objects.count(), self.status()), (0, "unpaid"))
+
+    def test_payment_and_void_need_post(self):
+        self.login("cashier")
+        for name in ("payment_add", "invoice_void"):
+            self.assertEqual(self.client.get(self.url(name)).status_code, 405)
+
+    def test_cannot_touch_an_invoice_you_cannot_see(self):
+        self.make_user("outsider", ["view_invoice", "add_payment", "change_invoice"])
+        self.login("outsider")
+        self.assertEqual(self.pay("10").status_code, 404)
+        self.assertEqual(self.client.post(self.url("invoice_void")).status_code, 404)
+
+    def test_void_an_unpaid_invoice(self):
+        self.login("cashier")
+        self.client.post(self.url("invoice_void"))
+        self.assertEqual(self.status(), "void")
+        page = self.client.get(self.url())
+        self.assertContains(page, "VOID")
+        self.assertNotContains(page, "Record a payment")
+        self.pay("10")
+        self.assertEqual(Payment.objects.count(), 0)
+
+    def test_cannot_void_after_money_arrived(self):
+        self.login("cashier")
+        self.pay("10")
+        self.client.post(self.url("invoice_void"))
+        self.assertEqual(self.status(), "partly_paid")
