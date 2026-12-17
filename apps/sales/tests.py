@@ -11,7 +11,7 @@ from apps.core.models import AuditLog
 from apps.marketing.models import Campaign
 
 from .models import Invoice, Payment, Contact, Customer, Product, Lead, Opportunity, Quote, QuoteLine
-from .services import PaymentRefused, convert_lead, record_payment
+from .services import PaymentRefused, convert_lead, record_payment, reverse_payment
 
 REP_KEYS = [
     "view_customer", "add_customer", "change_customer",
@@ -968,3 +968,100 @@ class PaymentScreenTests(SalesTestCase):
         self.pay("10")
         self.client.post(self.url("invoice_void"))
         self.assertEqual(self.status(), "partly_paid")
+
+
+class DashboardInvoiceTests(SalesTestCase):
+    def setUp(self):
+        super().setUp()
+        access = Permission.objects.get(content_type__app_label="core", codename="access_sales")
+        for user in (self.rep1, self.boss):
+            user.user_permissions.add(access, Permission.objects.get(codename="view_invoice"))
+        self.boss.user_permissions.add(Permission.objects.get(codename="view_all_invoice"))
+        late = date.today() - timedelta(days=1)
+        soon = date.today() + timedelta(days=10)
+        mine = self.invoice(self.rep1, "100.00", late)
+        record_payment(mine, amount=Decimal("30.00"), recorded_by=self.boss)
+        self.invoice(self.rep2, "200.00", soon)
+        record_payment(self.invoice(self.rep1, "500.00", late), amount=Decimal("500.00"), recorded_by=self.boss)
+        void = self.invoice(self.rep1, "900.00", late)
+        void.status = "void"
+        void.save()
+
+    def invoice(self, owner, total, due):
+        quote = Quote.objects.create(customer=self.acme, owner=owner, status="accepted")
+        return Invoice.objects.create(customer=self.acme, quote=quote, owner=owner,
+                                      total=Decimal(total), due_date=due)
+
+    def stats(self, username):
+        self.login(username)
+        return self.client.get(reverse("core:dashboard")).context["sales_stats"]["invoices"]
+
+    def test_totals_count_only_money_still_owed(self):
+        self.assertEqual(self.stats("boss"), {
+            "unpaid_count": 2, "unpaid": Decimal("270.00"),
+            "overdue_count": 1, "overdue": Decimal("70.00"),
+        })
+
+    def test_rep_sees_only_their_own(self):
+        stats = self.stats("rep1")
+        self.assertEqual((stats["unpaid_count"], stats["unpaid"]), (1, Decimal("70.00")))
+        self.assertContains(self.client.get(reverse("core:dashboard")), "1 overdue")
+
+
+class PaymentReversalTests(SalesTestCase):
+    def setUp(self):
+        super().setUp()
+        self.cashier = self.make_user("cashier", ["view_invoice", "view_all_invoice", "add_payment", "change_invoice"])
+        self.make_user("looker", ["view_invoice", "view_all_invoice"])
+        quote = Quote.objects.create(customer=self.acme, owner=self.rep1, status="accepted")
+        self.invoice = Invoice.objects.create(customer=self.acme, quote=quote, total=Decimal("100.00"))
+        self.first = record_payment(self.invoice, amount=Decimal("40.00"), recorded_by=self.cashier)
+        self.second = record_payment(self.invoice, amount=Decimal("60.00"), recorded_by=self.cashier)
+
+    def post(self, payment, reason="Typed twice"):
+        return self.client.post(reverse("sales:payment_reverse", args=[payment.pk]), {"reason": reason})
+
+    def state(self):
+        self.invoice.refresh_from_db()
+        return self.invoice.status, self.invoice.amount_paid
+
+    def test_reversing_keeps_both_entries_and_fixes_the_status(self):
+        self.login("cashier")
+        self.post(self.second)
+        self.assertEqual(self.state(), ("partly_paid", Decimal("40.00")))
+        entry = Payment.objects.get(reverses=self.second)
+        self.assertEqual((entry.amount, entry.reason, entry.recorded_by), (Decimal("-60.00"), "Typed twice", self.cashier))
+        self.post(self.first)
+        self.assertEqual(self.state(), ("unpaid", Decimal("0.00")))
+        self.assertEqual(Payment.objects.count(), 4)
+
+    def test_no_double_reversal_no_reversing_a_reversal_and_reason_needed(self):
+        with self.assertRaises(PaymentRefused):
+            reverse_payment(self.first, recorded_by=self.cashier, reason="   ")
+        entry = reverse_payment(self.first, recorded_by=self.cashier, reason="oops")
+        for payment in (self.first, entry):
+            with self.assertRaises(PaymentRefused):
+                reverse_payment(payment, recorded_by=self.cashier, reason="again")
+        self.assertEqual(Payment.objects.count(), 3)
+
+    def test_after_reversing_everything_it_can_be_voided(self):
+        self.login("cashier")
+        url = reverse("sales:invoice_detail", args=[self.invoice.pk])
+        self.assertNotContains(self.client.get(url), ">Void<")
+        self.post(self.first)
+        self.post(self.second)
+        self.assertContains(self.client.get(url), ">Void<")
+        self.client.post(reverse("sales:invoice_void", args=[self.invoice.pk]))
+        self.assertEqual(self.state()[0], "void")
+
+    def test_needs_the_key_post_and_sight_of_the_invoice(self):
+        self.login("looker")
+        self.assertNotContains(self.client.get(reverse("sales:invoice_detail", args=[self.invoice.pk])),
+                               "Reverse this payment")
+        self.assertEqual(self.post(self.first).status_code, 403)
+        self.make_user("outsider", ["view_invoice", "add_payment"])
+        self.login("outsider")
+        self.assertEqual(self.post(self.first).status_code, 404)
+        self.login("cashier")
+        self.assertEqual(self.client.get(reverse("sales:payment_reverse", args=[self.first.pk])).status_code, 405)
+        self.assertEqual(Payment.objects.count(), 2)

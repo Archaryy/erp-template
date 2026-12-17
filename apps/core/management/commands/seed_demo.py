@@ -1,4 +1,4 @@
-"""Fill a fresh install with realistic sample HR data, so every screen has something to click.
+"""Fill a fresh install with realistic sample HR and billing data, so every screen has something to click.
 
     python manage.py seed_demo                 sample departments, positions, people, leave
     python manage.py seed_demo --with-logins   ...plus a login per key role (development only)
@@ -15,6 +15,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from apps.hrd.models import Department, Employee, LeaveRequest, LeaveType, Position
+from apps.sales.models import Customer, Invoice, Quote, QuoteLine
+from apps.sales.services import create_invoice, record_payment
 
 DEMO_PASSWORD = "demo-pass-123"
 DEMO_REASON = "Demo: "  # marks the leave requests this command made
@@ -94,9 +96,25 @@ LEAVE = [
     ("DEMO-013", "Sick Leave", 3, 1, "pending", "Dentist"),
 ]
 
+CUSTOMERS = [  # name, industry, status
+    ("PT Demo Nusantara", "Manufacturing", "active"),
+    ("CV Demo Sejahtera", "Retail", "active"),
+    ("Demo Kopi Group", "Food and beverage", "prospect"),
+]
+
+# (key, customer, quote status, description, quantity, unit price, days ago invoiced, share paid)
+# "days ago invoiced" is None for quotes that are not billed.
+QUOTES = [
+    ("Setup project", "PT Demo Nusantara", "accepted", "Implementation days", 10, 450, 60, 100),
+    ("Support plan", "PT Demo Nusantara", "accepted", "Support, one year", 1, 2400, 45, 50),
+    ("Training", "CV Demo Sejahtera", "accepted", "Staff training day", 3, 300, 5, 0),
+    ("Extra licences", "CV Demo Sejahtera", "sent", "Additional users", 20, 15, None, 0),
+    ("Cafe rollout", "Demo Kopi Group", "draft", "Branch setup", 4, 250, None, 0),
+]
+
 
 class Command(BaseCommand):
-    help = "Create realistic sample HR data (safe to run many times)."
+    help = "Create realistic sample HR and billing data (safe to run many times)."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -184,6 +202,8 @@ class Command(BaseCommand):
                     logins.append((username, role))
                     note("logins", True)
 
+        self.seed_billing(employees, note)
+
         for label, n in counts.items():
             self.stdout.write(f"{label}: {n} new")
         if not any(counts.values()):
@@ -192,3 +212,52 @@ class Command(BaseCommand):
             self.stdout.write(f"\nDemo logins (password for all: {DEMO_PASSWORD}):")
             for username, role in logins:
                 self.stdout.write(f"  {username:22} {role}")
+
+    def seed_billing(self, employees, note):
+        """Customers, quotes, invoices and payments, built through the same rules as the screens."""
+        # Owned by the demo sales rep when that login exists, so they have something to see.
+        rep = employees["DEMO-009"].user
+        finance = employees["DEMO-005"].user
+
+        customers = {}
+        for name, industry, status in CUSTOMERS:
+            customers[name], created = Customer.objects.get_or_create(
+                name=name, defaults={"industry": industry, "status": status, "owner": rep},
+            )
+            note("customers", created)
+
+        for key, customer, status, description, quantity, price, days_ago, percent in QUOTES:
+            quote, created = Quote.objects.get_or_create(
+                notes=DEMO_REASON + key,
+                defaults={"customer": customers[customer], "status": status, "tax_rate": 11, "owner": rep},
+            )
+            note("quotes", created)
+            if not created:
+                continue
+            QuoteLine.objects.create(quote=quote, description=description, quantity=quantity, unit_price=price)
+            if days_ago is None:
+                continue
+            invoice = create_invoice(quote)
+            # Back-date it, so the demo has an overdue invoice to show.
+            invoice.issue_date = date.today() - timedelta(days=days_ago)
+            invoice.due_date = invoice.issue_date + timedelta(days=30)
+            invoice.save()
+            note("invoices", True)
+            if percent:
+                record_payment(
+                    invoice, amount=(invoice.total * percent / 100).quantize(invoice.total),
+                    recorded_by=finance, paid_on=invoice.issue_date, reference="DEMO",
+                )
+                note("payments", True)
+
+        # A login added on a later run takes over the unowned demo records.
+        if rep:
+            names = [name for name, _industry, _status in CUSTOMERS]
+            for model, lookup in (
+                (Customer, {"name__in": names}),
+                (Quote, {"notes__startswith": DEMO_REASON}),
+                (Invoice, {"quote__notes__startswith": DEMO_REASON}),
+            ):
+                for record in model.objects.filter(owner__isnull=True, **lookup):
+                    record.owner = rep
+                    record.save()

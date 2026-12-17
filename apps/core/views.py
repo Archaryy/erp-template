@@ -89,6 +89,28 @@ def dashboard(request):
 
         sales = context.setdefault("sales_stats", {})
         sales["quotes_waiting"] = visible_quotes(request.user).filter(status=Quote.Status.SENT).count()
+    if request.user.has_perm("sales.view_invoice"):
+        from django.db.models import Sum
+
+        from apps.sales.models import Invoice, Payment
+        from apps.sales.rules import visible_invoices
+
+        def still_owed(invoices):
+            billed = invoices.aggregate(total=Sum("total"))["total"] or 0
+            paid = Payment.objects.filter(invoice__in=invoices).aggregate(total=Sum("amount"))["total"] or 0
+            return billed - paid
+
+        unpaid = visible_invoices(request.user).filter(
+            status__in=[Invoice.Status.UNPAID, Invoice.Status.PARTLY_PAID]
+        )
+        overdue = unpaid.filter(due_date__lt=date.today())
+        sales = context.setdefault("sales_stats", {})
+        sales["invoices"] = {
+            "unpaid_count": unpaid.count(),
+            "unpaid": still_owed(unpaid),
+            "overdue_count": overdue.count(),
+            "overdue": still_owed(overdue),
+        }
     if request.user.has_perm("marketing.view_campaign"):
         from datetime import timedelta
 

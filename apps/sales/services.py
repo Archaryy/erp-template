@@ -71,9 +71,38 @@ def record_payment(invoice, *, amount, recorded_by, paid_on=None, method=Payment
         invoice=invoice, amount=amount, method=method, reference=reference,
         recorded_by=recorded_by, **extra,
     )
-    invoice.status = Invoice.Status.PAID if amount == balance else Invoice.Status.PARTLY_PAID
-    invoice.save()
+    _set_status(invoice, paid=invoice.total - balance + amount)
     return payment
+
+
+def _set_status(invoice, *, paid):
+    if paid <= 0:
+        invoice.status = Invoice.Status.UNPAID
+    elif paid >= invoice.total:
+        invoice.status = Invoice.Status.PAID
+    else:
+        invoice.status = Invoice.Status.PARTLY_PAID
+    invoice.save()
+
+
+@transaction.atomic
+def reverse_payment(payment, *, recorded_by, reason):
+    """Cancel a payment entered by mistake, keeping both entries on record."""
+    invoice = Invoice.objects.select_for_update().get(pk=payment.invoice_id)
+    payment = Payment.objects.get(pk=payment.pk)
+    reason = reason.strip()
+    if not reason:
+        raise PaymentRefused("Say why the payment is being reversed.")
+    if payment.reverses_id:
+        raise PaymentRefused("That entry is itself a reversal.")
+    if Payment.objects.filter(reverses=payment).exists():
+        raise PaymentRefused("That payment has already been reversed.")
+    entry = Payment.objects.create(
+        invoice=invoice, amount=-payment.amount, method=payment.method, reference=payment.reference,
+        recorded_by=recorded_by, reverses=payment, reason=reason[:200],
+    )
+    _set_status(invoice, paid=invoice.amount_paid)
+    return entry
 
 
 PAYMENT_TERMS_DAYS = 30
@@ -111,7 +140,7 @@ def void_invoice(invoice):
     invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
     if invoice.status == Invoice.Status.VOID:
         raise InvoiceRefused("This invoice is already void.")
-    if invoice.payments.exists():
+    if invoice.amount_paid:
         raise InvoiceRefused("Money has been received on this invoice, so it can't be voided.")
     invoice.status = Invoice.Status.VOID
     invoice.save()

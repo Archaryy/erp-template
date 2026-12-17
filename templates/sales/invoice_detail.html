@@ -79,9 +79,24 @@
     <div class="text-gray-500 mb-1">Payments received</div>
     <ul class="space-y-1">
       {% for payment in payments %}
-      <li class="flex justify-between gap-3">
-        <span>{{ payment.paid_on }} · {{ payment.get_method_display }}{% if payment.reference %} · {{ payment.reference }}{% endif %}</span>
-        <span>{{ company.currency }} {{ payment.amount|floatformat:"2g" }}</span>
+      <li>
+        <div class="flex justify-between gap-3">
+          <span>{{ payment.paid_on }} · {% if payment.reverses_id %}Reversal{% else %}{{ payment.get_method_display }}{% endif %}{% if payment.reference %} · {{ payment.reference }}{% endif %}{% if payment.reversal %} <span class="text-gray-500">(reversed)</span>{% endif %}</span>
+          <span>{{ company.currency }} {{ payment.amount|floatformat:"2g" }}</span>
+        </div>
+        {% if payment.reason %}<div class="text-gray-500 print:hidden">Why: {{ payment.reason }}</div>{% endif %}
+        {% if can_reverse and not payment.reverses_id and not payment.reversal %}
+        <details class="print:hidden">
+          <summary class="text-blue-600 cursor-pointer">Reverse this payment</summary>
+          <form method="post" action="{% url 'sales:payment_reverse' payment.pk %}" class="max-w-lg mt-2"
+                onsubmit="return confirm('Reverse this payment? Both entries stay on record.')">
+            {% csrf_token %}
+            <p><label for="reason-{{ payment.pk }}">Reason:</label>
+              <input type="text" name="reason" id="reason-{{ payment.pk }}" maxlength="200" required></p>
+            <button class="btn btn-secondary">Reverse</button>
+          </form>
+        </details>
+        {% endif %}
       </li>
       {% endfor %}
     </ul>

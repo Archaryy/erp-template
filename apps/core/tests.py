@@ -103,7 +103,7 @@ class AuditLogTests(TestCase):
 from django.contrib.auth.models import Permission  # noqa: E402
 from django.test import RequestFactory  # noqa: E402
 
-from apps.sales.models import Customer  # noqa: E402
+from apps.sales.models import Customer, Invoice, Payment, Quote  # noqa: E402
 
 from .pagination import PAGE_SIZE, keep_filters, paginate  # noqa: E402
 
@@ -370,6 +370,22 @@ def run_seed_demo(*args):
 
 
 class SeedDemoTests(TestCase):
+    def test_billing_samples_cover_paid_partly_paid_and_unpaid(self):
+        run_seed_demo()
+        self.assertEqual(
+            sorted(Invoice.objects.values_list("status", flat=True)), ["paid", "partly_paid", "unpaid"])
+        counts = (Customer.objects.count(), Quote.objects.count(), Invoice.objects.count(), Payment.objects.count())
+        run_seed_demo()
+        self.assertEqual(
+            counts, (Customer.objects.count(), Quote.objects.count(), Invoice.objects.count(), Payment.objects.count()))
+
+    @override_settings(DEBUG=True)
+    def test_logins_added_later_take_over_the_demo_sales_records(self):
+        run_seed_demo()
+        run_seed_demo("--with-logins")
+        rep = User.objects.get(username="rina.wulandari")
+        self.assertEqual(Invoice.objects.filter(owner=rep).count(), 3)
+
     def test_creates_a_complete_sample_company(self):
         run_seed_demo()
         self.assertEqual(Department.objects.count(), 6)

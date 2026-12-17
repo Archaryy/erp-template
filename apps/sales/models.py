@@ -303,6 +303,9 @@ class Payment(models.Model):
     method = models.CharField(max_length=20, choices=Method.choices, default=Method.BANK_TRANSFER)
     reference = models.CharField(max_length=100, blank=True)
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    # A mistake is never edited or deleted: a second, negative entry cancels it and says why.
+    reverses = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, editable=False, related_name="reversal")
+    reason = models.CharField(max_length=200, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

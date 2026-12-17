@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 (not released yet)
+
+- **Sales billing:** invoices from accepted quotes (`INV-2026-0001`, due in 30 days, printable), payments with part-payment tracking and no overpaying, voiding unpaid invoices, unpaid and overdue totals on the dashboard, demo billing data.
+- Finance can now create invoices and record payments. Run `migrate` and `seed_roles` after updating.
+- A wrong payment is reversed with a reason: both entries stay on record.
+
 ## 0.1.0
 
 First tagged release: the foundation plus three modules.

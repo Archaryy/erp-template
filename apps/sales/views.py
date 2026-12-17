@@ -13,14 +13,14 @@ from .forms import (
     ContactForm, CustomerForm, LeadConvertForm, LeadForm, OpportunityForm, ProductForm,
     QuoteForm, QuoteLineFormSet,
 )
-from .models import Contact, Customer, Invoice, Lead, Opportunity, Product, Quote
+from .models import Contact, Customer, Invoice, Lead, Opportunity, Payment, Product, Quote
 from .rules import (
     QUOTE_ACTIONS, STAGE_MOVES, allowed_quote_targets, allowed_targets,
     visible_customers, visible_leads, visible_opportunities, visible_invoices, visible_quotes,
 )
 from .services import (
     InvoiceRefused, LeadNotConvertible, PaymentRefused, convert_lead, create_invoice,
-    record_payment, void_invoice,
+    record_payment, reverse_payment, void_invoice,
 )
 from apps.core.pagination import keep_filters, paginate
 
@@ -556,7 +556,7 @@ def render_invoice(request, invoice, payment_form=None):
         payment_form = payment_form or PaymentForm(initial={"amount": invoice.balance})
     else:
         payment_form = None
-    payments = invoice.payments.all()
+    payments = invoice.payments.select_related("reversal")
     return render(request, "sales/invoice_detail.html", {
         "invoice": invoice,
         # An accepted quote can no longer be edited, so its lines are the invoice's lines.
@@ -564,9 +564,10 @@ def render_invoice(request, invoice, payment_form=None):
         "lines": invoice.quote.lines.all(),
         "payments": payments,
         "payment_form": payment_form,
+        "can_reverse": request.user.has_perm("sales.add_payment"),
         "can_void": (
             invoice.status != Invoice.Status.VOID
-            and not payments
+            and not invoice.amount_paid
             and request.user.has_perm("sales.change_invoice")
         ),
     })
@@ -617,3 +618,17 @@ def invoice_void(request, pk):
     else:
         messages.success(request, f"{invoice.number} is now void.")
     return redirect("sales:invoice_detail", pk=invoice.pk)
+
+
+@login_required
+@permission_required("sales.add_payment", raise_exception=True)
+@require_POST
+def payment_reverse(request, pk):
+    payment = get_object_or_404(Payment, pk=pk, invoice__in=visible_invoices(request.user))
+    try:
+        reverse_payment(payment, recorded_by=request.user, reason=request.POST.get("reason", ""))
+    except PaymentRefused as refused:
+        messages.error(request, str(refused))
+    else:
+        messages.success(request, "Payment reversed.")
+    return redirect("sales:invoice_detail", pk=payment.invoice_id)

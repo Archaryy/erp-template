@@ -23,7 +23,7 @@ On Mac or Linux, activate with `source .venv/bin/activate` and use `python3`.
 ### Try it with demo data
 
 ```powershell
-python manage.py seed_demo                 # departments, positions, 16 employees, leave requests
+python manage.py seed_demo                 # 16 employees, leave, plus sample customers, quotes and invoices
 python manage.py seed_demo --with-logins   # also creates one login per role (development only)
 ```
 
@@ -40,7 +40,7 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 
 **HRD**: departments, positions (with a "manager level" flag), employees, leave types, leave requests with manager/HR approval, "My leave" and "My profile" self-service.
 
-**Sales**: customers and contacts, price list, leads, opportunities on a pipeline board (HTMX), quotes with line items and tax. Reps see only their own records; managers see all.
+**Sales**: customers and contacts, price list, leads, opportunities on a pipeline board (HTMX), quotes with line items and tax, invoices from accepted quotes, and payments (part payments, reversals, overdue totals, void). Reps see only their own records; managers see all.
 
 **Marketing**: campaigns with results, a content calendar, and an optional **public enquiry form** per campaign that creates leads (off by default; signed timestamp, honeypot, per-IP rate limit, unguessable link).
 
@@ -93,7 +93,7 @@ Optional, for the public enquiry form: add `CAPTURE_MAX_PER_HOUR = 5` and `CAPTU
 
 ## Roadmap
 
-Orders, invoices and payments; attendance and payroll; notifications and attachments; branding, module switches, API, Indonesian language, Docker/PostgreSQL. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
+Orders; attendance and payroll; notifications and attachments; branding, module switches, API, Indonesian language, Docker/PostgreSQL. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
 
 ## License
 

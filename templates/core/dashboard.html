@@ -31,6 +31,14 @@
     {% if sales_stats.quotes_waiting is not None %}
     <div class="text-sm text-gray-600">{{ sales_stats.quotes_waiting }} quote{{ sales_stats.quotes_waiting|pluralize }} awaiting a reply</div>
     {% endif %}
+    {% with inv=sales_stats.invoices %}
+    {% if inv %}
+    <div class="text-sm text-gray-600">{{ inv.unpaid_count }} unpaid invoice{{ inv.unpaid_count|pluralize }} ({{ company.currency }} {{ inv.unpaid|floatformat:"0g" }})</div>
+    {% if inv.overdue_count %}
+    <div class="text-sm text-red-800 font-medium">{{ inv.overdue_count }} overdue ({{ company.currency }} {{ inv.overdue|floatformat:"0g" }})</div>
+    {% endif %}
+    {% endif %}
+    {% endwith %}
     {% if sales_stats.stages %}
     <div class="mt-3 space-y-1" aria-label="Open pipeline by stage">
       {% for s in sales_stats.stages %}
