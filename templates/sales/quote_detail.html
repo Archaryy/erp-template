@@ -20,6 +20,15 @@
     {% if quote.is_editable and perms.sales.change_quote %}
     <a href="{% url 'sales:quote_edit' quote.pk %}" class="btn btn-secondary">Edit</a>
     {% endif %}
+    {% if can_invoice %}
+    <form method="post" action="{% url 'sales:invoice_create' quote.pk %}">
+      {% csrf_token %}
+      <button class="btn btn-primary">Create invoice</button>
+    </form>
+    {% endif %}
+    {% if invoice %}
+    <a href="{% url 'sales:invoice_detail' invoice.pk %}" class="btn btn-secondary">Invoice {{ invoice.number }}</a>
+    {% endif %}
     <button onclick="window.print()" class="bg-slate-800 text-white px-3 py-2 rounded hover:bg-slate-700">Print / save as PDF</button>
   </div>
 </div>

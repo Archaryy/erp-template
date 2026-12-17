@@ -12,12 +12,12 @@ from .forms import (
     ContactForm, CustomerForm, LeadConvertForm, LeadForm, OpportunityForm, ProductForm,
     QuoteForm, QuoteLineFormSet,
 )
-from .models import Contact, Customer, Lead, Opportunity, Product, Quote
+from .models import Contact, Customer, Invoice, Lead, Opportunity, Product, Quote
 from .rules import (
     QUOTE_ACTIONS, STAGE_MOVES, allowed_quote_targets, allowed_targets,
-    visible_customers, visible_leads, visible_opportunities, visible_quotes,
+    visible_customers, visible_leads, visible_opportunities, visible_invoices, visible_quotes,
 )
-from .services import LeadNotConvertible, convert_lead
+from .services import InvoiceRefused, LeadNotConvertible, convert_lead, create_invoice
 from apps.core.pagination import keep_filters, paginate
 
 def can_assign_owner(user):
@@ -402,7 +402,16 @@ def quote_detail(request, pk):
         visible_quotes(request.user).select_related("customer", "owner", "opportunity"), pk=pk
     )
     can_change = request.user.has_perm("sales.change_quote")
+    invoice = None
+    if request.user.has_perm("sales.view_invoice"):
+        invoice = visible_invoices(request.user).filter(quote=quote).first()
     return render(request, "sales/quote_detail.html", {
+        "invoice": invoice,
+        "can_invoice": (
+            quote.status == Quote.Status.ACCEPTED
+            and request.user.has_perm("sales.add_invoice")
+            and not Invoice.objects.filter(quote=quote).exists()
+        ),
         "quote": quote,
         "lines": quote.lines.select_related("product"),
         "actions": QUOTE_ACTIONS[quote.status] if can_change else [],
@@ -499,3 +508,53 @@ def win_linked_deal(user, quote):
     deal.stage = Opportunity.Stage.WON
     deal.save()
     return f' The deal "{deal.title}" moved to Won.'
+
+
+@login_required
+@permission_required("sales.add_invoice", raise_exception=True)
+@require_POST
+def invoice_create(request, pk):
+    quote = get_object_or_404(visible_quotes(request.user), pk=pk)
+    try:
+        invoice = create_invoice(quote)
+    except InvoiceRefused as refused:
+        messages.error(request, str(refused))
+        return redirect("sales:quote_detail", pk=quote.pk)
+    messages.success(request, f"Invoice {invoice.number} created.")
+    return redirect("sales:invoice_detail", pk=invoice.pk)
+
+
+@login_required
+@permission_required("sales.view_invoice", raise_exception=True)
+def invoice_list(request):
+    invoices = visible_invoices(request.user).select_related("customer", "owner").prefetch_related("payments")
+    q = request.GET.get("q", "").strip()
+    status = request.GET.get("status", "")
+    if q:
+        invoices = invoices.filter(Q(number__icontains=q) | Q(customer__name__icontains=q))
+    if status in Invoice.Status.values:
+        invoices = invoices.filter(status=status)
+    page = paginate(request, invoices)
+    return render(request, "sales/invoice_list.html", {
+        "invoices": page,
+        "page": page,
+        "filters": keep_filters(request),
+        "statuses": Invoice.Status.choices,
+        "q": q,
+        "status": status,
+    })
+
+
+@login_required
+@permission_required("sales.view_invoice", raise_exception=True)
+def invoice_detail(request, pk):
+    invoice = get_object_or_404(
+        visible_invoices(request.user).select_related("customer", "quote"), pk=pk
+    )
+    return render(request, "sales/invoice_detail.html", {
+        "invoice": invoice,
+        # An accepted quote can no longer be edited, so its lines are the invoice's lines.
+        "quote": invoice.quote,
+        "lines": invoice.quote.lines.all(),
+        "payments": invoice.payments.all(),
+    })

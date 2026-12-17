@@ -1,6 +1,8 @@
+from datetime import date, timedelta
+
 from django.db import transaction
 
-from .models import Contact, Customer, Invoice, Lead, Opportunity, Payment
+from .models import Contact, Customer, Invoice, Lead, Opportunity, Payment, Quote
 
 
 class LeadNotConvertible(Exception):
@@ -72,3 +74,32 @@ def record_payment(invoice, *, amount, recorded_by, paid_on=None, method=Payment
     invoice.status = Invoice.Status.PAID if amount == balance else Invoice.Status.PARTLY_PAID
     invoice.save()
     return payment
+
+
+PAYMENT_TERMS_DAYS = 30
+
+
+class InvoiceRefused(Exception):
+    pass
+
+
+@transaction.atomic
+def create_invoice(quote):
+    """Bill an accepted quote, once. The total is copied so it never changes afterwards."""
+    # Lock the quote so a double click can't make two invoices.
+    quote = Quote.objects.select_for_update().get(pk=quote.pk)
+    if quote.status != Quote.Status.ACCEPTED:
+        raise InvoiceRefused("Only an accepted quote can be invoiced.")
+    if Invoice.objects.filter(quote=quote).exists():
+        raise InvoiceRefused("This quote already has an invoice.")
+    if quote.total <= 0:
+        raise InvoiceRefused("This quote's total is zero, so there is nothing to bill.")
+    today = date.today()
+    return Invoice.objects.create(
+        customer=quote.customer,
+        quote=quote,
+        total=quote.total,
+        owner=quote.owner,
+        issue_date=today,
+        due_date=today + timedelta(days=PAYMENT_TERMS_DAYS),
+    )

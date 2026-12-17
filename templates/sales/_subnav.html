@@ -3,5 +3,6 @@
   {% if perms.sales.view_lead %}<a href="{% url 'sales:lead_list' %}" class="text-blue-600 hover:underline">Leads</a>{% endif %}
   {% if perms.sales.view_opportunity %}<a href="{% url 'sales:opportunity_board' %}" class="text-blue-600 hover:underline">Pipeline</a>{% endif %}
   {% if perms.sales.view_quote %}<a href="{% url 'sales:quote_list' %}" class="text-blue-600 hover:underline">Quotes</a>{% endif %}
+  {% if perms.sales.view_invoice %}<a href="{% url 'sales:invoice_list' %}" class="text-blue-600 hover:underline">Invoices</a>{% endif %}
   {% if perms.sales.view_product %}<a href="{% url 'sales:product_list' %}" class="text-blue-600 hover:underline">Products</a>{% endif %}
 </div>

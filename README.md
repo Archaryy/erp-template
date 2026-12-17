@@ -58,7 +58,7 @@ Every list is paginated and searchable; pages work on a phone (collapsing menu, 
 | Sales Rep | Own customers, leads, deals and quotes only |
 | Marketing Manager | Full Marketing, works leads and quotes |
 | Marketing Staff | Add and edit campaigns and content |
-| Finance | Read-only across modules |
+| Finance | Sees every module; creates invoices and records payments |
 | Employee | Only "My leave" and "My profile" |
 
 The exact keys live in `apps/core/management/commands/seed_roles.py`.

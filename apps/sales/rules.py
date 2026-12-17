@@ -1,4 +1,4 @@
-from .models import Customer, Lead, Opportunity, Quote
+from .models import Customer, Invoice, Lead, Opportunity, Quote
 
 
 def _owned(model, user, see_all_key):
@@ -22,6 +22,10 @@ def visible_opportunities(user):
 
 def visible_quotes(user):
     return _owned(Quote, user, "sales.view_all_quote")
+
+
+def visible_invoices(user):
+    return _owned(Invoice, user, "sales.view_all_invoice")
 
 # Where may an opportunity go next? You can't jump from Qualification straight to Won.
 STAGE_MOVES = {

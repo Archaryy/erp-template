@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Invoices{% endblock %}
+
+{% block content %}
+{% include "sales/_subnav.html" %}
+<h1 class="text-2xl font-bold mb-4">Invoices</h1>
+
+{% if not perms.sales.view_all_invoice %}
+<p class="text-sm text-gray-500 mb-3">Showing your invoices only.</p>
+{% endif %}
+
+<form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search number or customer"
+         class="input">
+  <select name="status" class="input">
+    <option value="">All statuses</option>
+    {% for value, label in statuses %}
+    <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button class="btn btn-primary">Filter</button>
+  <a href="{% url 'sales:invoice_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+</form>
+
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr>
+      <th class="p-3">Number</th>
+      <th class="p-3">Customer</th>
+      <th class="p-3">Due</th>
+      <th class="p-3">Status</th>
+      <th class="p-3 text-right">Total</th>
+      <th class="p-3 text-right">Still owed</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for invoice in invoices %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium"><a href="{% url 'sales:invoice_detail' invoice.pk %}" class="text-blue-600 hover:underline">{{ invoice.number }}</a></td>
+      <td class="p-3">{{ invoice.customer.name }}</td>
+      <td class="p-3">{{ invoice.due_date|default:"-" }}</td>
+      <td class="p-3">{{ invoice.get_status_display }}</td>
+      <td class="p-3 text-right whitespace-nowrap">{{ company.currency }} {{ invoice.total|floatformat:"2g" }}</td>
+      <td class="p-3 text-right whitespace-nowrap">{% if invoice.status == "void" %}-{% else %}{{ company.currency }} {{ invoice.balance|floatformat:"2g" }}{% endif %}</td>
+    </tr>
+    {% empty %}
+    {% include "components/_empty_row.html" with cols=6 text="No invoices found." %}
+    {% endfor %}
+  </tbody>
+</table></div>
+{% include "components/_pager.html" %}
+{% endblock %}

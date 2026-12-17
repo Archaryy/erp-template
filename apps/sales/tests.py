@@ -1,4 +1,6 @@
-from django.contrib.auth.models import Permission, User
+from io import StringIO
+from django.contrib.auth.models import Group, Permission, User
+from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
@@ -781,3 +783,104 @@ class PaymentRuleTests(SalesTestCase):
         payment = self.pay("40.00")
         self.assertEqual(str(payment), f"40.00 for {self.invoice.number}")
         self.assertTrue(AuditLog.objects.filter(model_name="Payment", action="created").exists())
+
+
+class InvoiceScreenTests(SalesTestCase):
+    KEYS = ["view_invoice", "add_invoice", "view_payment"]
+
+    def setUp(self):
+        super().setUp()
+        for user in (self.rep1, self.rep2, self.boss):
+            for key in self.KEYS:
+                user.user_permissions.add(Permission.objects.get(content_type__app_label="sales", codename=key))
+        self.boss.user_permissions.add(
+            Permission.objects.get(content_type__app_label="sales", codename="view_all_invoice"))
+
+    def quote(self, status="accepted", price="50.00", owner=None):
+        quote = Quote.objects.create(customer=self.acme, owner=owner or self.rep1, status=status, tax_rate=10)
+        QuoteLine.objects.create(quote=quote, description="Widget", quantity=2, unit_price=Decimal(price))
+        return quote
+
+    def create(self, quote):
+        return self.client.post(reverse("sales:invoice_create", args=[quote.pk]))
+
+    def test_accepted_quote_becomes_an_invoice_with_copied_total(self):
+        quote = self.quote()
+        self.login("rep1")
+        response = self.create(quote)
+        invoice = Invoice.objects.get()
+        self.assertRedirects(response, reverse("sales:invoice_detail", args=[invoice.pk]))
+        self.assertEqual((invoice.total, invoice.owner, invoice.customer), (Decimal("110.00"), self.rep1, self.acme))
+        self.assertEqual((invoice.due_date - invoice.issue_date).days, 30)
+        # Changing the quote's line later must not change what was billed.
+        quote.lines.update(unit_price=Decimal("999"))
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.total, Decimal("110.00"))
+
+    def test_only_accepted_quotes_with_money_can_be_invoiced_and_only_once(self):
+        self.login("rep1")
+        self.create(self.quote(status="draft"))
+        self.create(self.quote(status="sent"))
+        self.create(self.quote(price="0"))
+        self.assertEqual(Invoice.objects.count(), 0)
+        good = self.quote()
+        self.create(good)
+        self.create(good)
+        self.assertEqual(Invoice.objects.count(), 1)
+
+    def test_creating_needs_post_the_key_and_your_own_quote(self):
+        quote = self.quote()
+        self.login("rep1")
+        self.assertEqual(self.client.get(reverse("sales:invoice_create", args=[quote.pk])).status_code, 405)
+        self.login("rep2")
+        self.assertEqual(self.create(quote).status_code, 404)
+        self.make_user("looker", ["view_quote", "view_all_quote"])
+        self.login("looker")
+        self.assertEqual(self.create(quote).status_code, 403)
+        self.assertEqual(Invoice.objects.count(), 0)
+
+    def test_rep_sees_only_their_invoices_and_manager_sees_all(self):
+        self.login("rep1")
+        self.create(self.quote())
+        invoice = Invoice.objects.get()
+        self.assertContains(self.client.get(reverse("sales:invoice_list")), invoice.number)
+        self.assertContains(self.client.get(reverse("sales:invoice_detail", args=[invoice.pk])), "Still owed")
+        self.login("rep2")
+        self.assertNotContains(self.client.get(reverse("sales:invoice_list")), invoice.number)
+        self.assertEqual(self.client.get(reverse("sales:invoice_detail", args=[invoice.pk])).status_code, 404)
+        self.login("boss")
+        self.assertContains(self.client.get(reverse("sales:invoice_list")), invoice.number)
+
+    def test_quote_page_offers_create_then_links_to_the_invoice(self):
+        quote = self.quote()
+        url = reverse("sales:quote_detail", args=[quote.pk])
+        self.login("rep1")
+        self.assertContains(self.client.get(url), "Create invoice")
+        self.create(quote)
+        page = self.client.get(url)
+        self.assertNotContains(page, "Create invoice")
+        self.assertContains(page, Invoice.objects.get().number)
+
+    def test_list_filters_by_status_and_search(self):
+        self.login("rep1")
+        self.create(self.quote())
+        url = reverse("sales:invoice_list")
+        self.assertEqual(len(self.client.get(url, {"status": "paid"}).context["invoices"]), 0)
+        self.assertEqual(len(self.client.get(url, {"status": "unpaid", "q": "acme"}).context["invoices"]), 1)
+        self.assertEqual(len(self.client.get(url, {"q": "nobody"}).context["invoices"]), 0)
+
+
+class InvoiceRoleTests(TestCase):
+    """Who gets which billing keys, as seeded."""
+
+    def test_seeded_roles(self):
+        call_command("seed_roles", stdout=StringIO())
+        def has(role, key):
+            return Group.objects.get(name=role).permissions.filter(codename=key).exists()
+        self.assertTrue(has("Finance", "add_payment"))
+        self.assertTrue(has("Sales Rep", "add_invoice"))
+        self.assertFalse(has("Sales Rep", "view_all_invoice"))
+        self.assertFalse(has("Sales Rep", "add_payment"))
+        self.assertFalse(has("Sales Manager", "add_payment"))
+        self.assertFalse(has("Company Admin", "add_invoice"))
+        self.assertFalse(Group.objects.filter(permissions__codename="delete_invoice").exists())
