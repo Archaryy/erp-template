@@ -1,4 +1,5 @@
 from django.contrib.auth.models import Permission, User
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 from decimal import Decimal
@@ -6,8 +7,8 @@ from unittest import mock
 from apps.core.models import AuditLog
 from apps.marketing.models import Campaign
 
-from .models import Contact, Customer, Product, Lead, Opportunity, Quote, QuoteLine
-from .services import convert_lead
+from .models import Invoice, Payment, Contact, Customer, Product, Lead, Opportunity, Quote, QuoteLine
+from .services import PaymentRefused, convert_lead, record_payment
 
 REP_KEYS = [
     "view_customer", "add_customer", "change_customer",
@@ -710,3 +711,73 @@ class AcceptQuoteWinsDealTests(SalesTestCase):
         self.deal.refresh_from_db()
         self.assertEqual(self.quote.status, "accepted")
         self.assertEqual(self.deal.stage, "negotiation")
+
+class InvoiceModelTests(SalesTestCase):
+    def make(self, **extra):
+        quote = Quote.objects.create(customer=self.acme, owner=self.rep1, status="accepted")
+        return Invoice.objects.create(customer=self.acme, quote=quote, total=Decimal("100.00"), **extra)
+
+    def test_numbers_count_up_and_start_unpaid(self):
+        first, second = self.make(), self.make()
+        self.assertRegex(first.number, r"^INV-\d{4}-0001$")
+        self.assertTrue(second.number.endswith("-0002"))
+        self.assertEqual(first.status, Invoice.Status.UNPAID)
+
+    def test_saving_again_keeps_the_number(self):
+        invoice = self.make()
+        number = invoice.number
+        invoice.status = Invoice.Status.PAID
+        invoice.save()
+        self.assertEqual(invoice.number, number)
+
+    def test_one_quote_can_only_be_invoiced_once(self):
+        invoice = self.make()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Invoice.objects.create(customer=self.acme, quote=invoice.quote, total=1)
+
+    def test_creating_an_invoice_is_audited(self):
+        self.make()
+        self.assertTrue(AuditLog.objects.filter(model_name="Invoice", action="created").exists())
+
+
+class PaymentRuleTests(SalesTestCase):
+    def setUp(self):
+        super().setUp()
+        quote = Quote.objects.create(customer=self.acme, owner=self.rep1, status="accepted")
+        self.invoice = Invoice.objects.create(customer=self.acme, quote=quote, total=Decimal("100.00"))
+
+    def pay(self, amount, **extra):
+        return record_payment(self.invoice, amount=Decimal(amount), recorded_by=self.boss, **extra)
+
+    def status(self):
+        self.invoice.refresh_from_db()
+        return self.invoice.status
+
+    def test_part_payment_then_the_rest(self):
+        self.pay("40.00")
+        self.assertEqual((self.status(), self.invoice.balance), ("partly_paid", Decimal("60.00")))
+        self.pay("60.00")
+        self.assertEqual((self.status(), self.invoice.balance), ("paid", Decimal("0.00")))
+
+    def test_cannot_pay_more_than_is_owed(self):
+        self.pay("90.00")
+        with self.assertRaises(PaymentRefused):
+            self.pay("10.01")
+        self.assertEqual(Payment.objects.count(), 1)
+
+    def test_zero_and_negative_are_refused(self):
+        for amount in ("0.00", "-5.00"):
+            with self.assertRaises(PaymentRefused):
+                self.pay(amount)
+        self.assertEqual(Payment.objects.count(), 0)
+
+    def test_void_invoice_takes_no_money(self):
+        self.invoice.status = "void"
+        self.invoice.save()
+        with self.assertRaises(PaymentRefused):
+            self.pay("10.00")
+
+    def test_payment_reads_well_and_is_audited(self):
+        payment = self.pay("40.00")
+        self.assertEqual(str(payment), f"40.00 for {self.invoice.number}")
+        self.assertTrue(AuditLog.objects.filter(model_name="Payment", action="created").exists())

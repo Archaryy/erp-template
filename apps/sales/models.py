@@ -232,3 +232,81 @@ class QuoteLine(models.Model):
 
     def __str__(self):
         return f"{self.quantity} x {self.description}"
+
+
+class Invoice(models.Model):
+    class Status(models.TextChoices):
+        UNPAID = "unpaid", "Unpaid"
+        PARTLY_PAID = "partly_paid", "Partly paid"
+        PAID = "paid", "Paid"
+        VOID = "void", "Void"
+
+    number = models.CharField(max_length=20, unique=True, editable=False)
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="invoices")
+    quote = models.OneToOneField(Quote, on_delete=models.PROTECT, related_name="invoice")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.UNPAID)
+    issue_date = models.DateField(default=date.today)
+    due_date = models.DateField(null=True, blank=True)
+    total = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="invoices")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        permissions = [("view_all_invoice", "Can see every invoice, not only their own")]
+
+    # --- money still owed ---
+    @property
+    def amount_paid(self):
+        return sum((p.amount for p in self.payments.all()), Decimal("0.00"))
+
+    @property
+    def balance(self):
+        return self.total - self.amount_paid
+
+    # --- numbering: INV-2026-0001, same scheme as quotes ---
+    def _next_number(self):
+        year = timezone.now().year
+        prefix = f"INV-{year}-"
+        last = Invoice.objects.filter(number__startswith=prefix).order_by("-number").first()
+        sequence = int(last.number.rsplit("-", 1)[1]) + 1 if last else 1
+        return f"{prefix}{sequence:04d}"
+
+    def save(self, *args, **kwargs):
+        if self.number:
+            return super().save(*args, **kwargs)
+        for attempt in range(5):
+            self.number = self._next_number()
+            try:
+                with transaction.atomic():
+                    return super().save(*args, **kwargs)
+            except IntegrityError:
+                # A clash on the number can be retried. A second invoice for the
+                # same quote fails every time, so it is raised after the last try.
+                if attempt == 4:
+                    self.number = ""
+                    raise
+
+    def __str__(self):
+        return f"{self.number} ({self.customer})"
+
+class Payment(models.Model):
+    class Method(models.TextChoices):
+        BANK_TRANSFER="bank_transfer", "Bank transfer"
+        CASH="cash", "Cash"
+        CARD="card", "Card (debit/credit)"
+        E_WALLET="e_wallet", "E-wallet / QRIS"
+
+    invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="payments")
+    amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
+    paid_on = models.DateField(default=date.today)
+    method = models.CharField(max_length=20, choices=Method.choices, default=Method.BANK_TRANSFER)
+    reference = models.CharField(max_length=100, blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["paid_on", "id"]
+
+    def __str__(self):
+        return f"{self.amount} for {self.invoice.number}"
