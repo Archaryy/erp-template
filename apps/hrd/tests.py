@@ -1,3 +1,5 @@
+from decimal import Decimal
+from django.core.exceptions import ValidationError
 from django.contrib.auth.models import Group, Permission, User
 from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
@@ -7,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone as dt_timezone
 
 from apps.core.models import AuditLog, CompanyProfile
 
-from .models import Attendance, Department, Employee, LeaveRequest, LeaveType, Position
+from .models import Attendance, Department, Employee, LeaveRequest, LeaveType, Payslip, Position
 
 class HrdTestCase(TestCase):
     def login_with(self, *codenames):
@@ -854,3 +856,35 @@ class AttendanceCorrectionTests(AttendanceTestCase):
         hr_user.user_permissions.add(Permission.objects.get(codename="access_hrd"))
         self.client.login(username="boss", password="x")
         self.assertContains(self.client.get(reverse("core:dashboard")), "2 checked in today")
+
+
+class PayslipModelTests(TestCase):
+    def setUp(self):
+        dept = Department.objects.create(name="Ops")
+        pos = Position.objects.create(title="Clerk", department=dept)
+        self.emp = Employee.objects.create(
+            employee_number="E1", first_name="Ann", last_name="Lee", email="ann@example.com",
+            department=dept, position=pos, hire_date=date(2025, 1, 1),
+        )
+
+    def test_net_is_base_plus_allowances_minus_deductions(self):
+        slip = Payslip.objects.create(
+            employee=self.emp, month=date(2026, 12, 1),
+            base_salary=Decimal("5000.00"), allowances=Decimal("300.50"), deductions=Decimal("120.25"),
+        )
+        self.assertEqual(slip.net, Decimal("5180.25"))
+
+    def test_allowances_and_deductions_default_to_zero(self):
+        slip = Payslip.objects.create(employee=self.emp, month=date(2026, 12, 1), base_salary=Decimal("100"))
+        self.assertEqual(slip.net, Decimal("100"))
+        self.assertEqual(slip.status, Payslip.Status.DRAFT)
+
+    def test_one_payslip_per_employee_per_month(self):
+        Payslip.objects.create(employee=self.emp, month=date(2026, 12, 1), base_salary=Decimal("100"))
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Payslip.objects.create(employee=self.emp, month=date(2026, 12, 1), base_salary=Decimal("200"))
+
+    def test_negative_amounts_refused(self):
+        slip = Payslip(employee=self.emp, month=date(2026, 12, 1), base_salary=Decimal("-1"))
+        with self.assertRaises(ValidationError):
+            slip.full_clean()

@@ -1,6 +1,7 @@
 from django.db import models
 from django.conf import settings
 from datetime import date
+from django.core.validators import MinValueValidator
 
 class Department(models.Model):
     name = models.CharField(max_length=100, unique= True)
@@ -145,3 +146,33 @@ class Attendance(models.Model):
 
     def __str__(self):
         return f"{self.employee.full_name} {self.work_date}"
+
+class Payslip(models.Model):
+    """One payslip = one employee, one month. Figures are typed in by HR and then frozen."""
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"          # HR is still working on it; the employee cannot see it
+        PUBLISHED = "published", "Published"  # the employee can now see it
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="payslips")
+    month = models.DateField()
+    base_salary = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
+    allowances = models.DecimalField(max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(0)])
+    deductions = models.DecimalField(max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(0)])
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
+    note = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-month", "employee__last_name"]
+        constraints = [
+            models.UniqueConstraint(fields= ["employee", "month"], name="one_payslip_per_month")
+        ]
+        permissions = [("view_all_payslips", "Can see everyone's payslips, not only their own")]
+
+    @property
+    def net(self):
+        return self.base_salary + self.allowances - self.deductions
+
+    def __str__(self):
+        return f"{self.employee.full_name} {self.month:%Y-%m}"
