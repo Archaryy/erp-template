@@ -1,14 +1,16 @@
 import re
 import secrets
+from datetime import date, datetime
 
 from django import forms
 from django.contrib.auth.models import Group, User
 from django.db import transaction
 from django.db.models import Q
 from django.urls import reverse_lazy
+from django.utils import timezone
 
 from .models import (
-    Department, Employee, LeaveRequest, LeaveType, Position,
+    Attendance, Department, Employee, LeaveRequest, LeaveType, Position,
 )
 
 
@@ -203,3 +205,57 @@ class LeaveRequestForm(forms.ModelForm):
                 if overlapping.exists():
                     raise forms.ValidationError("You already have leave booked in this period.")
         return cleaned
+
+
+class AttendanceCorrectionForm(forms.Form):
+    """HR fixes a missing or wrong record, or adds a day the person forgot. A reason is required."""
+
+    work_date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"), label="Date")
+    check_in = forms.TimeField(widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M"), label="Checked in at")
+    check_out = forms.TimeField(
+        required=False, widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
+        label="Checked out at", help_text="Leave empty if they have not checked out.",
+    )
+    note = forms.CharField(max_length=200, label="Reason for the correction",
+                           help_text="Shown on the record, e.g. \"Forgot to check out, confirmed by manager\".")
+
+    def __init__(self, *args, employee, instance=None, **kwargs):
+        self.employee = employee
+        self.instance = instance
+        super().__init__(*args, **kwargs)
+        if instance:
+            # Editing keeps the day fixed: a record that moved days would be a different record.
+            del self.fields["work_date"]
+            self.initial.update({
+                "check_in": timezone.localtime(instance.check_in).time().replace(second=0, microsecond=0),
+                "check_out": instance.check_out and timezone.localtime(instance.check_out).time().replace(second=0, microsecond=0),
+            })
+        else:
+            self.initial.setdefault("work_date", timezone.localdate())
+
+    def clean(self):
+        data = super().clean()
+        day = self.instance.work_date if self.instance else data.get("work_date")
+        if day is None:
+            return data
+        if day > timezone.localdate():
+            raise forms.ValidationError("That date is in the future.")
+        check_in, check_out = data.get("check_in"), data.get("check_out")
+        if check_in and check_out and check_out <= check_in:
+            self.add_error("check_out", "Check-out must be after check-in (a shift can't cross midnight yet).")
+        if not self.instance and Attendance.objects.filter(employee=self.employee, work_date=day).exists():
+            self.add_error("work_date", "There is already a record for that day. Edit it instead.")
+        data["_day"] = day
+        return data
+
+    def _moment(self, day, clock):
+        return timezone.make_aware(datetime.combine(day, clock)) if clock else None
+
+    def save(self):
+        data = self.cleaned_data
+        record = self.instance or Attendance(employee=self.employee, work_date=data["_day"])
+        record.check_in = self._moment(data["_day"], data["check_in"])
+        record.check_out = self._moment(data["_day"], data["check_out"])
+        record.note = data["note"]
+        record.save()
+        return record

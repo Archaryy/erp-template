@@ -753,3 +753,104 @@ class AttendanceReportTests(AttendanceTestCase):
             return Group.objects.get(name=role).permissions.filter(codename="view_all_attendance").exists()
         self.assertTrue(all(has(r) for r in ("HR Manager", "HR Staff", "Super Admin", "Company Admin", "Finance")))
         self.assertFalse(any(has(r) for r in ("Sales Rep", "Sales Manager", "Marketing Staff", "Employee")))
+
+
+class AttendanceCorrectionTests(AttendanceTestCase):
+    """HR fixes a forgotten check-out or adds a forgotten day, always with a reason."""
+
+    DAY = date(2026, 12, 14)   # a Monday
+
+    def setUp(self):
+        super().setUp()
+        self.hr = User.objects.create_user("hr", password="x")
+        for key in ("view_all_attendance", "add_attendance", "change_attendance"):
+            self.hr.user_permissions.add(Permission.objects.get(content_type__app_label="hrd", codename=key))
+        self.client.login(username="hr", password="x")
+        self.record = Attendance.objects.create(
+            employee=self.ann, work_date=self.DAY, check_in=self.at(8, day=14), note="")
+
+    def edit(self, **data):
+        body = {"check_in": "08:30", "check_out": "17:00", "note": "Forgot to check out"}
+        body.update(data)
+        return self.client.post(reverse("hrd:attendance_edit", args=[self.record.pk]), body)
+
+    def add(self, **data):
+        body = {"work_date": "2026-12-15", "check_in": "09:00", "check_out": "18:00", "note": "Was on site"}
+        body.update(data)
+        return self.client.post(reverse("hrd:attendance_add", args=[self.bob.pk]), body)
+
+    def test_fixing_a_missing_check_out(self):
+        response = self.edit()
+        self.assertRedirects(response, reverse("hrd:attendance_employee", args=[self.ann.pk]) + "?month=2026-12")
+        self.record.refresh_from_db()
+        self.assertEqual((self.record.hours, self.record.note), (8.5, "Forgot to check out"))
+        self.assertEqual(self.record.work_date, self.DAY)
+
+    def test_a_reason_is_required(self):
+        self.assertContains(self.edit(note=""), "This field is required")
+        self.record.refresh_from_db()
+        self.assertIsNone(self.record.check_out)
+
+    def test_check_out_must_be_after_check_in(self):
+        self.assertContains(self.edit(check_in="17:00", check_out="08:00"), "must be after")
+        self.assertContains(self.edit(check_in="09:00", check_out="09:00"), "must be after")
+        self.record.refresh_from_db()
+        self.assertIsNone(self.record.check_out)
+
+    def test_adding_a_day_someone_forgot(self):
+        self.add()
+        added = Attendance.objects.get(employee=self.bob)
+        self.assertEqual((added.work_date, added.hours, added.note), (date(2026, 12, 15), 9.0, "Was on site"))
+
+    def test_cannot_add_a_second_record_for_the_same_day_or_a_future_day(self):
+        self.add()
+        self.assertContains(self.add(), "already a record")
+        tomorrow = (timezone.localdate() + timedelta(days=1)).isoformat()
+        self.assertContains(self.add(work_date=tomorrow), "in the future")
+        self.assertEqual(Attendance.objects.filter(employee=self.bob).count(), 1)
+
+    def test_times_are_read_in_the_company_timezone(self):
+        with override_settings(TIME_ZONE="Asia/Jakarta"):
+            timezone.activate("Asia/Jakarta")
+            try:
+                self.edit(check_in="08:00", check_out="16:00")
+            finally:
+                timezone.deactivate()
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.check_in, datetime(2026, 12, 14, 1, 0, tzinfo=dt_timezone.utc))
+
+    def test_corrections_are_in_the_audit_log(self):
+        self.edit()
+        self.assertTrue(AuditLog.objects.filter(model_name="Attendance", action="updated").exists())
+
+    def test_it_needs_the_keys(self):
+        self.client.login(username="ann", password="x")
+        self.assertEqual(self.edit().status_code, 403)
+        self.assertEqual(self.add().status_code, 403)
+        viewer = User.objects.create_user("viewer", password="x")
+        viewer.user_permissions.add(Permission.objects.get(codename="view_all_attendance"))
+        self.client.login(username="viewer", password="x")
+        page = self.client.get(reverse("hrd:attendance_employee", args=[self.ann.pk]), {"month": "2026-12"})
+        self.assertNotContains(page, "Correct</a>")
+        self.assertNotContains(page, "Add a day")
+        self.assertEqual(self.edit().status_code, 403)
+        self.record.refresh_from_db()
+        self.assertIsNone(self.record.check_out)
+
+    def test_links_appear_for_those_who_may_use_them(self):
+        page = self.client.get(reverse("hrd:attendance_employee", args=[self.ann.pk]), {"month": "2026-12"})
+        self.assertContains(page, "Correct</a>")
+        self.assertContains(page, "Add a day")
+        day = self.client.get(reverse("hrd:attendance_day"), {"date": "2026-12-15"})
+        self.assertContains(day, "/attendance/employee/")
+        self.assertContains(day, ">Add</a>")
+
+    def test_dashboard_counts_who_checked_in_today(self):
+        check_in(self.ann, now=timezone.now())
+        check_in(self.bob, now=timezone.now())
+        hr_user = User.objects.create_user("boss", password="x")
+        for key in ("view_employee", "view_all_attendance"):
+            hr_user.user_permissions.add(Permission.objects.get(content_type__app_label="hrd", codename=key))
+        hr_user.user_permissions.add(Permission.objects.get(codename="access_hrd"))
+        self.client.login(username="boss", password="x")
+        self.assertContains(self.client.get(reverse("core:dashboard")), "2 checked in today")

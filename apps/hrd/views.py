@@ -11,6 +11,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .forms import (
+    AttendanceCorrectionForm,
     DepartmentForm, EmployeeCreateForm, EmployeeForm, LeaveRequestForm,
     LeaveTypeForm, PositionForm,
 )
@@ -459,4 +460,40 @@ def attendance_employee(request, pk):
         "days": len(records),
         "hours": sum((r.hours or 0 for r in records), 0),
         "open": sum(r.check_out is None for r in records),
+    })
+
+
+@login_required
+@permission_required("hrd.add_attendance", raise_exception=True)
+def attendance_add(request, pk):
+    employee = get_object_or_404(Employee, pk=pk)
+    first_of_month = parse_day(request.GET.get("date"), timezone.localdate())
+    form = AttendanceCorrectionForm(
+        request.POST or None, employee=employee, initial={"work_date": first_of_month},
+    )
+    back = reverse("hrd:attendance_employee", args=[employee.pk])
+    if request.method == "POST" and form.is_valid():
+        record = form.save()
+        messages.success(request, f"Added {record.work_date} for {employee.full_name}.")
+        return redirect(f"{back}?month={record.work_date:%Y-%m}")
+    return render(request, "hrd/form.html", {
+        "form": form, "title": f"Add a day for {employee.full_name}", "cancel_url": back,
+    })
+
+
+@login_required
+@permission_required("hrd.change_attendance", raise_exception=True)
+def attendance_edit(request, pk):
+    record = get_object_or_404(Attendance.objects.select_related("employee"), pk=pk)
+    form = AttendanceCorrectionForm(
+        request.POST or None, employee=record.employee, instance=record,
+        initial={"note": ""},
+    )
+    back = f'{reverse("hrd:attendance_employee", args=[record.employee_id])}?month={record.work_date:%Y-%m}'
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Record corrected.")
+        return redirect(back)
+    return render(request, "hrd/form.html", {
+        "form": form, "title": f"Correct {record.employee.full_name}, {record.work_date}", "cancel_url": back,
     })

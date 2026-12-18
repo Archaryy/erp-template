@@ -44,6 +44,10 @@ def dashboard(request):
                 end_date__gte=today,
             ).select_related("employee")
         )
+        if request.user.has_perm("hrd.view_all_attendance"):
+            from apps.hrd.models import Attendance
+
+            context["hrd_stats"]["in_today"] = Attendance.objects.filter(work_date=today).count()
         context["hrd_stats"]["out_names"] = [l.employee.full_name for l in out_today[:5]]
         context["hrd_stats"]["out_more"] = max(len(out_today) - 5, 0)
     if request.user.has_perm("sales.view_customer"):

@@ -50,6 +50,7 @@
         {% elif row.state == "leave" %}<span class="badge badge-amber">On leave</span>
         {% elif row.state == "weekend" %}<span class="text-gray-500">Weekend</span>
         {% else %}<span class="text-gray-500">No check-in</span>{% endif %}
+        {% if not row.record and perms.hrd.add_attendance %}<a href="{% url 'hrd:attendance_add' row.employee.pk %}?date={{ day.isoformat }}" class="text-blue-600 hover:underline ml-2 print:hidden">Add</a>{% endif %}
       </td>
     </tr>
     {% empty %}

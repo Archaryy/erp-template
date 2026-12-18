@@ -102,6 +102,7 @@ class AuditLogTests(TestCase):
 
 from django.contrib.auth.models import Permission  # noqa: E402
 from django.test import RequestFactory  # noqa: E402
+from django.utils import timezone  # noqa: E402
 
 from apps.sales.models import Customer, Invoice, Payment, Quote  # noqa: E402
 
@@ -393,6 +394,15 @@ class SeedDemoTests(TestCase):
         self.assertEqual(LeaveType.objects.count(), 4)
         self.assertEqual(Employee.objects.count(), 16)
         self.assertEqual(LeaveRequest.objects.count(), 7)
+
+    def test_attendance_samples_include_a_forgotten_check_out_and_are_not_duplicated(self):
+        from apps.hrd.models import Attendance
+        run_seed_demo()
+        total = Attendance.objects.count()
+        self.assertGreater(total, 50)
+        self.assertTrue(Attendance.objects.filter(check_out__isnull=True, work_date__lt=timezone.localdate()).exists())
+        run_seed_demo()
+        self.assertEqual(Attendance.objects.count(), total)
 
     def test_running_it_twice_adds_nothing(self):
         run_seed_demo()

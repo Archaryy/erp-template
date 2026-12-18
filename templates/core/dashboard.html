@@ -11,6 +11,9 @@
     <div class="text-sm text-gray-600">{{ hrd_stats.employees }} active employees</div>
     <div class="text-sm text-gray-600">{{ hrd_stats.on_leave_today }} on leave today</div>
     <div class="text-sm text-gray-600">{{ hrd_stats.pending_leave }} leave requests pending</div>
+    {% if hrd_stats.in_today is not None %}
+    <div class="text-sm text-gray-600">{{ hrd_stats.in_today }} checked in today</div>
+    {% endif %}
     {% if hrd_stats.out_names %}
     <div class="text-xs text-gray-500 mt-2">Out today: {{ hrd_stats.out_names|join:", " }}{% if hrd_stats.out_more %} + {{ hrd_stats.out_more }} more{% endif %}</div>
     {% endif %}

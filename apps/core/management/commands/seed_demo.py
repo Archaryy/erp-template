@@ -6,7 +6,7 @@
 Safe to run again: it looks each row up first and only creates what is missing.
 Demo people use employee numbers DEMO-001, DEMO-002, ... so they never clash with real ones.
 """
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 
 from django.conf import settings
 from django.contrib.auth.models import Group, User
@@ -14,7 +14,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from apps.hrd.models import Department, Employee, LeaveRequest, LeaveType, Position
+from apps.hrd.models import Attendance, Department, Employee, LeaveRequest, LeaveType, Position
 from apps.sales.models import Customer, Invoice, Quote, QuoteLine
 from apps.sales.services import create_invoice, record_payment
 
@@ -202,6 +202,7 @@ class Command(BaseCommand):
                     logins.append((username, role))
                     note("logins", True)
 
+        self.seed_attendance(employees, note)
         self.seed_billing(employees, note)
 
         for label, n in counts.items():
@@ -261,3 +262,24 @@ class Command(BaseCommand):
                 for record in model.objects.filter(owner__isnull=True, **lookup):
                     record.owner = rep
                     record.save()
+
+    def seed_attendance(self, employees, note):
+        """Two weeks of check-ins for the working staff, with a few gaps and one forgotten check-out."""
+        today = timezone.localdate()
+        working = [e for e in employees.values() if e.status in ("active", "probation")]
+        for i, employee in enumerate(working):
+            for back in range(0, 14):
+                day = today - timedelta(days=back)
+                if day.weekday() >= 5 or (i % 4 == 3 and back % 3 == 0):
+                    continue  # weekends, and a few days off for some people
+                start = timezone.make_aware(datetime.combine(day, time(8, 0))) + timedelta(minutes=(i * 7) % 40)
+                forgot = (i == 5 and back == 1)
+                still_in = (back == 0 and i % 2 == 1)
+                _record, created = Attendance.objects.get_or_create(
+                    employee=employee, work_date=day,
+                    defaults={
+                        "check_in": start,
+                        "check_out": None if (forgot or still_in) else start + timedelta(hours=8, minutes=(i * 11) % 50),
+                    },
+                )
+                note("attendance days", created)

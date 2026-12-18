@@ -11,6 +11,7 @@
   </div>
 </div>
 <p class="text-sm text-gray-600 mb-4">{{ employee.department.name }} &middot; {{ days }} day{{ days|pluralize }}, {{ hours|floatformat:"-2" }} hours{% if open %} &middot; {{ open }} missing a check-out{% endif %}
+  {% if perms.hrd.add_attendance %}&middot; <a href="{% url 'hrd:attendance_add' employee.pk %}" class="text-blue-600 hover:underline print:hidden">Add a day</a>{% endif %}
   &middot; <a href="{% url 'hrd:attendance_month' %}?month={{ month|date:'Y-m' }}" class="text-blue-600 hover:underline print:hidden">Back to the report</a></p>
 
 <div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
@@ -21,6 +22,7 @@
       <th class="p-3">Out</th>
       <th class="p-3 text-right">Hours</th>
       <th class="p-3">Note</th>
+      <th class="p-3 print:hidden"></th>
     </tr>
   </thead>
   <tbody>
@@ -31,9 +33,10 @@
       <td class="p-3">{% if r.check_out %}{{ r.check_out|time:"H:i" }}{% else %}<span class="badge badge-amber">missing</span>{% endif %}</td>
       <td class="p-3 text-right">{% if r.hours is not None %}{{ r.hours|floatformat:"-2" }}{% else %}-{% endif %}</td>
       <td class="p-3">{{ r.note }}</td>
+      <td class="p-3 print:hidden">{% if perms.hrd.change_attendance %}<a href="{% url 'hrd:attendance_edit' r.pk %}" class="text-blue-600 hover:underline">Correct</a>{% endif %}</td>
     </tr>
     {% empty %}
-    {% include "components/_empty_row.html" with cols=5 text="No attendance this month." %}
+    {% include "components/_empty_row.html" with cols=6 text="No attendance this month." %}
     {% endfor %}
   </tbody>
 </table></div>
