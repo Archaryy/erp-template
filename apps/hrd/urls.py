@@ -24,5 +24,8 @@ urlpatterns = [
     path("leave/approvals/", views.leave_approvals, name="leave_approvals"),
     path("leave/<int:pk>/review/", views.leave_review, name="leave_review"),
     path("leave/all/", views.leave_all, name="leave_all"),
+    path("attendance/my/", views.my_attendance, name="my_attendance"),
+    path("attendance/check-in/", views.attendance_check_in, name="attendance_check_in"),
+    path("attendance/check-out/", views.attendance_check_out, name="attendance_check_out"),
     path("me/", views.my_profile, name="my_profile"),
 ]

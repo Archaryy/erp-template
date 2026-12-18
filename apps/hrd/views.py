@@ -14,8 +14,9 @@ from .forms import (
     DepartmentForm, EmployeeCreateForm, EmployeeForm, LeaveRequestForm,
     LeaveTypeForm, PositionForm,
 )
-from .models import Department, Employee, LeaveRequest, LeaveType, Position
+from .models import Attendance, Department, Employee, LeaveRequest, LeaveType, Position
 from .rules import can_review
+from .services import AttendanceRefused, check_in, check_out
 from apps.core.models import CompanyProfile
 from apps.core.pagination import keep_filters, paginate
 
@@ -348,3 +349,47 @@ def my_profile(request):
         messages.error(request, "Your login is not linked to an employee record. Ask HR.")
         return redirect("hrd:my_leave")
     return render(request, "hrd/employee_detail.html", {"employee": employee})
+
+
+@login_required
+def my_attendance(request):
+    employee = current_employee(request.user)
+    context = {"employee": employee}
+    if employee:
+        today = timezone.localdate()
+        records = employee.attendance.all()
+        this_month = [r for r in records.filter(work_date__year=today.year, work_date__month=today.month)]
+        context.update({
+            "today": records.filter(work_date=today).first(),
+            "records": records.order_by("-work_date")[:31],
+            "days_this_month": len(this_month),
+            "hours_this_month": sum((r.hours or 0 for r in this_month), 0),
+        })
+    return render(request, "hrd/my_attendance.html", context)
+
+
+def _clock(request, action, done_message):
+    employee = current_employee(request.user)
+    if employee is None:
+        messages.error(request, "Your login is not linked to an employee record yet. Ask HR to link it.")
+        return redirect("hrd:my_attendance")
+    try:
+        record = action(employee)
+    except AttendanceRefused as refused:
+        messages.error(request, str(refused))
+    else:
+        messages.success(request, done_message.format(time=timezone.localtime(
+            record.check_out or record.check_in).strftime("%H:%M")))
+    return redirect("hrd:my_attendance")
+
+
+@login_required
+@require_POST
+def attendance_check_in(request):
+    return _clock(request, check_in, "Checked in at {time}.")
+
+
+@login_required
+@require_POST
+def attendance_check_out(request):
+    return _clock(request, check_out, "Checked out at {time}.")

@@ -86,6 +86,7 @@ Settings come from environment variables; the defaults are for local development
 | `DJANGO_SECRET_KEY` | Long random secret. Never commit it. |
 | `DJANGO_DEBUG` | `0` in production |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames |
+| `DJANGO_TIME_ZONE` | Company timezone, e.g. `Asia/Jakarta` (default `UTC`) |
 
 PowerShell example: `$env:DJANGO_DEBUG = "0"`.
 

@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from datetime import date
 
 class Department(models.Model):
     name = models.CharField(max_length=100, unique= True)
@@ -119,3 +120,28 @@ class LeaveRequest(models.Model):
 
     def __str__(self):
         return f"{self.employee.full_name}: {self.leave_type} {self.start_date} to {self.end_date}"
+
+class Attendance(models.Model):
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="attendance")
+    work_date = models.DateField(default=date.today)
+    check_in = models.DateTimeField()
+    check_out = models.DateTimeField(null=True, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-work_date", "employee__last_name"]
+        constraints = [
+            models.UniqueConstraint(fields=["employee", "work_date"], name="one_attendance_per_day")
+        ]
+        permissions = [("view_all_attendance", "Can see everyone's attendance, not only their own")]
+
+    @property
+    def hours(self):
+        """Hours worked as a number like 8.5, or None while they are still checked in."""
+        if self.check_out is None:
+            return None
+        return round((self.check_out - self.check_in).total_seconds() / 3600, 2)
+
+    def __str__(self):
+        return f"{self.employee.full_name} {self.work_date}"

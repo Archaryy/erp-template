@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}My attendance{% endblock %}
+
+{% block content %}
+{% include "hrd/_subnav.html" %}
+<h1 class="text-2xl font-bold mb-4">My attendance</h1>
+
+{% if not employee %}
+<div class="p-4 rounded bg-amber-100 text-amber-800">Your login is not linked to an employee record yet. Ask HR to link it.</div>
+{% else %}
+<div class="bg-white p-6 rounded shadow mb-6 flex flex-wrap items-center justify-between gap-4">
+  <div>
+    {% if not today %}
+    <div class="font-bold">You have not checked in today.</div>
+    {% elif not today.check_out %}
+    <div class="font-bold">Checked in at {{ today.check_in|time:"H:i" }}</div>
+    <div class="text-sm text-gray-500">Remember to check out when you leave.</div>
+    {% else %}
+    <div class="font-bold">Done for today</div>
+    <div class="text-sm text-gray-500">{{ today.check_in|time:"H:i" }} to {{ today.check_out|time:"H:i" }} ({{ today.hours|floatformat:"-2" }} hours)</div>
+    {% endif %}
+  </div>
+  {% if not today %}
+  <form method="post" action="{% url 'hrd:attendance_check_in' %}">{% csrf_token %}<button class="btn btn-primary">Check in</button></form>
+  {% elif not today.check_out %}
+  <form method="post" action="{% url 'hrd:attendance_check_out' %}">{% csrf_token %}<button class="btn btn-primary">Check out</button></form>
+  {% endif %}
+</div>
+
+<p class="text-sm text-gray-500 mb-3">This month: {{ days_this_month }} day{{ days_this_month|pluralize }}, {{ hours_this_month|floatformat:"-2" }} hours.</p>
+
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr>
+      <th class="p-3">Date</th>
+      <th class="p-3">In</th>
+      <th class="p-3">Out</th>
+      <th class="p-3 text-right">Hours</th>
+      <th class="p-3">Note</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in records %}
+    <tr class="border-b last:border-0">
+      <td class="p-3">{{ r.work_date }}</td>
+      <td class="p-3">{{ r.check_in|time:"H:i" }}</td>
+      <td class="p-3">{{ r.check_out|time:"H:i"|default:"-" }}</td>
+      <td class="p-3 text-right">{% if r.hours is not None %}{{ r.hours|floatformat:"-2" }}{% else %}-{% endif %}</td>
+      <td class="p-3">{{ r.note }}</td>
+    </tr>
+    {% empty %}
+    {% include "components/_empty_row.html" with cols=5 text="No attendance yet." %}
+    {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endblock %}

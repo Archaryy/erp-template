@@ -3,11 +3,11 @@ from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 
 from apps.core.models import AuditLog, CompanyProfile
 
-from .models import Department, Employee, LeaveRequest, LeaveType, Position
+from .models import Attendance, Department, Employee, LeaveRequest, LeaveType, Position
 
 class HrdTestCase(TestCase):
     def login_with(self, *codenames):
@@ -485,3 +485,150 @@ class ManagerDropdownTests(HrdTestCase):
     def test_position_list_marks_manager_level_positions(self):
         response = self.client.get(reverse("hrd:position_list"))
         self.assertContains(response, "manager level", count=1)
+
+
+from django.test import override_settings  # noqa: E402
+from django.utils import timezone  # noqa: E402
+
+from .services import AttendanceRefused, check_in, check_out  # noqa: E402
+
+
+class AttendanceTestCase(TestCase):
+    def setUp(self):
+        dept = Department.objects.create(name="Ops")
+        pos = Position.objects.create(title="Staff", department=dept)
+        self.dept, self.pos = dept, pos
+        self.ann = self.person("ann", "E1")
+        self.bob = self.person("bob", "E2")
+
+    def person(self, username, number, status="active"):
+        user = User.objects.create_user(username, password="x")
+        return Employee.objects.create(
+            employee_number=number, first_name=username.title(), last_name="Lee",
+            email=f"{username}@example.com", department=self.dept, position=self.pos,
+            hire_date=date(2024, 1, 1), user=user, status=status,
+        )
+
+    @staticmethod
+    def at(hour, minute=0, day=18):
+        return datetime(2026, 12, day, hour, minute, tzinfo=dt_timezone.utc)
+
+
+class AttendanceServiceTests(AttendanceTestCase):
+    def test_check_in_then_out_records_the_day_and_hours(self):
+        check_in(self.ann, now=self.at(8, 30))
+        record = check_out(self.ann, now=self.at(17, 0))
+        self.assertEqual((record.work_date, record.hours), (date(2026, 12, 18), 8.5))
+
+    def test_hours_is_empty_until_checked_out(self):
+        self.assertIsNone(check_in(self.ann, now=self.at(8)).hours)
+
+    def test_cannot_check_in_twice_on_the_same_day(self):
+        check_in(self.ann, now=self.at(8))
+        with self.assertRaises(AttendanceRefused):
+            check_in(self.ann, now=self.at(9))
+        self.assertEqual(Attendance.objects.count(), 1)
+
+    def test_next_day_is_a_new_record(self):
+        check_in(self.ann, now=self.at(8, day=18))
+        check_in(self.ann, now=self.at(8, day=19))
+        self.assertEqual(Attendance.objects.count(), 2)
+
+    def test_check_out_needs_a_check_in_and_only_works_once(self):
+        with self.assertRaises(AttendanceRefused):
+            check_out(self.ann, now=self.at(17))
+        check_in(self.ann, now=self.at(8))
+        check_out(self.ann, now=self.at(17))
+        with self.assertRaises(AttendanceRefused):
+            check_out(self.ann, now=self.at(18))
+        self.assertEqual(Attendance.objects.get().check_out, self.at(17))
+
+    def test_forgetting_to_check_out_does_not_leak_into_the_next_day(self):
+        check_in(self.ann, now=self.at(8, day=17))          # never checked out
+        with self.assertRaises(AttendanceRefused):
+            check_out(self.ann, now=self.at(17, day=18))    # a new day: check in first
+        self.assertIsNone(Attendance.objects.get().check_out)
+        check_in(self.ann, now=self.at(8, day=18))
+        self.assertEqual(Attendance.objects.count(), 2)
+
+    def test_one_persons_check_in_does_not_count_for_another(self):
+        check_in(self.ann, now=self.at(8))
+        with self.assertRaises(AttendanceRefused):
+            check_out(self.bob, now=self.at(10))   # bob never checked in
+        self.assertIsNone(Attendance.objects.get(employee=self.ann).check_out)
+
+    def test_people_who_left_cannot_check_in(self):
+        for status in ("resigned", "terminated"):
+            gone = self.person(f"gone{status}", f"G-{status}", status=status)
+            with self.assertRaises(AttendanceRefused):
+                check_in(gone, now=self.at(8))
+        self.assertEqual(Attendance.objects.count(), 0)
+
+    def test_database_refuses_a_second_row_for_the_same_day(self):
+        Attendance.objects.create(employee=self.ann, work_date=date(2026, 12, 18), check_in=self.at(8))
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Attendance.objects.create(employee=self.ann, work_date=date(2026, 12, 18), check_in=self.at(9))
+
+    @override_settings(TIME_ZONE="Asia/Jakarta")
+    def test_the_day_follows_the_company_timezone(self):
+        # 20:00 UTC on the 18th is already 03:00 on the 19th in Jakarta.
+        record = check_in(self.ann, now=self.at(20))
+        self.assertEqual(record.work_date, date(2026, 12, 19))
+
+    def test_changes_are_audited(self):
+        check_in(self.ann, now=self.at(8))
+        self.assertTrue(AuditLog.objects.filter(model_name="Attendance", action="created").exists())
+
+
+class MyAttendancePageTests(AttendanceTestCase):
+    def go(self, name, method="get"):
+        return getattr(self.client, method)(reverse(f"hrd:{name}"))
+
+    def test_buttons_follow_the_state_of_the_day(self):
+        self.client.login(username="ann", password="x")
+        self.assertContains(self.go("my_attendance"), "Check in</button>")
+        self.assertRedirects(self.go("attendance_check_in", "post"), reverse("hrd:my_attendance"))
+        page = self.go("my_attendance")
+        self.assertContains(page, "Check out</button>")
+        self.assertNotContains(page, "Check in</button>")
+        self.go("attendance_check_out", "post")
+        page = self.go("my_attendance")
+        self.assertContains(page, "Done for today")
+        self.assertNotContains(page, "</button>Check")
+
+    def test_double_click_shows_a_message_not_an_error(self):
+        self.client.login(username="ann", password="x")
+        self.go("attendance_check_in", "post")
+        response = self.client.post(reverse("hrd:attendance_check_in"), follow=True)
+        self.assertContains(response, "already checked in")
+        self.assertEqual(Attendance.objects.count(), 1)
+
+    def test_you_only_ever_see_your_own_records(self):
+        check_in(self.bob, now=timezone.now())
+        Attendance.objects.filter(employee=self.bob).update(note="bobs private note")
+        self.client.login(username="ann", password="x")
+        self.assertNotContains(self.go("my_attendance"), "bobs private note")
+
+    def test_actions_need_login_and_post(self):
+        self.assertEqual(self.go("attendance_check_in", "post").status_code, 302)
+        self.assertEqual(Attendance.objects.count(), 0)
+        self.client.login(username="ann", password="x")
+        self.assertEqual(self.go("attendance_check_in").status_code, 405)
+
+    def test_login_without_an_employee_record_gets_a_friendly_notice(self):
+        User.objects.create_user("nobody", password="x")
+        self.client.login(username="nobody", password="x")
+        self.assertContains(self.go("my_attendance"), "not linked")
+        response = self.client.post(reverse("hrd:attendance_check_in"), follow=True)
+        self.assertContains(response, "not linked")
+        self.assertEqual(Attendance.objects.count(), 0)
+
+    def test_month_summary_adds_up_hours(self):
+        today = timezone.localdate()
+        for offset, hours in ((0, 8), (1, 4)):
+            day = today.replace(day=1) + timedelta(days=offset)
+            start = datetime(day.year, day.month, day.day, 8, tzinfo=dt_timezone.utc)
+            Attendance.objects.create(employee=self.ann, work_date=day, check_in=start,
+                                      check_out=start + timedelta(hours=hours))
+        self.client.login(username="ann", password="x")
+        self.assertContains(self.go("my_attendance"), "2 days, 12 hours")
