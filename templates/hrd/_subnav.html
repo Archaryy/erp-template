@@ -4,6 +4,8 @@
   {% if perms.hrd.view_employee %}<a href="{% url 'hrd:employee_list' %}" class="text-blue-600 hover:underline">Employees</a>{% endif %}
   <a href="{% url 'hrd:my_leave' %}" class="text-blue-600 hover:underline">My leave</a>
   <a href="{% url 'hrd:my_attendance' %}" class="text-blue-600 hover:underline">My attendance</a>
+  {% if perms.hrd.view_all_attendance %}<a href="{% url 'hrd:attendance_day' %}" class="text-blue-600 hover:underline">Attendance</a>
+  <a href="{% url 'hrd:attendance_month' %}" class="text-blue-600 hover:underline">Monthly report</a>{% endif %}
   {% if perms.hrd.approve_leaverequest %}<a href="{% url 'hrd:leave_approvals' %}" class="text-blue-600 hover:underline">Approvals</a>{% endif %}
   {% if perms.hrd.view_leaverequest %}<a href="{% url 'hrd:leave_all' %}" class="text-blue-600 hover:underline">All leave</a>{% endif %}
   {% if perms.hrd.view_leavetype %}<a href="{% url 'hrd:leavetype_list' %}" class="text-blue-600 hover:underline">Leave types</a>{% endif %}

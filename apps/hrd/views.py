@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
@@ -15,6 +15,7 @@ from .forms import (
     LeaveTypeForm, PositionForm,
 )
 from .models import Attendance, Department, Employee, LeaveRequest, LeaveType, Position
+from .attendance import day_rows, hours_of, month_bounds, month_rows, parse_day, parse_month
 from .rules import can_review
 from .services import AttendanceRefused, check_in, check_out
 from apps.core.models import CompanyProfile
@@ -393,3 +394,69 @@ def attendance_check_in(request):
 @require_POST
 def attendance_check_out(request):
     return _clock(request, check_out, "Checked out at {time}.")
+
+
+def _day_summary(rows):
+    return {
+        "present": sum(r["state"] == "present" for r in rows),
+        "leave": sum(r["state"] == "leave" for r in rows),
+        "none": sum(r["state"] == "none" for r in rows),
+        "total": len(rows),
+    }
+
+
+@login_required
+@permission_required("hrd.view_all_attendance", raise_exception=True)
+def attendance_day(request):
+    today = timezone.localdate()
+    day = parse_day(request.GET.get("date"), today)
+    q = request.GET.get("q", "").strip()
+    department = request.GET.get("department", "")
+    rows = day_rows(day, q, department)
+    page = paginate(request, rows)
+    filters = request.GET.copy()
+    filters.pop("page", None)
+    filters.pop("date", None)
+    return render(request, "hrd/attendance_day.html", {
+        "rows": page, "page": page, "filters": keep_filters(request),
+        "extra": filters.urlencode(),
+        "day": day, "is_today": day == today,
+        "previous_day": day - timedelta(days=1), "next_day": day + timedelta(days=1),
+        "summary": _day_summary(rows),
+        "q": q, "department": department, "departments": Department.objects.all(),
+    })
+
+
+@login_required
+@permission_required("hrd.view_all_attendance", raise_exception=True)
+def attendance_month(request):
+    first = parse_month(request.GET.get("month"), timezone.localdate().replace(day=1))
+    q = request.GET.get("q", "").strip()
+    department = request.GET.get("department", "")
+    rows = month_rows(first, q, department)
+    _last, next_first, previous_first = month_bounds(first)
+    page = paginate(request, rows)
+    extra = request.GET.copy()
+    extra.pop("page", None)
+    extra.pop("month", None)
+    return render(request, "hrd/attendance_month.html", {
+        "rows": page, "page": page, "filters": keep_filters(request), "extra": extra.urlencode(),
+        "month": first, "previous_month": previous_first, "next_month": next_first,
+        "q": q, "department": department, "departments": Department.objects.all(),
+    })
+
+
+@login_required
+@permission_required("hrd.view_all_attendance", raise_exception=True)
+def attendance_employee(request, pk):
+    employee = get_object_or_404(Employee.objects.select_related("department"), pk=pk)
+    first = parse_month(request.GET.get("month"), timezone.localdate().replace(day=1))
+    last, next_first, previous_first = month_bounds(first)
+    records = list(employee.attendance.filter(work_date__range=(first, last)).order_by("work_date"))
+    return render(request, "hrd/attendance_employee.html", {
+        "employee": employee, "records": records, "month": first,
+        "previous_month": previous_first, "next_month": next_first,
+        "days": len(records),
+        "hours": sum((r.hours or 0 for r in records), 0),
+        "open": sum(r.check_out is None for r in records),
+    })

@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Attendance{% endblock %}
+
+{% block content %}
+{% include "hrd/_subnav.html" %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+  <h1 class="text-2xl font-bold">Attendance: {{ day|date:"D j M Y" }}</h1>
+  <div class="flex gap-2 print:hidden">
+    <a href="?date={{ previous_day.isoformat }}{% if extra %}&amp;{{ extra }}{% endif %}" class="btn btn-secondary btn-sm">&larr; Previous day</a>
+    {% if not is_today %}<a href="?{{ extra }}" class="btn btn-secondary btn-sm">Today</a>{% endif %}
+    <a href="?date={{ next_day.isoformat }}{% if extra %}&amp;{{ extra }}{% endif %}" class="btn btn-secondary btn-sm">Next day &rarr;</a>
+  </div>
+</div>
+
+<p class="text-sm text-gray-600 mb-3">{{ summary.present }} of {{ summary.total }} checked in &middot; {{ summary.leave }} on leave &middot; {{ summary.none }} with no check-in</p>
+
+<form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
+  <input type="hidden" name="date" value="{{ day.isoformat }}">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search name or number" class="input">
+  <select name="department" class="input">
+    <option value="">All departments</option>
+    {% for d in departments %}
+    <option value="{{ d.pk }}" {% if department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+    {% endfor %}
+  </select>
+  <button class="btn btn-primary">Filter</button>
+</form>
+
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr>
+      <th class="p-3">Employee</th>
+      <th class="p-3">Department</th>
+      <th class="p-3">In</th>
+      <th class="p-3">Out</th>
+      <th class="p-3 text-right">Hours</th>
+      <th class="p-3">Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium"><a href="{% url 'hrd:attendance_employee' row.employee.pk %}?month={{ day|date:'Y-m' }}" class="text-blue-600 hover:underline">{{ row.employee.full_name }}</a></td>
+      <td class="p-3">{{ row.employee.department.name }}</td>
+      <td class="p-3">{{ row.record.check_in|time:"H:i"|default:"-" }}</td>
+      <td class="p-3">{% if row.record.check_out %}{{ row.record.check_out|time:"H:i" }}{% elif row.record %}{% if is_today %}still in{% else %}missing{% endif %}{% else %}-{% endif %}</td>
+      <td class="p-3 text-right">{% if row.record.hours is not None %}{{ row.record.hours|floatformat:"-2" }}{% else %}-{% endif %}</td>
+      <td class="p-3">
+        {% if row.state == "present" %}<span class="badge badge-green">Present</span>
+        {% elif row.state == "leave" %}<span class="badge badge-amber">On leave</span>
+        {% elif row.state == "weekend" %}<span class="text-gray-500">Weekend</span>
+        {% else %}<span class="text-gray-500">No check-in</span>{% endif %}
+      </td>
+    </tr>
+    {% empty %}
+    {% include "components/_empty_row.html" with cols=6 text="Nobody to show." %}
+    {% endfor %}
+  </tbody>
+</table></div>
+{% include "components/_pager.html" %}
+<p class="text-xs text-gray-500 mt-3">"No check-in" does not know about public holidays, so check before treating it as an absence.</p>
+{% endblock %}

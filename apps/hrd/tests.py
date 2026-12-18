@@ -487,6 +487,8 @@ class ManagerDropdownTests(HrdTestCase):
         self.assertContains(response, "manager level", count=1)
 
 
+from io import StringIO  # noqa: E402
+
 from django.test import override_settings  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
@@ -632,3 +634,122 @@ class MyAttendancePageTests(AttendanceTestCase):
                                       check_out=start + timedelta(hours=hours))
         self.client.login(username="ann", password="x")
         self.assertContains(self.go("my_attendance"), "2 days, 12 hours")
+
+
+class AttendanceReportTests(AttendanceTestCase):
+    """The HR side: who is in today, and the monthly totals."""
+
+    FRIDAY, SATURDAY = date(2026, 12, 18), date(2026, 12, 19)
+
+    def setUp(self):
+        super().setUp()
+        hr = User.objects.create_user("hr", password="x")
+        hr.user_permissions.add(
+            Permission.objects.get(content_type__app_label="hrd", codename="view_all_attendance"))
+        self.client.login(username="hr", password="x")
+
+    def day(self, **params):
+        return self.client.get(reverse("hrd:attendance_day"), params)
+
+    def states(self, response):
+        return {r["employee"].first_name: r["state"] for r in response.context["rows"]}
+
+    def test_each_person_is_present_on_leave_or_missing(self):
+        check_in(self.ann, now=self.at(8))
+        kind = LeaveType.objects.create(name="Annual", days_per_year=12)
+        cy = self.person("cy", "E3")
+        LeaveRequest.objects.create(employee=cy, leave_type=kind, status="approved",
+                                    start_date=self.FRIDAY, end_date=self.FRIDAY)
+        LeaveRequest.objects.create(employee=self.bob, leave_type=kind, status="pending",
+                                    start_date=self.FRIDAY, end_date=self.FRIDAY)
+        response = self.day(date="2026-12-18")
+        self.assertEqual(self.states(response), {"Ann": "present", "Bob": "none", "Cy": "leave"})
+        self.assertEqual(response.context["summary"], {"present": 1, "leave": 1, "none": 1, "total": 3})
+
+    def test_an_open_record_is_still_in_today_but_missing_on_a_past_day(self):
+        long_ago = timezone.now() - timedelta(days=3)
+        check_in(self.ann, now=long_ago)
+        self.assertContains(self.day(date=timezone.localdate(long_ago).isoformat()), ">missing<")
+        now = timezone.now()
+        check_in(self.bob, now=now)
+        page = self.day(date=timezone.localdate(now).isoformat())
+        self.assertContains(page, "still in")
+
+    def test_weekends_are_not_called_missing(self):
+        self.assertEqual(set(self.states(self.day(date="2026-12-19")).values()), {"weekend"})
+
+    def test_someone_who_worked_that_day_stays_on_that_days_list_after_leaving(self):
+        check_in(self.bob, now=self.at(8))
+        Employee.objects.filter(pk=self.bob.pk).update(status="resigned")
+        self.assertIn("Bob", self.states(self.day(date="2026-12-18")))
+        self.assertNotIn("Bob", self.states(self.day(date="2026-12-17")))
+
+    def test_people_not_yet_hired_are_left_off(self):
+        Employee.objects.filter(pk=self.bob.pk).update(hire_date=date(2027, 1, 4))
+        self.assertNotIn("Bob", self.states(self.day(date="2026-12-18")))
+
+    def test_search_and_department_filters(self):
+        other = Department.objects.create(name="Sales")
+        Employee.objects.filter(pk=self.bob.pk).update(department=other)
+        self.assertEqual(set(self.states(self.day(date="2026-12-18", q="ann"))), {"Ann"})
+        self.assertEqual(set(self.states(self.day(date="2026-12-18", department=other.pk))), {"Bob"})
+
+    def test_a_bad_date_falls_back_to_today(self):
+        for bad in ("nonsense", "2026-13-45", ""):
+            response = self.day(date=bad)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.context["day"], timezone.localdate())
+
+    def test_a_long_list_is_paged(self):
+        for n in range(30):
+            self.person(f"user{n}", f"P{n}")
+        response = self.day(date="2026-12-18")
+        self.assertEqual(len(response.context["rows"]), 25)
+        self.assertEqual(response.context["summary"]["total"], 32)  # counts cover every page
+
+    def test_monthly_totals(self):
+        check_in(self.ann, now=self.at(8, day=1)); check_out(self.ann, now=self.at(16, day=1))
+        check_in(self.ann, now=self.at(8, day=2)); check_out(self.ann, now=self.at(12, day=2))
+        check_in(self.ann, now=self.at(8, day=3))                      # forgot to check out
+        check_in(self.bob, now=self.at(9, day=1)); check_out(self.bob, now=self.at(10, day=1))
+        Attendance.objects.create(employee=self.ann, work_date=date(2026, 11, 30),
+                                  check_in=datetime(2026, 11, 30, 8, tzinfo=dt_timezone.utc),
+                                  check_out=datetime(2026, 11, 30, 18, tzinfo=dt_timezone.utc))
+        Attendance.objects.create(employee=self.ann, work_date=date(2027, 1, 4),   # the next month
+                                  check_in=datetime(2027, 1, 4, 8, tzinfo=dt_timezone.utc),
+                                  check_out=datetime(2027, 1, 4, 18, tzinfo=dt_timezone.utc))
+        response = self.client.get(reverse("hrd:attendance_month"), {"month": "2026-12"})
+        rows = {r["employee"].first_name: r for r in response.context["rows"]}
+        self.assertEqual((rows["Ann"]["days"], rows["Ann"]["hours"], rows["Ann"]["open"]), (3, 12.0, 1))
+        self.assertEqual((rows["Bob"]["days"], rows["Bob"]["hours"], rows["Bob"]["open"]), (1, 1.0, 0))
+
+    def test_people_with_no_records_show_zeros_and_bad_months_fall_back(self):
+        response = self.client.get(reverse("hrd:attendance_month"), {"month": "2026-12"})
+        self.assertEqual({r["days"] for r in response.context["rows"]}, {0})
+        for bad in ("x", "2026-99", "2026"):
+            self.assertEqual(self.client.get(reverse("hrd:attendance_month"), {"month": bad}).status_code, 200)
+
+    def test_one_persons_month_page_lists_only_their_days_in_that_month(self):
+        check_in(self.ann, now=self.at(8, day=1))
+        check_in(self.bob, now=self.at(8, day=1))
+        Attendance.objects.create(employee=self.ann, work_date=date(2026, 11, 30),
+                                  check_in=datetime(2026, 11, 30, 8, tzinfo=dt_timezone.utc))
+        response = self.client.get(reverse("hrd:attendance_employee", args=[self.ann.pk]), {"month": "2026-12"})
+        self.assertEqual([r.employee for r in response.context["records"]], [self.ann])
+        self.assertEqual(response.context["open"], 1)
+        self.assertEqual(self.client.get(reverse("hrd:attendance_employee", args=[9999])).status_code, 404)
+
+    def test_the_hr_pages_need_the_key(self):
+        self.client.login(username="ann", password="x")   # an ordinary employee
+        for name, args in (("attendance_day", []), ("attendance_month", []), ("attendance_employee", [self.bob.pk])):
+            self.assertEqual(self.client.get(reverse(f"hrd:{name}", args=args)).status_code, 403, name)
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("hrd:attendance_day")).status_code, 302)
+
+    def test_which_roles_hold_the_key(self):
+        from django.core.management import call_command
+        call_command("seed_roles", stdout=StringIO())
+        def has(role):
+            return Group.objects.get(name=role).permissions.filter(codename="view_all_attendance").exists()
+        self.assertTrue(all(has(r) for r in ("HR Manager", "HR Staff", "Super Admin", "Company Admin", "Finance")))
+        self.assertFalse(any(has(r) for r in ("Sales Rep", "Sales Manager", "Marketing Staff", "Employee")))

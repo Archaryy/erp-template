@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Monthly attendance{% endblock %}
+
+{% block content %}
+{% include "hrd/_subnav.html" %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+  <h1 class="text-2xl font-bold">Attendance: {{ month|date:"F Y" }}</h1>
+  <div class="flex gap-2 print:hidden">
+    <a href="?month={{ previous_month|date:'Y-m' }}{% if extra %}&amp;{{ extra }}{% endif %}" class="btn btn-secondary btn-sm">&larr; {{ previous_month|date:"M Y" }}</a>
+    <a href="?month={{ next_month|date:'Y-m' }}{% if extra %}&amp;{{ extra }}{% endif %}" class="btn btn-secondary btn-sm">{{ next_month|date:"M Y" }} &rarr;</a>
+  </div>
+</div>
+
+<form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
+  <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search name or number" class="input">
+  <select name="department" class="input">
+    <option value="">All departments</option>
+    {% for d in departments %}
+    <option value="{{ d.pk }}" {% if department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+    {% endfor %}
+  </select>
+  <button class="btn btn-primary">Filter</button>
+</form>
+
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr>
+      <th class="p-3">Employee</th>
+      <th class="p-3">Department</th>
+      <th class="p-3 text-right">Days present</th>
+      <th class="p-3 text-right">Hours</th>
+      <th class="p-3 text-right">Missing check-out</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium"><a href="{% url 'hrd:attendance_employee' row.employee.pk %}?month={{ month|date:'Y-m' }}" class="text-blue-600 hover:underline">{{ row.employee.full_name }}</a></td>
+      <td class="p-3">{{ row.employee.department.name }}</td>
+      <td class="p-3 text-right">{{ row.days }}</td>
+      <td class="p-3 text-right">{{ row.hours|floatformat:"-2" }}</td>
+      <td class="p-3 text-right">{% if row.open %}<span class="badge badge-amber">{{ row.open }}</span>{% else %}-{% endif %}</td>
+    </tr>
+    {% empty %}
+    {% include "components/_empty_row.html" with cols=5 text="Nobody to show." %}
+    {% endfor %}
+  </tbody>
+</table></div>
+{% include "components/_pager.html" %}
+{% endblock %}
