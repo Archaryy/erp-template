@@ -17,4 +17,5 @@ class HrdConfig(AppConfig):
             self.get_model("LeaveRequest"),
             self.get_model("Attendance"),
             self.get_model("Payslip"),
+            self.get_model("JobOpening"),
         )

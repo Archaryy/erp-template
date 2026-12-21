@@ -343,7 +343,7 @@ class EveryPagedListIsOrderedTests(TestCase):
         self.client.login(username="boss", password="x")
         names = [
             "sales:customer_list", "sales:product_list", "sales:lead_list", "sales:quote_list",
-            "marketing:campaign_list", "hrd:employee_list", "hrd:leave_all",
+            "marketing:campaign_list", "hrd:employee_list", "hrd:leave_all", "hrd:opening_list",
             "core:user_list", "core:audit_list",
         ]
         for name in names:

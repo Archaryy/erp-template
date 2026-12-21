@@ -1,7 +1,7 @@
 from django.contrib.auth.models import Group, Permission
 from django.core.management.base import BaseCommand, CommandError
 
-HRD_MODELS = ["department", "position", "employee", "leavetype", "leaverequest", "attendance"]  # add every new HRD model here
+HRD_MODELS = ["department", "position", "employee", "leavetype", "leaverequest", "attendance", "jobopening"]  # add every new HRD model here
 # view_all_attendance: HR-side lists of everyone. Employees see their own through "My attendance".
 HRD_VIEW = [f"hrd.view_{m}" for m in HRD_MODELS] + ["hrd.view_all_attendance"]
 HRD_EDIT = HRD_VIEW + [f"hrd.{a}_{m}" for m in HRD_MODELS for a in ("add", "change")]

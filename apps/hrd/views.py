@@ -14,9 +14,9 @@ from django.views.decorators.http import require_POST
 from .forms import (
     AttendanceCorrectionForm,
     DepartmentForm, EmployeeCreateForm, EmployeeForm, LeaveRequestForm,
-    LeaveTypeForm, PayslipForm, PositionForm,
+    JobOpeningForm, LeaveTypeForm, PayslipForm, PositionForm,
 )
-from .models import Attendance, Department, Employee, LeaveRequest, LeaveType, Payslip, Position
+from .models import Attendance, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
 from .attendance import day_rows, hours_of, month_bounds, month_rows, month_summary, parse_day, parse_month
 from .rules import can_review, can_see_payslip
 from .services import (
@@ -620,3 +620,53 @@ def payslip_unpublish(request, pk):
 @require_POST
 def payslip_delete(request, pk):
     return _payslip_action(request, pk, "hrd.delete_payslip", delete_payslip, "Draft deleted.", then="hrd:payslip_list")
+
+
+# ---- Recruitment ----------------------------------------------------------
+
+@login_required
+@permission_required("hrd.view_jobopening", raise_exception=True)
+def opening_list(request):
+    openings = JobOpening.objects.select_related("position__department")
+    q = request.GET.get("q", "").strip()
+    status = request.GET.get("status", "")
+    if q:
+        openings = openings.filter(
+            Q(position__title__icontains=q) | Q(position__department__name__icontains=q)
+        )
+    if status in JobOpening.Status.values:
+        openings = openings.filter(status=status)
+    # pk last: two openings from the same day for the same title still have a fixed order.
+    page = paginate(request, openings.order_by("-opened_on", "position__title", "pk"))
+    return render(request, "hrd/opening_list.html", {
+        "openings": page, "page": page, "filters": keep_filters(request),
+        "q": q, "status": status, "statuses": JobOpening.Status.choices,
+    })
+
+
+@login_required
+@permission_required("hrd.add_jobopening", raise_exception=True)
+def opening_create(request):
+    form = JobOpeningForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Job opening created.")
+        return redirect("hrd:opening_list")
+    return render(request, "hrd/form.html", {
+        "form": form, "title": "New job opening", "cancel_url": reverse("hrd:opening_list"),
+    })
+
+
+@login_required
+@permission_required("hrd.change_jobopening", raise_exception=True)
+def opening_edit(request, pk):
+    opening = get_object_or_404(JobOpening.objects.select_related("position"), pk=pk)
+    title = f"Edit opening: {opening.position.title}"
+    form = JobOpeningForm(request.POST or None, instance=opening)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Job opening updated.")
+        return redirect("hrd:opening_list")
+    return render(request, "hrd/form.html", {
+        "form": form, "title": title, "cancel_url": reverse("hrd:opening_list"),
+    })

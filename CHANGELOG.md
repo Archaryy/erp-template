@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **HR recruitment (started):** job openings with how many people are needed and a status (open, on hold, closed), search and filter. HR adds and edits them; Finance and Company Admin can view. Run `migrate` and `seed_roles` after updating.
+
 ## 0.3.0
 
 - **HR attendance:** check in and out from "My attendance", HR daily list and monthly report, corrections and added days with a required reason, "checked in today" on the dashboard. Set `DJANGO_TIME_ZONE` to your company's timezone.

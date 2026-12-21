@@ -2,6 +2,7 @@
   {% if perms.hrd.view_department %}<a href="{% url 'hrd:department_list' %}" class="text-blue-600 hover:underline">Departments</a>{% endif %}
   {% if perms.hrd.view_position %}<a href="{% url 'hrd:position_list' %}" class="text-blue-600 hover:underline">Positions</a>{% endif %}
   {% if perms.hrd.view_employee %}<a href="{% url 'hrd:employee_list' %}" class="text-blue-600 hover:underline">Employees</a>{% endif %}
+  {% if perms.hrd.view_jobopening %}<a href="{% url 'hrd:opening_list' %}" class="text-blue-600 hover:underline">Job openings</a>{% endif %}
   <a href="{% url 'hrd:my_leave' %}" class="text-blue-600 hover:underline">My leave</a>
   <a href="{% url 'hrd:my_attendance' %}" class="text-blue-600 hover:underline">My attendance</a>
   {% if perms.hrd.view_all_attendance %}<a href="{% url 'hrd:attendance_day' %}" class="text-blue-600 hover:underline">Attendance</a>

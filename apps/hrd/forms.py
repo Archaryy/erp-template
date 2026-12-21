@@ -10,7 +10,7 @@ from django.urls import reverse_lazy
 from django.utils import timezone
 
 from .models import (
-    Attendance, Department, Employee, LeaveRequest, LeaveType, Payslip, Position,
+    Attendance, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position,
 )
 
 
@@ -284,3 +284,18 @@ class PayslipForm(forms.ModelForm):
             # Who and which month never change; to fix those, delete the draft and start again.
             self.fields["employee"].disabled = True
             self.fields["month"].disabled = True
+
+
+class JobOpeningForm(forms.ModelForm):
+    class Meta:
+        model = JobOpening
+        fields = ["position", "headcount", "description", "status", "opened_on"]
+        labels = {"headcount": "People needed"}
+        widgets = {"opened_on": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # A retired position can't get a new opening, but an old opening keeps its own.
+        self.fields["position"].queryset = active_or_current(
+            Position.objects.select_related("department"), self.instance.position_id
+        )

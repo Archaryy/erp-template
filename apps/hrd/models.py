@@ -176,3 +176,25 @@ class Payslip(models.Model):
 
     def __str__(self):
         return f"{self.employee.full_name} {self.month:%Y-%m}"
+
+
+class JobOpening(models.Model):
+    """One opening = we are hiring for one position. Candidates are attached to it."""
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        ON_HOLD = "on_hold", "On hold"
+        CLOSED = "closed", "Closed"
+
+    position = models.ForeignKey(Position, on_delete=models.PROTECT, related_name="openings")
+    headcount = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1)])
+    description = models.TextField(blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)
+    opened_on = models.DateField(default=date.today)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-opened_on", "position__title"]
+
+    def __str__(self):
+        return f"{self.position.title} ({self.get_status_display()})"

@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone as dt_timezone
 
 from apps.core.models import AuditLog, CompanyProfile
 
-from .models import Attendance, Department, Employee, LeaveRequest, LeaveType, Payslip, Position
+from .models import Attendance, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
 
 class HrdTestCase(TestCase):
     def login_with(self, *codenames):
@@ -1106,3 +1106,88 @@ class PayslipScreenTests(AttendanceTestCase):
             if g.permissions.filter(codename__in=["view_all_payslips", "add_payslip", "change_payslip", "delete_payslip"]).exists()
         }
         self.assertEqual(holders, {"HR Manager", "Super Admin"})
+
+
+class JobOpeningTests(HrdTestCase):
+    def setUp(self):
+        self.ops = Department.objects.create(name="Operations")
+        self.clerk = Position.objects.create(title="Clerk", department=self.ops)
+        self.driver = Position.objects.create(title="Driver", department=Department.objects.create(name="Logistics"))
+
+    def opening(self, position=None, **extra):
+        return JobOpening.objects.create(position=position or self.clerk, **extra)
+
+    def form(self, **extra):
+        data = {"position": self.clerk.pk, "headcount": "2", "description": "", "status": "open", "opened_on": "2026-12-21"}
+        data.update(extra)
+        return data
+
+    def test_text_shows_title_and_readable_status(self):
+        self.assertEqual(str(self.opening(status="on_hold")), "Clerk (On hold)")
+
+    def test_a_position_with_an_opening_cannot_be_deleted(self):
+        self.opening()
+        with self.assertRaises(ProtectedError):
+            self.clerk.delete()
+
+    def test_create_and_edit(self):
+        self.login_with("view_jobopening", "add_jobopening", "change_jobopening")
+        self.assertRedirects(self.client.post(reverse("hrd:opening_create"), self.form()), reverse("hrd:opening_list"))
+        opening = JobOpening.objects.get()
+        self.assertEqual((opening.headcount, opening.status, opening.opened_on), (2, "open", date(2026, 12, 21)))
+        self.client.post(reverse("hrd:opening_edit", args=[opening.pk]), self.form(status="closed"))
+        opening.refresh_from_db()
+        self.assertEqual(opening.status, "closed")
+        self.assertEqual(
+            set(AuditLog.objects.filter(model_name="JobOpening").values_list("action", flat=True)), {"created", "updated"})
+
+    def test_at_least_one_person_is_needed(self):
+        self.login_with("add_jobopening")
+        response = self.client.post(reverse("hrd:opening_create"), self.form(headcount="0"))
+        self.assertContains(response, "Not saved")
+        self.assertFalse(JobOpening.objects.exists())
+
+    def test_retired_position_only_stays_on_openings_that_already_use_it(self):
+        opening = self.opening()
+        self.clerk.is_active = False
+        self.clerk.save()
+        self.login_with("view_jobopening", "add_jobopening", "change_jobopening")
+        self.assertContains(self.client.post(reverse("hrd:opening_create"), self.form()), "Not saved")
+        self.assertEqual(JobOpening.objects.count(), 1)
+        self.client.post(reverse("hrd:opening_edit", args=[opening.pk]), self.form(headcount="5"))
+        opening.refresh_from_db()
+        self.assertEqual(opening.headcount, 5)
+
+    def test_search_and_status_filter(self):
+        clerk, driver = self.opening(), self.opening(self.driver, status="closed")
+        self.login_with("view_jobopening")
+        for query, expected in (
+            ({}, {clerk, driver}), ({"q": "driv"}, {driver}), ({"q": "operat"}, {clerk}),
+            ({"status": "closed"}, {driver}), ({"status": "nonsense"}, {clerk, driver}),
+        ):
+            with self.subTest(query=query):
+                page = self.client.get(reverse("hrd:opening_list"), query)
+                self.assertEqual(set(page.context["openings"]), expected)
+
+    def test_each_screen_needs_its_key(self):
+        opening = self.opening()
+        edit = reverse("hrd:opening_edit", args=[opening.pk])
+        self.login_with()
+        self.assertEqual(self.client.get(reverse("hrd:opening_list")).status_code, 403)
+        User.objects.get(username="u").user_permissions.add(Permission.objects.get(codename="view_jobopening"))
+        page = self.client.get(reverse("hrd:opening_list"))
+        self.assertContains(page, "Clerk")
+        self.assertNotContains(page, "New opening")
+        self.assertNotContains(page, edit)
+        self.assertEqual(self.client.post(reverse("hrd:opening_create"), self.form()).status_code, 403)
+        self.assertEqual(self.client.post(edit, self.form(status="closed")).status_code, 403)
+        opening.refresh_from_db()
+        self.assertEqual(opening.status, "open")
+
+    def test_roles_hr_edits_others_only_view_or_nothing(self):
+        from django.core.management import call_command
+        call_command("seed_roles", verbosity=0)
+        def holders(key):
+            return set(Group.objects.filter(permissions__codename=key).values_list("name", flat=True))
+        self.assertEqual(holders("change_jobopening"), {"Super Admin", "HR Manager", "HR Staff"})
+        self.assertEqual(holders("view_jobopening"), {"Super Admin", "HR Manager", "HR Staff", "Company Admin", "Finance"})

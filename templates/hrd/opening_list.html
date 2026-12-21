@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Job openings{% endblock %}
+
+{% block content %}
+{% include "hrd/_subnav.html" %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">Job openings</h1>
+  {% if perms.hrd.add_jobopening %}
+  <a href="{% url 'hrd:opening_create' %}" class="btn btn-primary">New opening</a>
+  {% endif %}
+</div>
+
+<form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search position or department" aria-label="Search" class="input">
+  <select name="status" aria-label="Status" class="input">
+    <option value="">All statuses</option>
+    {% for value, label in statuses %}<option value="{{ value }}"{% if value == status %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-primary">Filter</button>
+  <a href="{% url 'hrd:opening_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+</form>
+
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left">
+  <thead class="border-b text-sm text-gray-500">
+    <tr>
+      <th class="p-3">Position</th>
+      <th class="p-3">Department</th>
+      <th class="p-3 text-right">People needed</th>
+      <th class="p-3">Opened</th>
+      <th class="p-3">Status</th>
+      <th class="p-3"></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for o in openings %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium">{{ o.position.title }}</td>
+      <td class="p-3">{{ o.position.department.name }}</td>
+      <td class="p-3 text-right">{{ o.headcount }}</td>
+      <td class="p-3">{{ o.opened_on|date:"j M Y" }}</td>
+      <td class="p-3">{% if o.status == "open" %}<span class="badge badge-green">{{ o.get_status_display }}</span>{% elif o.status == "on_hold" %}<span class="badge badge-amber">{{ o.get_status_display }}</span>{% else %}<span class="text-gray-500">{{ o.get_status_display }}</span>{% endif %}</td>
+      <td class="p-3 text-right">
+        {% if perms.hrd.change_jobopening %}
+        <a href="{% url 'hrd:opening_edit' o.pk %}" class="text-blue-600 hover:underline">Edit</a>
+        {% endif %}
+      </td>
+    </tr>
+    {% empty %}
+    {% include "components/_empty_row.html" with cols=6 text="No job openings found." %}
+    {% endfor %}
+  </tbody>
+</table></div>
+{% include "components/_pager.html" %}
+{% endblock %}

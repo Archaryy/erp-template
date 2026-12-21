@@ -41,5 +41,8 @@ urlpatterns = [
     path("payslips/<int:pk>/publish/", views.payslip_publish, name="payslip_publish"),
     path("payslips/<int:pk>/unpublish/", views.payslip_unpublish, name="payslip_unpublish"),
     path("payslips/<int:pk>/delete/", views.payslip_delete, name="payslip_delete"),
+    path("openings/", views.opening_list, name="opening_list"),
+    path("openings/new/", views.opening_create, name="opening_create"),
+    path("openings/<int:pk>/edit/", views.opening_edit, name="opening_edit"),
     path("me/", views.my_profile, name="my_profile"),
 ]
