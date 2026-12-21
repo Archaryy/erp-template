@@ -420,6 +420,30 @@ class SeedDemoTests(TestCase):
                 )
                 transaction.set_rollback(True)
 
+    def test_payslips_last_month_published_this_month_draft(self):
+        from datetime import date
+
+        from apps.hrd.models import Payslip
+        with mock.patch("django.utils.timezone.localdate", return_value=date(2027, 1, 31)):
+            run_seed_demo()
+            self.assertEqual(
+                set(Payslip.objects.order_by().values_list("month", "status")),
+                {(date(2026, 12, 1), "published"), (date(2027, 1, 1), "draft")},
+            )
+            self.assertEqual(Payslip.objects.count(), 30)  # 15 people still here, two months each
+            run_seed_demo()
+            self.assertEqual(Payslip.objects.count(), 30)
+        self.assertFalse(Payslip.objects.filter(employee__status="resigned").exists())
+
+    def test_no_payslip_for_a_month_before_someone_was_hired(self):
+        from datetime import date
+
+        from apps.hrd.models import Payslip
+        with mock.patch("django.utils.timezone.localdate", return_value=date(2026, 10, 10)):
+            run_seed_demo()
+        newcomer = Payslip.objects.filter(employee__employee_number="DEMO-010")  # hired 1 Oct 2026
+        self.assertEqual(list(newcomer.values_list("month", flat=True)), [date(2026, 10, 1)])
+
     def test_running_it_twice_adds_nothing(self):
         run_seed_demo()
         counts = (Department.objects.count(), Position.objects.count(), Employee.objects.count(), LeaveRequest.objects.count())

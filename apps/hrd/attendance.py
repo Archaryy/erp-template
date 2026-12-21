@@ -74,6 +74,18 @@ def day_rows(day, q="", department=""):
     return rows
 
 
+def month_summary(employee, first):
+    """One person's month: their records, days present, hours worked, days missing a check-out."""
+    last, _next, _prev = month_bounds(first)
+    records = list(employee.attendance.filter(work_date__range=(first, last)).order_by("work_date"))
+    return {
+        "records": records,
+        "days": len(records),
+        "hours": sum((r.hours or 0 for r in records), 0),
+        "open": sum(r.check_out is None for r in records),
+    }
+
+
 def month_rows(first, q="", department=""):
     last, _next, _prev = month_bounds(first)
     worked = ExpressionWrapper(F("check_out") - F("check_in"), output_field=DurationField())

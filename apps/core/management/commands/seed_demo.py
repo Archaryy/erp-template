@@ -1,6 +1,6 @@
 """Fill a fresh install with realistic sample HR and billing data, so every screen has something to click.
 
-    python manage.py seed_demo                 sample departments, positions, people, leave
+    python manage.py seed_demo                 sample people, leave, attendance, payslips, billing
     python manage.py seed_demo --with-logins   ...plus a login per key role (development only)
 
 Safe to run again: it looks each row up first and only creates what is missing.
@@ -14,7 +14,8 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from apps.hrd.models import Attendance, Department, Employee, LeaveRequest, LeaveType, Position
+from apps.hrd.models import Attendance, Department, Employee, LeaveRequest, LeaveType, Payslip, Position
+from apps.hrd.services import publish_payslip
 from apps.sales.models import Customer, Invoice, Quote, QuoteLine
 from apps.sales.services import create_invoice, record_payment
 
@@ -95,6 +96,11 @@ LEAVE = [
     ("DEMO-015", "Parental Leave", -5, 30, "approved", "New baby"),
     ("DEMO-013", "Sick Leave", 3, 1, "pending", "Dentist"),
 ]
+
+# Made-up monthly pay: (base salary, allowances, deductions)
+PAY_CHIEF = (6000, 500, 450)
+PAY_MANAGER = (3500, 300, 250)
+PAY_STAFF = (1800, 150, 100)
 
 CUSTOMERS = [  # name, industry, status
     ("PT Demo Nusantara", "Manufacturing", "active"),
@@ -203,6 +209,7 @@ class Command(BaseCommand):
                     note("logins", True)
 
         self.seed_attendance(employees, note)
+        self.seed_payslips(employees, note)
         self.seed_billing(employees, note)
 
         for label, n in counts.items():
@@ -213,6 +220,30 @@ class Command(BaseCommand):
             self.stdout.write(f"\nDemo logins (password for all: {DEMO_PASSWORD}):")
             for username, role in logins:
                 self.stdout.write(f"  {username:22} {role}")
+
+    def seed_payslips(self, employees, note):
+        """Last month is published (employees can see it); this month is still in draft."""
+        this_month = timezone.localdate().replace(day=1)
+        last_month = (this_month - timedelta(days=1)).replace(day=1)
+        for employee in employees.values():
+            if employee.status in ("resigned", "terminated"):
+                continue
+            if employee.manager_id is None:
+                base, allowances, deductions = PAY_CHIEF
+            elif employee.position.is_managerial:
+                base, allowances, deductions = PAY_MANAGER
+            else:
+                base, allowances, deductions = PAY_STAFF
+            for month in (last_month, this_month):
+                if employee.hire_date >= (month + timedelta(days=32)).replace(day=1):
+                    continue  # not hired yet that month
+                slip, created = Payslip.objects.get_or_create(
+                    employee=employee, month=month,
+                    defaults={"base_salary": base, "allowances": allowances, "deductions": deductions},
+                )
+                note("payslips", created)
+                if created and month == last_month:
+                    publish_payslip(slip.pk)
 
     def seed_billing(self, employees, note):
         """Customers, quotes, invoices and payments, built through the same rules as the screens."""

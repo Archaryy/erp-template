@@ -1009,6 +1009,65 @@ class PayslipScreenTests(AttendanceTestCase):
         self.client.post(reverse("hrd:payslip_publish", args=[slip.pk]))
         self.assertTrue(AuditLog.objects.filter(model_name="Payslip", action="updated").exists())
 
+    # --- attendance beside the form
+    def worked(self, employee, day, hours=8, month=12):
+        start = datetime(2026, month, day, 8, tzinfo=dt_timezone.utc)
+        Attendance.objects.create(
+            employee=employee, work_date=start.date(), check_in=start,
+            check_out=start + timedelta(hours=hours) if hours else None,
+        )
+
+    def test_attendance_box_counts_only_that_person_and_that_month(self):
+        self.worked(self.ann, 1)
+        self.worked(self.ann, 31, hours=7.5)
+        self.worked(self.ann, 15, hours=None)
+        self.worked(self.ann, 30, month=11)
+        self.worked(self.bob, 2)
+        self.hr()
+        self.login_as(User.objects.get(username="hr"), "view_all_attendance")
+        box = self.client.get(reverse("hrd:payslip_attendance"), {"employee": self.ann.pk, "month": "2026-12"})
+        self.assertContains(box, "3 days, 15.50 hours")
+        self.assertContains(box, "1 missing a check-out")
+        self.assertNotContains(box, "<html")
+        edit = self.client.get(reverse("hrd:payslip_edit", args=[self.slip().pk]))
+        self.assertContains(edit, "3 days, 15.50 hours")
+
+    def test_attendance_box_survives_a_form_error(self):
+        self.worked(self.ann, 1)
+        self.hr()
+        self.login_as(User.objects.get(username="hr"), "view_all_attendance")
+        page = self.client.post(reverse("hrd:payslip_create"), self.form(base_salary="-1"))
+        self.assertContains(page, "Not saved")
+        self.assertContains(page, "1 day, 8 hours")
+
+    def test_attendance_box_with_nothing_or_nonsense_picked(self):
+        self.hr()
+        self.login_as(User.objects.get(username="hr"), "view_all_attendance")
+        for query in ({}, {"employee": self.ann.pk, "month": "x"}, {"employee": "x", "month": "2026-12"}, {"employee": 99999, "month": "2026-12"}):
+            with self.subTest(query=query):
+                self.assertContains(self.client.get(reverse("hrd:payslip_attendance"), query), "Pick an employee")
+
+    def test_attendance_box_needs_the_attendance_key(self):
+        self.worked(self.ann, 1)
+        self.hr()  # payslip keys only
+        url = reverse("hrd:payslip_attendance")
+        self.assertEqual(self.client.get(url, {"employee": self.ann.pk, "month": "2026-12"}).status_code, 403)
+        edit = self.client.get(reverse("hrd:payslip_edit", args=[self.slip().pk]))
+        self.assertEqual(edit.status_code, 200)
+        self.assertNotContains(edit, "payslip-attendance")
+
+    # --- dashboard
+    def test_dashboard_counts_drafts_for_those_who_can_publish(self):
+        self.slip(self.ann)
+        self.slip(self.ann, month=date(2026, 11, 1))
+        self.slip(self.bob, status="published")
+        boss = User.objects.create_user("boss", password="x")
+        boss.user_permissions.add(Permission.objects.get(codename="access_hrd"))
+        self.login_as(boss, "view_employee")
+        self.assertNotContains(self.client.get(reverse("core:dashboard")), "to publish")
+        self.login_as(boss, "change_payslip")
+        self.assertContains(self.client.get(reverse("core:dashboard")), "2 draft payslips to publish")
+
     # --- employee side
     def test_employee_sees_own_published_payslip_only(self):
         mine = self.slip(self.ann, status="published")

@@ -1,0 +1,6 @@
+{% if attendance.employee %}
+Attendance in {{ attendance.month|date:"F Y" }}: <strong>{{ attendance.days }} day{{ attendance.days|pluralize }}, {{ attendance.hours|floatformat:"-2" }} hours</strong>{% if attendance.open %} &middot; {{ attendance.open }} missing a check-out{% endif %}
+&middot; <a href="{% url 'hrd:attendance_employee' attendance.employee.pk %}?month={{ attendance.month|date:'Y-m' }}" target="_blank" class="text-blue-600 hover:underline">See the days</a>
+{% else %}
+Pick an employee and a month to see their attendance.
+{% endif %}

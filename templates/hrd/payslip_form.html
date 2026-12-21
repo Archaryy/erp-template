@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-bold mb-4">{{ title }}</h1>
+{% if perms.hrd.view_all_attendance %}
+<div id="payslip-attendance" class="mb-4 max-w-lg text-sm text-gray-600"
+     hx-get="{% url 'hrd:payslip_attendance' %}"
+     hx-include="#id_employee, #id_month"
+     hx-trigger="change from:#id_employee, change from:#id_month">
+  {% include "hrd/_payslip_attendance.html" %}
+</div>
+{% endif %}
+{% include "components/_form_card.html" %}
+{% endblock %}

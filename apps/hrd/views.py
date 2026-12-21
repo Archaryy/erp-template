@@ -17,7 +17,7 @@ from .forms import (
     LeaveTypeForm, PayslipForm, PositionForm,
 )
 from .models import Attendance, Department, Employee, LeaveRequest, LeaveType, Payslip, Position
-from .attendance import day_rows, hours_of, month_bounds, month_rows, parse_day, parse_month
+from .attendance import day_rows, hours_of, month_bounds, month_rows, month_summary, parse_day, parse_month
 from .rules import can_review, can_see_payslip
 from .services import (
     AttendanceRefused, PayslipRefused, check_in, check_out,
@@ -456,14 +456,11 @@ def attendance_month(request):
 def attendance_employee(request, pk):
     employee = get_object_or_404(Employee.objects.select_related("department"), pk=pk)
     first = parse_month(request.GET.get("month"), timezone.localdate().replace(day=1))
-    last, next_first, previous_first = month_bounds(first)
-    records = list(employee.attendance.filter(work_date__range=(first, last)).order_by("work_date"))
+    _last, next_first, previous_first = month_bounds(first)
     return render(request, "hrd/attendance_employee.html", {
-        "employee": employee, "records": records, "month": first,
+        "employee": employee, "month": first,
         "previous_month": previous_first, "next_month": next_first,
-        "days": len(records),
-        "hours": sum((r.hours or 0 for r in records), 0),
-        "open": sum(r.check_out is None for r in records),
+        **month_summary(employee, first),
     })
 
 
@@ -519,6 +516,25 @@ def payslip_list(request):
     })
 
 
+def _payslip_attendance(employee_id, month):
+    """What the attendance box beside the payslip form shows. Information only: it never changes the figures."""
+    employee = None
+    if str(employee_id or "").isdigit():
+        employee = Employee.objects.filter(pk=employee_id).first()
+    if employee is None or month is None:
+        return {"employee": None}
+    return {"employee": employee, "month": month, **month_summary(employee, month)}
+
+
+@login_required
+@permission_required("hrd.view_all_attendance", raise_exception=True)
+def payslip_attendance(request):
+    """Returns just the attendance box (used by HTMX when HR picks another employee or month)."""
+    return render(request, "hrd/_payslip_attendance.html", {
+        "attendance": _payslip_attendance(request.GET.get("employee"), parse_month(request.GET.get("month"), None)),
+    })
+
+
 @login_required
 @permission_required("hrd.add_payslip", raise_exception=True)
 def payslip_create(request):
@@ -529,7 +545,12 @@ def payslip_create(request):
         slip = form.save()
         messages.success(request, f"Draft payslip saved for {slip.employee.full_name}.")
         return redirect(f'{reverse("hrd:payslip_list")}?month={slip.month:%Y-%m}')
-    return render(request, "hrd/form.html", {"form": form, "title": "New payslip", "cancel_url": back})
+    return render(request, "hrd/payslip_form.html", {
+        "form": form, "title": "New payslip", "cancel_url": back,
+        "attendance": _payslip_attendance(
+            request.POST.get("employee"), parse_month(request.POST.get("month"), first),
+        ),
+    })
 
 
 @login_required
@@ -544,9 +565,10 @@ def payslip_edit(request, pk):
         form.save()
         messages.success(request, "Payslip saved.")
         return redirect("hrd:payslip_detail", pk=slip.pk)
-    return render(request, "hrd/form.html", {
+    return render(request, "hrd/payslip_form.html", {
         "form": form, "title": f"Edit payslip: {slip.employee.full_name}, {slip.month:%B %Y}",
         "cancel_url": reverse("hrd:payslip_detail", args=[slip.pk]),
+        "attendance": _payslip_attendance(slip.employee_id, slip.month),
     })
 
 

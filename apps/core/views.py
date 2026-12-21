@@ -48,6 +48,10 @@ def dashboard(request):
             from apps.hrd.models import Attendance
 
             context["hrd_stats"]["in_today"] = Attendance.objects.filter(work_date=today).count()
+        if request.user.has_perm("hrd.change_payslip"):  # the key that publishes
+            from apps.hrd.models import Payslip
+
+            context["hrd_stats"]["draft_payslips"] = Payslip.objects.filter(status=Payslip.Status.DRAFT).count()
         context["hrd_stats"]["out_names"] = [l.employee.full_name for l in out_today[:5]]
         context["hrd_stats"]["out_more"] = max(len(out_today) - 5, 0)
     if request.user.has_perm("sales.view_customer"):

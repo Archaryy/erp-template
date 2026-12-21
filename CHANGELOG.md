@@ -3,8 +3,9 @@
 ## 0.2.0 (not released yet)
 
 - **HR attendance:** check in and out from "My attendance", HR daily list and monthly report, corrections and added days with a required reason, "checked in today" on the dashboard. Set `DJANGO_TIME_ZONE` to your company's timezone.
-- **HR payslips (payroll-lite):** one payslip per employee per month (base, allowances, deductions, net). HR drafts and publishes; employees see only their own published payslips under "My payslips". Only HR Manager and Super Admin hold the salary keys.
+- **HR payslips (payroll-lite):** one payslip per employee per month (base, allowances, deductions, net). HR drafts and publishes; employees see only their own published payslips under "My payslips". Only HR Manager and Super Admin hold the salary keys. The payslip form shows that month's attendance (days and hours, for information only), and the dashboard shows how many drafts are waiting to be published.
 - **Sales billing:** invoices from accepted quotes (`INV-2026-0001`, due in 30 days, printable), payments with part-payment tracking and no overpaying, voiding unpaid invoices, unpaid and overdue totals on the dashboard, demo billing data.
+- `seed_demo` now also adds payslips: last month published, this month in draft.
 - Finance can now create invoices and record payments. Run `migrate` and `seed_roles` after updating.
 - A wrong payment is reversed with a reason: both entries stay on record.
 
