@@ -104,8 +104,27 @@ def move_candidate(pk, stage):
             raise CandidateRefused("This opening is closed. Reopen it first.")
         if stage not in STAGE_MOVES[candidate.stage]:
             raise CandidateRefused(f"{candidate.full_name} cannot make that move from {candidate.get_stage_display()}.")
+        if candidate.employee_id:
+            raise CandidateRefused(f"{candidate.full_name} already has an employee record. Change that record instead.")
         if stage == Candidate.Stage.HIRED and opening.hired_count >= opening.headcount:
             raise CandidateRefused("Everyone needed for this opening is already hired. Raise \"People needed\" first.")
         candidate.stage = stage
         candidate.save(update_fields=["stage"])
         return candidate
+
+
+def check_can_become_employee(candidate):
+    if candidate.stage != Candidate.Stage.HIRED:
+        raise CandidateRefused("Only a hired candidate can become an employee.")
+    if candidate.employee_id:
+        raise CandidateRefused(f"{candidate.full_name} already has an employee record.")
+
+
+def create_employee_from(candidate_pk, save_employee):
+    """Save the new employee and link it to the candidate: both happen, or neither does."""
+    with transaction.atomic():
+        candidate = Candidate.objects.select_for_update().get(pk=candidate_pk)
+        check_can_become_employee(candidate)
+        candidate.employee = save_employee()
+        candidate.save(update_fields=["employee"])
+        return candidate.employee

@@ -34,7 +34,7 @@
       <td class="p-3"><span class="font-medium">{{ c.full_name }}</span>{% if c.note %}<div class="text-xs text-gray-500">{{ c.note|truncatechars:120 }}</div>{% endif %}</td>
       <td class="p-3">{{ c.email }}{% if c.phone %}<div class="text-xs text-gray-500">{{ c.phone }}</div>{% endif %}</td>
       <td class="p-3">{{ c.applied_on|date:"j M Y" }}</td>
-      <td class="p-3">{% if c.stage == "hired" %}<span class="badge badge-green">Hired</span>{% elif c.stage == "rejected" %}<span class="text-gray-500">Rejected</span>{% else %}<span class="badge badge-amber">{{ c.get_stage_display }}</span>{% endif %}</td>
+      <td class="p-3">{% if c.stage == "hired" %}<span class="badge badge-green">Hired</span>{% if c.employee %}<div class="text-xs mt-1">{% if perms.hrd.view_employee %}<a href="{% url 'hrd:employee_detail' c.employee.pk %}" class="text-blue-600 hover:underline">{{ c.employee.employee_number }}</a>{% else %}{{ c.employee.employee_number }}{% endif %}</div>{% endif %}{% elif c.stage == "rejected" %}<span class="text-gray-500">Rejected</span>{% else %}<span class="badge badge-amber">{{ c.get_stage_display }}</span>{% endif %}</td>
       <td class="p-3">
         {% if perms.hrd.change_candidate %}
         <div class="flex gap-2 items-center">
@@ -45,6 +45,7 @@
             <button class="btn btn-secondary btn-sm">{% if move == "rejected" %}Reject{% elif move == "hired" %}Hire{% elif c.stage == "hired" %}Undo hire{% elif c.stage == "rejected" %}Reconsider{% else %}{{ move.label }}{% endif %}</button></form>
           {% endfor %}
           {% endif %}
+          {% if c.stage == "hired" and not c.employee and perms.hrd.add_employee %}<a href="{% url 'hrd:employee_create' %}?candidate={{ c.pk }}" class="btn btn-primary btn-sm">Create employee</a>{% endif %}
           <a href="{% url 'hrd:candidate_edit' c.pk %}" class="text-blue-600 hover:underline">Edit</a>
         </div>
         {% endif %}

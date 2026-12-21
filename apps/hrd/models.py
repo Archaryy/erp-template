@@ -222,6 +222,10 @@ class Candidate(models.Model):
     phone = models.CharField(max_length=30, blank=True)
     stage = models.CharField(max_length=20, choices=Stage.choices, default=Stage.APPLIED)
     note = models.TextField(blank=True)
+    # Filled in when HR creates the employee record for someone who was hired.
+    employee = models.OneToOneField(
+        Employee, on_delete=models.SET_NULL, null=True, blank=True, related_name="candidate"
+    )
     applied_on = models.DateField(default=date.today)
     created_at = models.DateTimeField(auto_now_add=True)
 

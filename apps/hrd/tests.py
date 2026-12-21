@@ -1,4 +1,5 @@
 from decimal import Decimal
+from unittest import mock
 from django.core.exceptions import ValidationError
 from django.contrib.auth.models import Group, Permission, User
 from django.db import IntegrityError, transaction
@@ -1343,3 +1344,95 @@ class CandidateTests(HrdTestCase):
             holders = set(Group.objects.filter(permissions__codename=f"{action}_candidate").values_list("name", flat=True))
             self.assertEqual(holders, {"Super Admin", "HR Manager", "HR Staff"})
         self.assertFalse(Group.objects.filter(permissions__codename="delete_candidate").exists())
+
+
+class CandidateToEmployeeTests(HrdTestCase):
+    HR = ("view_jobopening", "view_candidate", "change_candidate", "add_employee", "view_employee")
+
+    def setUp(self):
+        self.position = Position.objects.create(title="Clerk", department=Department.objects.create(name="Ops"))
+        self.opening = JobOpening.objects.create(position=self.position)
+        self.ann = Candidate.objects.create(
+            opening=self.opening, first_name="Ann", last_name="Lee", email="ann@example.com", phone="123", stage="hired",
+        )
+        self.page = reverse("hrd:opening_detail", args=[self.opening.pk])
+        self.url = f'{reverse("hrd:employee_create")}?candidate={self.ann.pk}'
+
+    def form(self, **extra):
+        data = {
+            "employee_number": "E1", "first_name": "Ann", "last_name": "Lee", "email": "ann@example.com", "phone": "123",
+            "department": self.position.department_id, "position": self.position.pk,
+            "hire_date": "2027-01-04", "status": "probation",
+        }
+        data.update(extra)
+        return data
+
+    def test_form_is_prefilled_and_saving_links_the_two(self):
+        self.login_with(*self.HR)
+        self.assertContains(self.client.get(self.page), "Create employee")
+        form = self.client.get(self.url).context["form"]
+        for field, value in (
+            ("first_name", "Ann"), ("last_name", "Lee"), ("email", "ann@example.com"), ("phone", "123"),
+            ("department", self.position.department_id), ("position", self.position.pk),
+        ):
+            self.assertEqual(form[field].value(), value, field)
+        self.assertIn(self.position, form.fields["position"].queryset)
+        self.assertEqual(self.client.post(self.url, self.form()).status_code, 302)
+        self.ann.refresh_from_db()
+        self.assertEqual(self.ann.employee, Employee.objects.get(employee_number="E1"))
+        page = self.client.get(self.page)
+        self.assertContains(page, "E1</a>")
+        self.assertNotContains(page, "Create employee")
+        self.assertNotContains(page, "Undo hire")
+
+    def test_works_after_the_opening_is_closed(self):
+        self.opening.status = "closed"
+        self.opening.save()
+        self.login_with(*self.HR)
+        self.assertContains(self.client.get(self.page), "Create employee")
+        self.client.post(self.url, self.form())
+        self.assertEqual(Employee.objects.count(), 1)
+
+    def test_only_a_hired_candidate_and_only_once(self):
+        self.login_with(*self.HR)
+        for stage in ("applied", "interview", "offer", "rejected"):
+            Candidate.objects.filter(pk=self.ann.pk).update(stage=stage)
+            self.assertRedirects(self.client.post(self.url, self.form()), self.page)
+            self.assertFalse(Employee.objects.exists(), stage)
+        Candidate.objects.filter(pk=self.ann.pk).update(stage="hired")
+        self.client.post(self.url, self.form())
+        self.assertRedirects(self.client.post(self.url, self.form(employee_number="E2", email="x@example.com")), self.page)
+        self.assertEqual(Employee.objects.count(), 1)
+
+    def test_a_refused_link_does_not_leave_an_employee_behind(self):
+        """Two HR people press Save together: the check inside the lock stops the second one."""
+        Candidate.objects.filter(pk=self.ann.pk).update(stage="offer")
+        self.login_with(*self.HR)
+        with mock.patch("apps.hrd.views.check_can_become_employee"):  # the first check passed a moment ago
+            self.assertRedirects(self.client.post(self.url, self.form()), self.page)
+        self.assertFalse(Employee.objects.exists())
+
+    def test_hire_cannot_be_undone_once_there_is_an_employee(self):
+        self.login_with(*self.HR)
+        self.client.post(self.url, self.form())
+        with self.assertRaises(CandidateRefused):
+            move_candidate(self.ann.pk, "offer")
+        self.ann.refresh_from_db()
+        self.assertEqual(self.ann.stage, "hired")
+
+    def test_form_errors_link_nothing(self):
+        self.login_with(*self.HR)
+        self.assertContains(self.client.post(self.url, self.form(hire_date="")), "Not saved")
+        self.ann.refresh_from_db()
+        self.assertIsNone(self.ann.employee)
+
+    def test_needs_both_keys_and_a_real_candidate(self):
+        self.login_with("add_employee", "view_jobopening", "view_candidate")
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        user = User.objects.get(username="u")
+        user.user_permissions.add(Permission.objects.get(codename="change_candidate"))
+        for wrong in ("99999", "x", ""):
+            self.assertEqual(self.client.get(reverse("hrd:employee_create"), {"candidate": wrong}).status_code, 404)
+        user.user_permissions.remove(Permission.objects.get(codename="add_employee"))
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertNotContains(self.client.get(self.page), "Create employee")

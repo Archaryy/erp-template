@@ -20,7 +20,8 @@ from .models import Attendance, Candidate, Department, Employee, JobOpening, Lea
 from .attendance import day_rows, hours_of, month_bounds, month_rows, month_summary, parse_day, parse_month
 from .rules import can_review, can_see_payslip
 from .services import (
-    STAGE_MOVES, AttendanceRefused, CandidateRefused, PayslipRefused, check_in, check_out,
+    STAGE_MOVES, AttendanceRefused, CandidateRefused, PayslipRefused,
+    check_can_become_employee, check_in, check_out, create_employee_from,
     delete_payslip, move_candidate, publish_payslip, unpublish_payslip,
 )
 from apps.core.models import CompanyProfile
@@ -144,13 +145,42 @@ def employee_create(request):
                 "last_name": linked_user.last_name,
                 "email": linked_user.email,
             }
+    # Coming from a hired candidate ("Create employee"): prefill from the application.
+    candidate = None
+    if "candidate" in request.GET:
+        if not request.user.has_perm("hrd.change_candidate"):
+            raise PermissionDenied
+        candidate_id = request.GET["candidate"]
+        if not candidate_id.isdigit():
+            raise Http404
+        candidate = get_object_or_404(Candidate.objects.select_related("opening__position"), pk=candidate_id)
+        try:
+            check_can_become_employee(candidate)
+        except CandidateRefused as problem:
+            messages.error(request, str(problem))
+            return redirect("hrd:opening_detail", pk=candidate.opening_id)
+        initial = {
+            "first_name": candidate.first_name,
+            "last_name": candidate.last_name,
+            "email": candidate.email,
+            "phone": candidate.phone,
+            "department": candidate.opening.position.department_id,
+            "position": candidate.opening.position_id,
+        }
     form = EmployeeCreateForm(
         request.POST or None,
         initial=initial,
         can_create_login=request.user.has_perm("hrd.create_employee_login"),
     )
     if request.method == "POST" and form.is_valid():
-        employee = form.save()
+        if candidate:
+            try:
+                employee = create_employee_from(candidate.pk, form.save)
+            except CandidateRefused as problem:  # a colleague was faster
+                messages.error(request, str(problem))
+                return redirect("hrd:opening_detail", pk=candidate.opening_id)
+        else:
+            employee = form.save()
         if form.created_login:
             username, password = form.created_login
             messages.success(
@@ -165,7 +195,9 @@ def employee_create(request):
     return render(request, "hrd/form.html", {
         "form": form,
         "title": "Add employee",
-        "cancel_url": reverse("hrd:employee_list"),
+        "cancel_url": (
+            reverse("hrd:opening_detail", args=[candidate.opening_id]) if candidate else reverse("hrd:employee_list")
+        ),
     })
 
 @login_required
@@ -679,13 +711,13 @@ def opening_detail(request, pk):
     context = {"opening": opening}
     # Candidates are private: without the key they are not even loaded, so the page can't leak them.
     if request.user.has_perm("hrd.view_candidate"):
-        everyone = list(opening.candidates.all())
+        everyone = list(opening.candidates.select_related("employee"))
         stage = request.GET.get("stage", "")
         order = Candidate.Stage.values
         shown = [c for c in everyone if c.stage == stage] if stage in order else everyone
         page = paginate(request, sorted(shown, key=lambda c: order.index(c.stage)))
         for candidate in page:
-            candidate.moves = STAGE_MOVES[candidate.stage]
+            candidate.moves = [] if candidate.employee_id else STAGE_MOVES[candidate.stage]
         context.update({
             "candidates": page, "page": page, "filters": keep_filters(request), "stage": stage,
             "total": len(everyone),
