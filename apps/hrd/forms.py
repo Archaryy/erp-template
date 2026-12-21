@@ -10,7 +10,7 @@ from django.urls import reverse_lazy
 from django.utils import timezone
 
 from .models import (
-    Attendance, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position,
+    Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position,
 )
 
 
@@ -299,3 +299,25 @@ class JobOpeningForm(forms.ModelForm):
         self.fields["position"].queryset = active_or_current(
             Position.objects.select_related("department"), self.instance.position_id
         )
+
+    def clean_headcount(self):
+        headcount = self.cleaned_data["headcount"]
+        if self.instance.pk and headcount < self.instance.hired_count:
+            raise forms.ValidationError(f"{self.instance.hired_count} already hired, so it can't be lower than that.")
+        return headcount
+
+
+class CandidateForm(forms.ModelForm):
+    """The stage is not here on purpose: it moves with the buttons, which check the rules."""
+
+    class Meta:
+        model = Candidate
+        fields = ["first_name", "last_name", "email", "phone", "applied_on", "note"]
+        widgets = {"applied_on": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+
+    def clean_email(self):
+        email = self.cleaned_data["email"]
+        same = Candidate.objects.filter(opening=self.instance.opening, email__iexact=email).exclude(pk=self.instance.pk)
+        if same.exists():
+            raise forms.ValidationError("Someone with this email already applied for this opening.")
+        return email

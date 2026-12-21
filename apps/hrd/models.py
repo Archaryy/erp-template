@@ -2,6 +2,7 @@ from django.db import models
 from django.conf import settings
 from datetime import date
 from django.core.validators import MinValueValidator
+from django.db.models.functions import Lower
 
 class Department(models.Model):
     name = models.CharField(max_length=100, unique= True)
@@ -196,5 +197,44 @@ class JobOpening(models.Model):
     class Meta:
         ordering = ["-opened_on", "position__title"]
 
+    @property
+    def hired_count(self):
+        return self.candidates.filter(stage=Candidate.Stage.HIRED).count()
+
     def __str__(self):
         return f"{self.position.title} ({self.get_status_display()})"
+
+
+class Candidate(models.Model):
+    """One person applying for one opening. The stage only changes through services.move_candidate."""
+
+    class Stage(models.TextChoices):
+        APPLIED = "applied", "Applied"
+        INTERVIEW = "interview", "Interview"
+        OFFER = "offer", "Offer"
+        HIRED = "hired", "Hired"
+        REJECTED = "rejected", "Rejected"
+
+    opening = models.ForeignKey(JobOpening, on_delete=models.PROTECT, related_name="candidates")
+    first_name = models.CharField(max_length=100)
+    last_name = models.CharField(max_length=100, blank=True)
+    email = models.EmailField()
+    phone = models.CharField(max_length=30, blank=True)
+    stage = models.CharField(max_length=20, choices=Stage.choices, default=Stage.APPLIED)
+    note = models.TextField(blank=True)
+    applied_on = models.DateField(default=date.today)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["applied_on", "pk"]
+        constraints = [
+            # Lower: Ann@x.com and ann@x.com are the same person.
+            models.UniqueConstraint("opening", Lower("email"), name="one_application_per_opening")
+        ]
+
+    @property
+    def full_name(self):
+        return f"{self.first_name} {self.last_name}".strip()
+
+    def __str__(self):
+        return f"{self.full_name} ({self.get_stage_display()})"

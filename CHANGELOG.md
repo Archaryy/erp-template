@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **HR recruitment (started):** job openings with how many people are needed and a status (open, on hold, closed), search and filter. HR adds and edits them; Finance and Company Admin can view. Run `migrate` and `seed_roles` after updating.
+- **HR recruitment:** job openings with how many people are needed and a status (open, on hold, closed), search and filter. HR adds and edits them; Finance and Company Admin can view. Each opening has a page with its candidates, who move through applied, interview, offer, hired or rejected. No more people can be hired than the opening needs, and a closed opening is frozen. Only HR roles and Super Admin see candidates. `seed_demo` adds samples. Run `migrate` and `seed_roles` after updating.
 
 ## 0.3.0
 

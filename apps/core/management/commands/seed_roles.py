@@ -8,6 +8,8 @@ HRD_EDIT = HRD_VIEW + [f"hrd.{a}_{m}" for m in HRD_MODELS for a in ("add", "chan
 HRD_ALL = HRD_EDIT + [f"hrd.delete_{m}" for m in HRD_MODELS]
 # Salary data is deliberately NOT in HRD_MODELS: HR Staff, Finance and Company Admin get none of it.
 PAYSLIP_HR = ["hrd.view_all_payslips", "hrd.add_payslip", "hrd.change_payslip", "hrd.delete_payslip"]
+# Candidates are private people, not staff: only HR sees them, so they are not in HRD_MODELS either.
+CANDIDATE_HR = ["hrd.view_candidate", "hrd.add_candidate", "hrd.change_candidate"]
 
 SALES_MODELS = ["customer", "contact"]  # add every new Sales model here
 SALES_VIEW = [f"sales.view_{m}" for m in SALES_MODELS]
@@ -40,10 +42,10 @@ MKT_EDIT = MKT_VIEW + [f"marketing.{a}_{m}" for m in MKT_MODELS for a in ("add",
 MKT_ALL = MKT_EDIT + [f"marketing.delete_{m}" for m in MKT_MODELS]
 # role name -> list of "app.key"
 ROLES = {
-    "Super Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing", "core.manage_users", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL + PAYSLIP_HR + SALES_ALL + PRODUCT_ALL + PIPELINE_ALL + QUOTE_ALL + INVOICE_FINANCE + MKT_ALL,
+    "Super Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing", "core.manage_users", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL + PAYSLIP_HR + CANDIDATE_HR + SALES_ALL + PRODUCT_ALL + PIPELINE_ALL + QUOTE_ALL + INVOICE_FINANCE + MKT_ALL,
     "Company Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW + PIPELINE_VIEW + PIPELINE_SEE_ALL + QUOTE_VIEW + QUOTE_SEE_ALL + INVOICE_VIEW + INVOICE_SEE_ALL + MKT_VIEW,
-    "HR Manager": ["core.access_hrd", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL + PAYSLIP_HR,
-    "HR Staff": ["core.access_hrd"] + HRD_EDIT,
+    "HR Manager": ["core.access_hrd", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL + PAYSLIP_HR + CANDIDATE_HR,
+    "HR Staff": ["core.access_hrd"] + HRD_EDIT + CANDIDATE_HR,
     "Sales Manager": ["core.access_sales", "core.access_marketing"] + SALES_ALL + PRODUCT_ALL + PIPELINE_ALL + QUOTE_ALL + INVOICE_CREATE + INVOICE_SEE_ALL + MKT_VIEW,
     "Sales Rep": ["core.access_sales", "core.access_marketing"] + SALES_EDIT + PRODUCT_VIEW + INVOICE_CREATE,
     "Marketing Manager": ["core.access_marketing", "core.access_sales"] + PIPELINE_EDIT + QUOTE_EDIT + MKT_ALL,

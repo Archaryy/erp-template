@@ -34,7 +34,7 @@
   <tbody>
     {% for o in openings %}
     <tr class="border-b last:border-0">
-      <td class="p-3 font-medium">{{ o.position.title }}</td>
+      <td class="p-3 font-medium"><a href="{% url 'hrd:opening_detail' o.pk %}" class="text-blue-600 hover:underline">{{ o.position.title }}</a></td>
       <td class="p-3">{{ o.position.department.name }}</td>
       <td class="p-3 text-right">{{ o.headcount }}</td>
       <td class="p-3">{{ o.opened_on|date:"j M Y" }}</td>

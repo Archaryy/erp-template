@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ opening.position.title }}: job opening{% endblock %}
+
+{% block content %}
+{% include "hrd/_subnav.html" %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+  <h1 class="text-2xl font-bold">{{ opening.position.title }}</h1>
+  <div class="flex flex-wrap gap-2">
+    {% if perms.hrd.change_jobopening %}<a href="{% url 'hrd:opening_edit' opening.pk %}" class="btn btn-secondary btn-sm">Edit opening</a>{% endif %}
+    {% if perms.hrd.add_candidate and opening.status != "closed" %}<a href="{% url 'hrd:candidate_create' opening.pk %}" class="btn btn-primary btn-sm">Add candidate</a>{% endif %}
+  </div>
+</div>
+<p class="text-sm text-gray-600 mb-4">{{ opening.position.department.name }} &middot; {{ opening.get_status_display }} &middot; opened {{ opening.opened_on|date:"j M Y" }} &middot; {{ opening.hired_count }} of {{ opening.headcount }} hired</p>
+{% if opening.description %}<div class="bg-white p-6 rounded shadow mb-4 text-sm">{{ opening.description|linebreaks }}</div>{% endif %}
+
+{% if perms.hrd.view_candidate %}
+<div class="flex flex-wrap gap-3 mb-3 text-sm">
+  <a href="?" class="{% if stage %}text-blue-600 hover:underline{% else %}font-bold{% endif %}">All ({{ total }})</a>
+  {% for value, label, count in stages %}<a href="?stage={{ value }}" class="{% if stage == value %}font-bold{% else %}text-blue-600 hover:underline{% endif %}">{{ label }} ({{ count }})</a>{% endfor %}
+</div>
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr>
+      <th class="p-3">Candidate</th>
+      <th class="p-3">Contact</th>
+      <th class="p-3">Applied</th>
+      <th class="p-3">Stage</th>
+      <th class="p-3"></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for c in candidates %}
+    <tr class="border-b last:border-0">
+      <td class="p-3"><span class="font-medium">{{ c.full_name }}</span>{% if c.note %}<div class="text-xs text-gray-500">{{ c.note|truncatechars:120 }}</div>{% endif %}</td>
+      <td class="p-3">{{ c.email }}{% if c.phone %}<div class="text-xs text-gray-500">{{ c.phone }}</div>{% endif %}</td>
+      <td class="p-3">{{ c.applied_on|date:"j M Y" }}</td>
+      <td class="p-3">{% if c.stage == "hired" %}<span class="badge badge-green">Hired</span>{% elif c.stage == "rejected" %}<span class="text-gray-500">Rejected</span>{% else %}<span class="badge badge-amber">{{ c.get_stage_display }}</span>{% endif %}</td>
+      <td class="p-3">
+        {% if perms.hrd.change_candidate %}
+        <div class="flex gap-2 items-center">
+          {% if opening.status != "closed" %}
+          {% for move in c.moves %}
+          <form method="post" action="{% url 'hrd:candidate_move' c.pk %}"{% if move == "rejected" %} onsubmit="return confirm('Reject {{ c.full_name|escapejs }}?')"{% endif %}>{% csrf_token %}
+            <input type="hidden" name="stage" value="{{ move }}">
+            <button class="btn btn-secondary btn-sm">{% if move == "rejected" %}Reject{% elif move == "hired" %}Hire{% elif c.stage == "hired" %}Undo hire{% elif c.stage == "rejected" %}Reconsider{% else %}{{ move.label }}{% endif %}</button></form>
+          {% endfor %}
+          {% endif %}
+          <a href="{% url 'hrd:candidate_edit' c.pk %}" class="text-blue-600 hover:underline">Edit</a>
+        </div>
+        {% endif %}
+      </td>
+    </tr>
+    {% empty %}
+    {% include "components/_empty_row.html" with cols=5 text="No candidates here yet." %}
+    {% endfor %}
+  </tbody>
+</table></div>
+{% include "components/_pager.html" %}
+{% endif %}
+{% endblock %}

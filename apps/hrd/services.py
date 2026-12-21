@@ -2,7 +2,7 @@
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from .models import Attendance, Employee, Payslip
+from .models import Attendance, Candidate, Employee, JobOpening, Payslip
 
 
 class AttendanceRefused(Exception):
@@ -78,3 +78,34 @@ def delete_payslip(pk):
         if slip.status != Payslip.Status.DRAFT:
             raise PayslipRefused("Only a draft can be deleted. Send it back to draft first.")
         slip.delete()
+
+
+class CandidateRefused(Exception):
+    pass
+
+
+# Where a candidate may go from each stage. The last two rows undo a mistake.
+STAGE_MOVES = {
+    Candidate.Stage.APPLIED: [Candidate.Stage.INTERVIEW, Candidate.Stage.REJECTED],
+    Candidate.Stage.INTERVIEW: [Candidate.Stage.OFFER, Candidate.Stage.REJECTED],
+    Candidate.Stage.OFFER: [Candidate.Stage.HIRED, Candidate.Stage.REJECTED],
+    Candidate.Stage.HIRED: [Candidate.Stage.OFFER],
+    Candidate.Stage.REJECTED: [Candidate.Stage.APPLIED],
+}
+
+
+def move_candidate(pk, stage):
+    """Move a candidate to another stage, one allowed step at a time."""
+    with transaction.atomic():
+        # Lock the opening, not only the candidate: two hires at once must not go over the headcount.
+        opening = JobOpening.objects.select_for_update().get(candidates__pk=pk)
+        candidate = Candidate.objects.select_for_update().get(pk=pk)
+        if opening.status == JobOpening.Status.CLOSED:
+            raise CandidateRefused("This opening is closed. Reopen it first.")
+        if stage not in STAGE_MOVES[candidate.stage]:
+            raise CandidateRefused(f"{candidate.full_name} cannot make that move from {candidate.get_stage_display()}.")
+        if stage == Candidate.Stage.HIRED and opening.hired_count >= opening.headcount:
+            raise CandidateRefused("Everyone needed for this opening is already hired. Raise \"People needed\" first.")
+        candidate.stage = stage
+        candidate.save(update_fields=["stage"])
+        return candidate

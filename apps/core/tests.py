@@ -435,6 +435,13 @@ class SeedDemoTests(TestCase):
             self.assertEqual(Payslip.objects.count(), 30)
         self.assertFalse(Payslip.objects.filter(employee__status="resigned").exists())
 
+    def test_recruitment_samples_cover_every_stage_and_are_not_duplicated(self):
+        from apps.hrd.models import Candidate, JobOpening
+        run_seed_demo()
+        self.assertEqual(set(Candidate.objects.order_by().values_list("stage", flat=True)), set(Candidate.Stage.values))
+        run_seed_demo()
+        self.assertEqual((JobOpening.objects.count(), Candidate.objects.count()), (2, 6))
+
     def test_no_payslip_for_a_month_before_someone_was_hired(self):
         from datetime import date
 

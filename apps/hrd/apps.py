@@ -18,4 +18,5 @@ class HrdConfig(AppConfig):
             self.get_model("Attendance"),
             self.get_model("Payslip"),
             self.get_model("JobOpening"),
+            self.get_model("Candidate"),
         )

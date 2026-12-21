@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone as dt_timezone
 
 from apps.core.models import AuditLog, CompanyProfile
 
-from .models import Attendance, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
+from .models import Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
 
 class HrdTestCase(TestCase):
     def login_with(self, *codenames):
@@ -494,7 +494,9 @@ from io import StringIO  # noqa: E402
 from django.test import override_settings  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
-from .services import AttendanceRefused, check_in, check_out  # noqa: E402
+from .services import (  # noqa: E402
+    AttendanceRefused, CandidateRefused, check_in, check_out, move_candidate,
+)
 
 
 class AttendanceTestCase(TestCase):
@@ -1191,3 +1193,153 @@ class JobOpeningTests(HrdTestCase):
             return set(Group.objects.filter(permissions__codename=key).values_list("name", flat=True))
         self.assertEqual(holders("change_jobopening"), {"Super Admin", "HR Manager", "HR Staff"})
         self.assertEqual(holders("view_jobopening"), {"Super Admin", "HR Manager", "HR Staff", "Company Admin", "Finance"})
+
+
+class CandidateTests(HrdTestCase):
+    HR = ("view_jobopening", "change_jobopening", "view_candidate", "add_candidate", "change_candidate")
+
+    def setUp(self):
+        self.position = Position.objects.create(title="Clerk", department=Department.objects.create(name="Ops"))
+        self.opening = JobOpening.objects.create(position=self.position, headcount=1, description="Night shift")
+        self.ann = self.candidate("ann")
+        self.page = reverse("hrd:opening_detail", args=[self.opening.pk])
+        self.add = reverse("hrd:candidate_create", args=[self.opening.pk])
+
+    def candidate(self, name, stage="applied", opening=None):
+        return Candidate.objects.create(
+            opening=opening or self.opening, first_name=name.title(), last_name="Lee",
+            email=f"{name}@example.com", stage=stage,
+        )
+
+    def form(self, **extra):
+        data = {"first_name": "Bob", "last_name": "", "email": "bob@example.com", "phone": "", "applied_on": "2026-12-20", "note": ""}
+        data.update(extra)
+        return data
+
+    def move(self, candidate, stage):
+        return self.client.post(reverse("hrd:candidate_move", args=[candidate.pk]), {"stage": stage}, follow=True)
+
+    def close(self):
+        self.opening.status = "closed"
+        self.opening.save()
+
+    # --- stages
+    def test_only_the_listed_moves_are_allowed(self):
+        allowed = {
+            ("applied", "interview"), ("applied", "rejected"), ("interview", "offer"), ("interview", "rejected"),
+            ("offer", "hired"), ("offer", "rejected"), ("hired", "offer"), ("rejected", "applied"),
+        }
+        for start in Candidate.Stage.values:
+            for target in [*Candidate.Stage.values, "", "nonsense"]:
+                with self.subTest(start=start, target=target):
+                    Candidate.objects.filter(pk=self.ann.pk).update(stage=start)
+                    if (start, target) in allowed:
+                        move_candidate(self.ann.pk, target)
+                    else:
+                        with self.assertRaises(CandidateRefused):
+                            move_candidate(self.ann.pk, target)
+                    self.ann.refresh_from_db()
+                    self.assertEqual(self.ann.stage, target if (start, target) in allowed else start)
+
+    def test_cannot_hire_more_people_than_needed(self):
+        other = JobOpening.objects.create(position=self.position)
+        self.candidate("zed", stage="hired", opening=other)  # another opening's hire does not count
+        bob = self.candidate("bob", stage="offer")
+        Candidate.objects.filter(pk=self.ann.pk).update(stage="offer")
+        move_candidate(self.ann.pk, "hired")
+        with self.assertRaises(CandidateRefused):
+            move_candidate(bob.pk, "hired")
+        bob.refresh_from_db()
+        self.assertEqual(bob.stage, "offer")
+
+    def test_people_needed_cannot_drop_below_people_hired(self):
+        self.opening.headcount = 2
+        self.opening.save()
+        self.candidate("bob", stage="hired")
+        self.candidate("cat", stage="hired")
+        self.login_with(*self.HR)
+        url = reverse("hrd:opening_edit", args=[self.opening.pk])
+        data = {"position": self.position.pk, "headcount": "1", "status": "open", "opened_on": "2026-12-21"}
+        self.assertContains(self.client.post(url, data), "2 already hired")
+        self.assertEqual(self.client.post(url, {**data, "headcount": "2"}).status_code, 302)
+
+    def test_closed_opening_takes_no_candidates_and_no_moves(self):
+        self.close()
+        self.login_with(*self.HR)
+        self.client.post(self.add, self.form())
+        self.assertEqual(Candidate.objects.count(), 1)
+        self.assertContains(self.move(self.ann, "interview"), "This opening is closed")
+        self.ann.refresh_from_db()
+        self.assertEqual(self.ann.stage, "applied")
+        page = self.client.get(self.page)
+        self.assertNotContains(page, "Add candidate")
+        self.assertNotContains(page, "Reject</button>")
+
+    # --- screens
+    def test_add_edit_and_move(self):
+        self.login_with(*self.HR)
+        self.assertRedirects(self.client.post(self.add, self.form(stage="hired")), self.page)
+        bob = Candidate.objects.get(email="bob@example.com")
+        self.assertEqual((bob.opening, bob.stage, bob.full_name), (self.opening, "applied", "Bob"))
+        self.client.post(reverse("hrd:candidate_edit", args=[bob.pk]), self.form(phone="123", stage="hired"))
+        bob.refresh_from_db()
+        self.assertEqual((bob.phone, bob.stage), ("123", "applied"))
+        self.assertContains(self.move(bob, "interview"), "Bob: Interview.")
+        self.assertEqual(
+            set(AuditLog.objects.filter(model_name="Candidate").values_list("action", flat=True)), {"created", "updated"})
+
+    def test_same_email_only_once_per_opening(self):
+        self.login_with(*self.HR)
+        self.assertContains(self.client.post(self.add, self.form(email="ANN@example.com")), "already applied")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Candidate.objects.create(opening=self.opening, first_name="A", email="Ann@Example.com")
+        # Editing yourself is fine, and so is applying for a different opening.
+        edit = reverse("hrd:candidate_edit", args=[self.ann.pk])
+        self.assertEqual(self.client.post(edit, self.form(email="ann@example.com")).status_code, 302)
+        other = JobOpening.objects.create(position=self.position)
+        self.client.post(reverse("hrd:candidate_create", args=[other.pk]), self.form(email="ann@example.com"))
+        self.assertEqual(other.candidates.count(), 1)
+
+    def test_stage_filter_and_counts(self):
+        bob = self.candidate("bob", stage="interview")
+        self.login_with(*self.HR)
+        page = self.client.get(self.page, {"stage": "interview"})
+        self.assertEqual(list(page.context["candidates"]), [bob])
+        self.assertContains(page, "All (2)")
+        self.assertContains(page, "Interview (1)")
+        self.assertEqual(len(self.client.get(self.page, {"stage": "x"}).context["candidates"]), 2)
+
+    # --- who may see what
+    def test_opening_viewers_do_not_see_candidates(self):
+        self.login_with("view_jobopening")
+        page = self.client.get(self.page)
+        self.assertContains(page, "Night shift")
+        self.assertNotIn("candidates", page.context)
+        self.assertNotContains(page, "ann@example.com")
+        self.assertNotContains(page, "Add candidate")
+
+    def test_each_action_needs_its_key(self):
+        self.login_with("view_jobopening", "view_candidate")
+        self.assertContains(self.client.get(self.page), "ann@example.com")
+        self.assertNotContains(self.client.get(self.page), "Reject</button>")
+        self.assertEqual(self.client.post(self.add, self.form()).status_code, 403)
+        self.assertEqual(self.client.get(reverse("hrd:candidate_edit", args=[self.ann.pk])).status_code, 403)
+        self.assertEqual(self.move(self.ann, "interview").status_code, 403)
+        self.ann.refresh_from_db()
+        self.assertEqual(self.ann.stage, "applied")
+
+    def test_opening_page_needs_the_opening_key(self):
+        self.login_with("view_candidate")
+        self.assertEqual(self.client.get(self.page).status_code, 403)
+
+    def test_moves_are_post_only(self):
+        self.login_with(*self.HR)
+        self.assertEqual(self.client.get(reverse("hrd:candidate_move", args=[self.ann.pk])).status_code, 405)
+
+    def test_only_hr_roles_hold_candidate_keys_and_nobody_deletes(self):
+        from django.core.management import call_command
+        call_command("seed_roles", verbosity=0)
+        for action in ("view", "add", "change"):
+            holders = set(Group.objects.filter(permissions__codename=f"{action}_candidate").values_list("name", flat=True))
+            self.assertEqual(holders, {"Super Admin", "HR Manager", "HR Staff"})
+        self.assertFalse(Group.objects.filter(permissions__codename="delete_candidate").exists())

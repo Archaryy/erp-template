@@ -14,8 +14,8 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from apps.hrd.models import Attendance, Department, Employee, LeaveRequest, LeaveType, Payslip, Position
-from apps.hrd.services import publish_payslip
+from apps.hrd.models import Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
+from apps.hrd.services import move_candidate, publish_payslip
 from apps.sales.models import Customer, Invoice, Quote, QuoteLine
 from apps.sales.services import create_invoice, record_payment
 
@@ -95,6 +95,21 @@ LEAVE = [
     ("DEMO-012", "Unpaid Leave", 40, 10, "rejected", "Extended travel"),
     ("DEMO-015", "Parental Leave", -5, 30, "approved", "New baby"),
     ("DEMO-013", "Sick Leave", 3, 1, "pending", "Dentist"),
+]
+
+# (department, position, people needed, status, description, candidates)
+# Each candidate: first name, last name, the stages they went through after applying
+OPENINGS = [
+    ("Sales", "Sales Representative", 2, "open", "Two more reps for the new region.", [
+        ("Nadia", "Safitri", ["interview", "offer", "hired"]),
+        ("Rizky", "Maulana", ["interview", "offer"]),
+        ("Putri", "Handayani", ["interview"]),
+        ("Yoga", "Permana", []),
+        ("Tono", "Subekti", ["rejected"]),
+    ]),
+    ("Finance", "Accountant", 1, "on_hold", "Waiting for next year's budget.", [
+        ("Intan", "Maharani", []),
+    ]),
 ]
 
 # Made-up monthly pay: (base salary, allowances, deductions)
@@ -210,6 +225,7 @@ class Command(BaseCommand):
 
         self.seed_attendance(employees, note)
         self.seed_payslips(employees, note)
+        self.seed_recruitment(positions, note)
         self.seed_billing(employees, note)
 
         for label, n in counts.items():
@@ -244,6 +260,26 @@ class Command(BaseCommand):
                 note("payslips", created)
                 if created and month == last_month:
                     publish_payslip(slip.pk)
+
+    def seed_recruitment(self, positions, note):
+        """Openings with candidates in every stage, moved through the same rules as the buttons."""
+        for dept, title, headcount, status, description, people in OPENINGS:
+            opening, created = JobOpening.objects.get_or_create(
+                position=positions[(dept, title)], description=DEMO_REASON + description,
+                defaults={"headcount": headcount, "status": status, "opened_on": date.today() - timedelta(days=21)},
+            )
+            note("job openings", created)
+            if not created:
+                continue
+            for i, (first, last, stages) in enumerate(people):
+                candidate = Candidate.objects.create(
+                    opening=opening, first_name=first, last_name=last,
+                    email=f"{first}.{last}@demo.example.com".lower(),
+                    applied_on=date.today() - timedelta(days=18 - i * 3),
+                )
+                note("candidates", True)
+                for stage in stages:
+                    move_candidate(candidate.pk, stage)
 
     def seed_billing(self, employees, note):
         """Customers, quotes, invoices and payments, built through the same rules as the screens."""

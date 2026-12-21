@@ -23,7 +23,7 @@ On Mac or Linux, activate with `source .venv/bin/activate` and use `python3`.
 ### Try it with demo data
 
 ```powershell
-python manage.py seed_demo                 # 16 employees, leave, attendance, payslips, plus sample customers, quotes and invoices
+python manage.py seed_demo                 # 16 employees, leave, attendance, payslips, recruitment, plus sample customers, quotes and invoices
 python manage.py seed_demo --with-logins   # also creates one login per role (development only)
 ```
 
@@ -38,7 +38,7 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 - User management, company settings (name, currency)
 - Audit log: who changed what and when, with search and filters
 
-**HRD**: departments, positions (with a "manager level" flag), employees, leave types, leave requests with manager/HR approval, attendance (check in and out, daily list, monthly report, HR corrections with a reason), payslips (HR drafts and publishes with the month's attendance in view, employees see their own), job openings, "My leave", "My attendance" and "My profile" self-service.
+**HRD**: departments, positions (with a "manager level" flag), employees, leave types, leave requests with manager/HR approval, attendance (check in and out, daily list, monthly report, HR corrections with a reason), payslips (HR drafts and publishes with the month's attendance in view, employees see their own), job openings with candidates and hiring stages (candidates are visible to HR only), "My leave", "My attendance" and "My profile" self-service.
 
 **Sales**: customers and contacts, price list, leads, opportunities on a pipeline board (HTMX), quotes with line items and tax, invoices from accepted quotes, and payments (part payments, reversals, overdue totals, void). Reps see only their own records; managers see all.
 
@@ -94,7 +94,7 @@ Optional, for the public enquiry form: add `CAPTURE_MAX_PER_HOUR = 5` and `CAPTU
 
 ## Roadmap
 
-Orders; recruitment candidates and stages; notifications and attachments; branding, module switches, API, Indonesian language, Docker/PostgreSQL. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
+Orders; notifications and attachments; branding, module switches, API, Indonesian language, Docker/PostgreSQL. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
 
 ## License
 

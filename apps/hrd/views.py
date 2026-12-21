@@ -12,16 +12,16 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .forms import (
-    AttendanceCorrectionForm,
+    AttendanceCorrectionForm, CandidateForm,
     DepartmentForm, EmployeeCreateForm, EmployeeForm, LeaveRequestForm,
     JobOpeningForm, LeaveTypeForm, PayslipForm, PositionForm,
 )
-from .models import Attendance, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
+from .models import Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
 from .attendance import day_rows, hours_of, month_bounds, month_rows, month_summary, parse_day, parse_month
 from .rules import can_review, can_see_payslip
 from .services import (
-    AttendanceRefused, PayslipRefused, check_in, check_out,
-    delete_payslip, publish_payslip, unpublish_payslip,
+    STAGE_MOVES, AttendanceRefused, CandidateRefused, PayslipRefused, check_in, check_out,
+    delete_payslip, move_candidate, publish_payslip, unpublish_payslip,
 )
 from apps.core.models import CompanyProfile
 from apps.core.pagination import keep_filters, paginate
@@ -670,3 +670,67 @@ def opening_edit(request, pk):
     return render(request, "hrd/form.html", {
         "form": form, "title": title, "cancel_url": reverse("hrd:opening_list"),
     })
+
+
+@login_required
+@permission_required("hrd.view_jobopening", raise_exception=True)
+def opening_detail(request, pk):
+    opening = get_object_or_404(JobOpening.objects.select_related("position__department"), pk=pk)
+    context = {"opening": opening}
+    # Candidates are private: without the key they are not even loaded, so the page can't leak them.
+    if request.user.has_perm("hrd.view_candidate"):
+        everyone = list(opening.candidates.all())
+        stage = request.GET.get("stage", "")
+        order = Candidate.Stage.values
+        shown = [c for c in everyone if c.stage == stage] if stage in order else everyone
+        page = paginate(request, sorted(shown, key=lambda c: order.index(c.stage)))
+        for candidate in page:
+            candidate.moves = STAGE_MOVES[candidate.stage]
+        context.update({
+            "candidates": page, "page": page, "filters": keep_filters(request), "stage": stage,
+            "total": len(everyone),
+            "stages": [(value, label, sum(c.stage == value for c in everyone)) for value, label in Candidate.Stage.choices],
+        })
+    return render(request, "hrd/opening_detail.html", context)
+
+
+def _candidate_form(request, candidate, title, done_message):
+    back = reverse("hrd:opening_detail", args=[candidate.opening_id])
+    form = CandidateForm(request.POST or None, instance=candidate)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, done_message)
+        return redirect(back)
+    return render(request, "hrd/form.html", {"form": form, "title": title, "cancel_url": back})
+
+
+@login_required
+@permission_required("hrd.add_candidate", raise_exception=True)
+def candidate_create(request, pk):
+    opening = get_object_or_404(JobOpening.objects.select_related("position"), pk=pk)
+    if opening.status == JobOpening.Status.CLOSED:
+        messages.error(request, "This opening is closed. Reopen it first.")
+        return redirect("hrd:opening_detail", pk=opening.pk)
+    return _candidate_form(
+        request, Candidate(opening=opening), f"Add candidate: {opening.position.title}", "Candidate added.",
+    )
+
+
+@login_required
+@permission_required("hrd.change_candidate", raise_exception=True)
+def candidate_edit(request, pk):
+    candidate = get_object_or_404(Candidate.objects.select_related("opening"), pk=pk)
+    return _candidate_form(request, candidate, f"Edit candidate: {candidate.full_name}", "Candidate updated.")
+
+
+@login_required
+@permission_required("hrd.change_candidate", raise_exception=True)
+@require_POST
+def candidate_move(request, pk):
+    candidate = get_object_or_404(Candidate, pk=pk)
+    try:
+        moved = move_candidate(candidate.pk, request.POST.get("stage", ""))
+        messages.success(request, f"{moved.full_name}: {moved.get_stage_display()}.")
+    except CandidateRefused as problem:
+        messages.error(request, str(problem))
+    return redirect("hrd:opening_detail", pk=candidate.opening_id)
