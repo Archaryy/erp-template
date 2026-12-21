@@ -13,3 +13,10 @@ def can_review(user, leave):
         return True  # HR
     manager = leave.employee.manager
     return manager is not None and manager.user_id == user.pk  # direct manager
+
+
+def can_see_payslip(user, slip):
+    """HR with the payslip key sees every payslip; everyone else only their own, once published."""
+    if user.has_perm("hrd.view_all_payslips"):
+        return True
+    return slip.employee.user_id == user.pk and slip.status == slip.Status.PUBLISHED

@@ -2,7 +2,7 @@
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from .models import Attendance, Employee
+from .models import Attendance, Employee, Payslip
 
 
 class AttendanceRefused(Exception):
@@ -38,3 +38,43 @@ def check_out(employee, *, now=None):
     record.check_out = now
     record.save()
     return record
+
+
+
+class PayslipRefused(Exception):
+    pass
+
+
+def _locked_payslip(pk):
+    return Payslip.objects.select_for_update().get(pk=pk)
+
+
+def publish_payslip(pk):
+    """Draft -> published: from now on the employee can see it, and it can no longer be edited."""
+    with transaction.atomic():
+        slip = _locked_payslip(pk)
+        if slip.status != Payslip.Status.DRAFT:
+            raise PayslipRefused("This payslip is already published.")
+        slip.status = Payslip.Status.PUBLISHED
+        slip.save(update_fields=["status"])
+        return slip
+
+
+def unpublish_payslip(pk):
+    """Published -> draft, to correct a mistake. The employee stops seeing it until it is published again."""
+    with transaction.atomic():
+        slip = _locked_payslip(pk)
+        if slip.status != Payslip.Status.PUBLISHED:
+            raise PayslipRefused("This payslip is still a draft.")
+        slip.status = Payslip.Status.DRAFT
+        slip.save(update_fields=["status"])
+        return slip
+
+
+def delete_payslip(pk):
+    """Only drafts can be deleted; a published payslip must be sent back to draft first."""
+    with transaction.atomic():
+        slip = _locked_payslip(pk)
+        if slip.status != Payslip.Status.DRAFT:
+            raise PayslipRefused("Only a draft can be deleted. Send it back to draft first.")
+        slip.delete()

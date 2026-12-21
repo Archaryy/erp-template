@@ -404,6 +404,22 @@ class SeedDemoTests(TestCase):
         run_seed_demo()
         self.assertEqual(Attendance.objects.count(), total)
 
+    def test_forgotten_check_out_exists_whatever_day_of_the_week_it_is(self):
+        from datetime import date
+
+        from django.db import transaction
+
+        from apps.hrd.models import Attendance
+        for day in range(14, 21):  # Mon 14 Dec 2026 to Sun 20 Dec 2026
+            today = date(2026, 12, day)
+            with self.subTest(today=today), transaction.atomic():
+                with mock.patch("django.utils.timezone.localdate", return_value=today):
+                    run_seed_demo()
+                self.assertTrue(
+                    Attendance.objects.filter(check_out__isnull=True, work_date__lt=today).exists()
+                )
+                transaction.set_rollback(True)
+
     def test_running_it_twice_adds_nothing(self):
         run_seed_demo()
         counts = (Department.objects.count(), Position.objects.count(), Employee.objects.count(), LeaveRequest.objects.count())

@@ -32,5 +32,13 @@ urlpatterns = [
     path("attendance/my/", views.my_attendance, name="my_attendance"),
     path("attendance/check-in/", views.attendance_check_in, name="attendance_check_in"),
     path("attendance/check-out/", views.attendance_check_out, name="attendance_check_out"),
+    path("payslips/", views.payslip_list, name="payslip_list"),
+    path("payslips/new/", views.payslip_create, name="payslip_create"),
+    path("payslips/my/", views.my_payslips, name="my_payslips"),
+    path("payslips/<int:pk>/", views.payslip_detail, name="payslip_detail"),
+    path("payslips/<int:pk>/edit/", views.payslip_edit, name="payslip_edit"),
+    path("payslips/<int:pk>/publish/", views.payslip_publish, name="payslip_publish"),
+    path("payslips/<int:pk>/unpublish/", views.payslip_unpublish, name="payslip_unpublish"),
+    path("payslips/<int:pk>/delete/", views.payslip_delete, name="payslip_delete"),
     path("me/", views.my_profile, name="my_profile"),
 ]

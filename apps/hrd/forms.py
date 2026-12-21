@@ -10,7 +10,7 @@ from django.urls import reverse_lazy
 from django.utils import timezone
 
 from .models import (
-    Attendance, Department, Employee, LeaveRequest, LeaveType, Position,
+    Attendance, Department, Employee, LeaveRequest, LeaveType, Payslip, Position,
 )
 
 
@@ -259,3 +259,28 @@ class AttendanceCorrectionForm(forms.Form):
         record.note = data["note"]
         record.save()
         return record
+
+
+
+class PayslipForm(forms.ModelForm):
+    month = forms.DateField(
+        input_formats=["%Y-%m"],
+        widget=forms.DateInput(format="%Y-%m", attrs={"type": "month"}),
+        help_text="Stored as the 1st of the month.",
+    )
+
+    class Meta:
+        model = Payslip
+        fields = ["employee", "month", "base_salary", "allowances", "deductions", "note"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        left = [Employee.Status.RESIGNED, Employee.Status.TERMINATED]
+        current = self.instance.employee_id
+        self.fields["employee"].queryset = Employee.objects.filter(
+            Q(pk=current) | ~Q(status__in=left)
+        )
+        if self.instance.pk:
+            # Who and which month never change; to fix those, delete the draft and start again.
+            self.fields["employee"].disabled = True
+            self.fields["month"].disabled = True

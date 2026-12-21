@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Payslips{% endblock %}
+
+{% block content %}
+{% include "hrd/_subnav.html" %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+  <h1 class="text-2xl font-bold">Payslips: {{ month|date:"F Y" }}</h1>
+  <div class="flex flex-wrap gap-2">
+    <a href="?month={{ previous_month|date:'Y-m' }}" class="btn btn-secondary btn-sm">&larr; {{ previous_month|date:"M Y" }}</a>
+    <a href="?month={{ next_month|date:'Y-m' }}" class="btn btn-secondary btn-sm">{{ next_month|date:"M Y" }} &rarr;</a>
+    {% if perms.hrd.add_payslip %}<a href="{% url 'hrd:payslip_create' %}?month={{ month|date:'Y-m' }}" class="btn btn-primary btn-sm">New payslip</a>{% endif %}
+  </div>
+</div>
+
+<p class="text-sm text-gray-500 mb-3">{{ slips|length }} payslip{{ slips|length|pluralize }}, {{ drafts }} still draft. Total net pay: {{ total_net|floatformat:2 }}.</p>
+
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr>
+      <th class="p-3">Employee</th>
+      <th class="p-3">Department</th>
+      <th class="p-3 text-right">Net pay</th>
+      <th class="p-3">Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for s in slips %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium"><a href="{% url 'hrd:payslip_detail' s.pk %}" class="text-blue-600 hover:underline">{{ s.employee.full_name }}</a></td>
+      <td class="p-3">{{ s.employee.department.name }}</td>
+      <td class="p-3 text-right">{{ s.net|floatformat:2 }}</td>
+      <td class="p-3">{% if s.status == "published" %}<span class="badge badge-green">Published</span>{% else %}<span class="badge badge-amber">Draft</span>{% endif %}</td>
+    </tr>
+    {% empty %}
+    {% include "components/_empty_row.html" with cols=4 text="No payslips for this month yet." %}
+    {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

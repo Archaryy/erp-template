@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}My payslips{% endblock %}
+
+{% block content %}
+{% include "hrd/_subnav.html" %}
+<h1 class="text-2xl font-bold mb-4">My payslips</h1>
+
+{% if not employee %}
+<div class="p-4 rounded bg-amber-100 text-amber-800">Your login is not linked to an employee record yet. Ask HR to link it.</div>
+{% else %}
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr><th class="p-3">Month</th><th class="p-3 text-right">Net pay</th></tr>
+  </thead>
+  <tbody>
+    {% for s in slips %}
+    <tr class="border-b last:border-0">
+      <td class="p-3"><a href="{% url 'hrd:payslip_detail' s.pk %}" class="text-blue-600 hover:underline">{{ s.month|date:"F Y" }}</a></td>
+      <td class="p-3 text-right">{{ s.net|floatformat:2 }}</td>
+    </tr>
+    {% empty %}
+    {% include "components/_empty_row.html" with cols=2 text="No payslips yet." %}
+    {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endblock %}

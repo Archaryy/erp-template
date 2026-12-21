@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
+from django.http import Http404
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -13,12 +14,15 @@ from django.views.decorators.http import require_POST
 from .forms import (
     AttendanceCorrectionForm,
     DepartmentForm, EmployeeCreateForm, EmployeeForm, LeaveRequestForm,
-    LeaveTypeForm, PositionForm,
+    LeaveTypeForm, PayslipForm, PositionForm,
 )
-from .models import Attendance, Department, Employee, LeaveRequest, LeaveType, Position
+from .models import Attendance, Department, Employee, LeaveRequest, LeaveType, Payslip, Position
 from .attendance import day_rows, hours_of, month_bounds, month_rows, parse_day, parse_month
-from .rules import can_review
-from .services import AttendanceRefused, check_in, check_out
+from .rules import can_review, can_see_payslip
+from .services import (
+    AttendanceRefused, PayslipRefused, check_in, check_out,
+    delete_payslip, publish_payslip, unpublish_payslip,
+)
 from apps.core.models import CompanyProfile
 from apps.core.pagination import keep_filters, paginate
 
@@ -497,3 +501,100 @@ def attendance_edit(request, pk):
     return render(request, "hrd/form.html", {
         "form": form, "title": f"Correct {record.employee.full_name}, {record.work_date}", "cancel_url": back,
     })
+
+
+
+# ---- Payslips -------------------------------------------------------------
+
+@login_required
+@permission_required("hrd.view_all_payslips", raise_exception=True)
+def payslip_list(request):
+    first = parse_month(request.GET.get("month"), timezone.localdate().replace(day=1))
+    slips = Payslip.objects.filter(month=first).select_related("employee__department")
+    _last, next_first, previous_first = month_bounds(first)
+    return render(request, "hrd/payslip_list.html", {
+        "slips": slips, "month": first, "previous_month": previous_first, "next_month": next_first,
+        "total_net": sum((s.net for s in slips), 0),
+        "drafts": sum(s.status == Payslip.Status.DRAFT for s in slips),
+    })
+
+
+@login_required
+@permission_required("hrd.add_payslip", raise_exception=True)
+def payslip_create(request):
+    first = parse_month(request.GET.get("month"), timezone.localdate().replace(day=1))
+    form = PayslipForm(request.POST or None, initial={"month": first})
+    back = f'{reverse("hrd:payslip_list")}?month={first:%Y-%m}'
+    if request.method == "POST" and form.is_valid():
+        slip = form.save()
+        messages.success(request, f"Draft payslip saved for {slip.employee.full_name}.")
+        return redirect(f'{reverse("hrd:payslip_list")}?month={slip.month:%Y-%m}')
+    return render(request, "hrd/form.html", {"form": form, "title": "New payslip", "cancel_url": back})
+
+
+@login_required
+@permission_required("hrd.change_payslip", raise_exception=True)
+def payslip_edit(request, pk):
+    slip = get_object_or_404(Payslip.objects.select_related("employee"), pk=pk)
+    if slip.status != Payslip.Status.DRAFT:
+        messages.error(request, "A published payslip cannot be edited. Send it back to draft first.")
+        return redirect("hrd:payslip_detail", pk=slip.pk)
+    form = PayslipForm(request.POST or None, instance=slip)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Payslip saved.")
+        return redirect("hrd:payslip_detail", pk=slip.pk)
+    return render(request, "hrd/form.html", {
+        "form": form, "title": f"Edit payslip: {slip.employee.full_name}, {slip.month:%B %Y}",
+        "cancel_url": reverse("hrd:payslip_detail", args=[slip.pk]),
+    })
+
+
+@login_required
+def payslip_detail(request, pk):
+    slip = get_object_or_404(Payslip.objects.select_related("employee__department", "employee__position"), pk=pk)
+    if not can_see_payslip(request.user, slip):
+        raise Http404  # someone else's payslip looks the same as one that does not exist
+    return render(request, "hrd/payslip_detail.html", {"slip": slip})
+
+
+@login_required
+def my_payslips(request):
+    employee = current_employee(request.user)
+    slips = []
+    if employee:
+        slips = employee.payslips.filter(status=Payslip.Status.PUBLISHED)
+    return render(request, "hrd/my_payslips.html", {"employee": employee, "slips": slips})
+
+
+def _payslip_action(request, pk, permission, action, done_message, then="hrd:payslip_detail"):
+    if not request.user.has_perm(permission):
+        raise PermissionDenied
+    slip = get_object_or_404(Payslip, pk=pk)
+    try:
+        action(slip.pk)
+        messages.success(request, done_message)
+    except PayslipRefused as problem:
+        messages.error(request, str(problem))
+        return redirect("hrd:payslip_detail", pk=slip.pk)
+    if then == "hrd:payslip_list":
+        return redirect(f'{reverse("hrd:payslip_list")}?month={slip.month:%Y-%m}')
+    return redirect(then, pk=slip.pk)
+
+
+@login_required
+@require_POST
+def payslip_publish(request, pk):
+    return _payslip_action(request, pk, "hrd.change_payslip", publish_payslip, "Published. The employee can see it now.")
+
+
+@login_required
+@require_POST
+def payslip_unpublish(request, pk):
+    return _payslip_action(request, pk, "hrd.change_payslip", unpublish_payslip, "Sent back to draft. The employee can no longer see it.")
+
+
+@login_required
+@require_POST
+def payslip_delete(request, pk):
+    return _payslip_action(request, pk, "hrd.delete_payslip", delete_payslip, "Draft deleted.", then="hrd:payslip_list")

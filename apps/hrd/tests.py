@@ -888,3 +888,162 @@ class PayslipModelTests(TestCase):
         slip = Payslip(employee=self.emp, month=date(2026, 12, 1), base_salary=Decimal("-1"))
         with self.assertRaises(ValidationError):
             slip.full_clean()
+
+
+class PayslipScreenTests(AttendanceTestCase):
+    """HR creates and publishes payslips; everybody else sees only their own published ones."""
+
+    def setUp(self):
+        super().setUp()
+        self.dec = date(2026, 12, 1)
+
+    def login_as(self, employee_or_user, *codenames):
+        user = getattr(employee_or_user, "user", employee_or_user)
+        for codename in codenames:
+            user.user_permissions.add(Permission.objects.get(content_type__app_label="hrd", codename=codename))
+        self.client.login(username=user.username, password="x")
+
+    def hr(self):
+        hr = User.objects.create_user("hr", password="x")
+        self.login_as(hr, "view_all_payslips", "add_payslip", "change_payslip", "delete_payslip")
+
+    def slip(self, employee=None, status="draft", month=None):
+        return Payslip.objects.create(
+            employee=employee or self.ann, month=month or self.dec, base_salary=Decimal("1000"),
+            allowances=Decimal("50"), deductions=Decimal("20"), status=status,
+        )
+
+    def form(self, **extra):
+        data = {"employee": self.ann.pk, "month": "2026-12", "base_salary": "1000", "allowances": "50", "deductions": "20", "note": ""}
+        data.update(extra)
+        return data
+
+    # --- HR side
+    def test_hr_creates_a_draft_and_month_is_stored_as_the_first(self):
+        self.hr()
+        response = self.client.post(reverse("hrd:payslip_create"), self.form(month="2026-12"))
+        self.assertEqual(response.status_code, 302)
+        slip = Payslip.objects.get()
+        self.assertEqual(slip.month, self.dec)
+        self.assertEqual(slip.status, Payslip.Status.DRAFT)
+        self.assertEqual(slip.net, Decimal("1030"))
+
+    def test_second_payslip_for_the_same_month_is_refused_with_a_message(self):
+        self.hr()
+        self.slip()
+        response = self.client.post(reverse("hrd:payslip_create"), self.form())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Payslip.objects.count(), 1)
+
+    def test_people_who_left_are_not_in_the_dropdown(self):
+        self.hr()
+        gone = self.person("gone", "E9", status="resigned")
+        response = self.client.post(reverse("hrd:payslip_create"), self.form(employee=gone.pk))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Payslip.objects.exists())
+
+    def test_list_needs_the_salary_key(self):
+        self.login_as(self.ann, "view_employee", "change_employee", "add_attendance")
+        self.assertEqual(self.client.get(reverse("hrd:payslip_list")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("hrd:payslip_create")).status_code, 403)
+
+    def test_list_shows_only_the_chosen_month(self):
+        self.hr()
+        self.slip()
+        self.slip(self.bob, month=date(2026, 11, 1))
+        response = self.client.get(reverse("hrd:payslip_list") + "?month=2026-12")
+        self.assertContains(response, "Ann Lee")
+        self.assertNotContains(response, "Bob Lee")
+
+    def test_edit_a_draft_but_not_who_or_when(self):
+        self.hr()
+        slip = self.slip()
+        self.client.post(reverse("hrd:payslip_edit", args=[slip.pk]), self.form(
+            employee=self.bob.pk, month="2026-01", base_salary="2000"))
+        slip.refresh_from_db()
+        self.assertEqual(slip.base_salary, Decimal("2000"))
+        self.assertEqual(slip.employee, self.ann)
+        self.assertEqual(slip.month, self.dec)
+
+    def test_published_payslip_cannot_be_edited(self):
+        self.hr()
+        slip = self.slip(status="published")
+        self.client.post(reverse("hrd:payslip_edit", args=[slip.pk]), self.form(base_salary="9999"))
+        slip.refresh_from_db()
+        self.assertEqual(slip.base_salary, Decimal("1000"))
+
+    def test_publish_then_back_to_draft(self):
+        self.hr()
+        slip = self.slip()
+        self.client.post(reverse("hrd:payslip_publish", args=[slip.pk]))
+        slip.refresh_from_db()
+        self.assertEqual(slip.status, "published")
+        self.client.post(reverse("hrd:payslip_unpublish", args=[slip.pk]))
+        slip.refresh_from_db()
+        self.assertEqual(slip.status, "draft")
+
+    def test_publish_needs_the_change_key_and_post(self):
+        slip = self.slip()
+        self.login_as(self.bob, "view_all_payslips", "add_payslip")
+        self.assertEqual(self.client.post(reverse("hrd:payslip_publish", args=[slip.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("hrd:payslip_publish", args=[slip.pk])).status_code, 405)
+        slip.refresh_from_db()
+        self.assertEqual(slip.status, "draft")
+
+    def test_only_drafts_can_be_deleted(self):
+        self.hr()
+        draft, published = self.slip(), self.slip(self.bob, status="published")
+        self.client.post(reverse("hrd:payslip_delete", args=[draft.pk]))
+        self.client.post(reverse("hrd:payslip_delete", args=[published.pk]))
+        self.assertEqual(list(Payslip.objects.all()), [published])
+
+    def test_delete_needs_the_delete_key(self):
+        slip = self.slip()
+        self.login_as(self.bob, "view_all_payslips", "change_payslip")
+        self.assertEqual(self.client.post(reverse("hrd:payslip_delete", args=[slip.pk])).status_code, 403)
+        self.assertTrue(Payslip.objects.exists())
+
+    def test_changes_are_audited(self):
+        self.hr()
+        slip = self.slip()
+        self.client.post(reverse("hrd:payslip_publish", args=[slip.pk]))
+        self.assertTrue(AuditLog.objects.filter(model_name="Payslip", action="updated").exists())
+
+    # --- employee side
+    def test_employee_sees_own_published_payslip_only(self):
+        mine = self.slip(self.ann, status="published")
+        self.slip(self.ann, status="draft", month=date(2026, 11, 1))
+        self.slip(self.bob, status="published")
+        self.login_as(self.ann)
+        response = self.client.get(reverse("hrd:my_payslips"))
+        self.assertContains(response, "December 2026")
+        self.assertNotContains(response, "November 2026")
+        self.assertEqual(list(response.context["slips"]), [mine])
+        self.assertEqual(self.client.get(reverse("hrd:payslip_detail", args=[mine.pk])).status_code, 200)
+
+    def test_employee_gets_404_for_a_draft_or_someone_elses(self):
+        draft = self.slip(self.ann, status="draft")
+        others = self.slip(self.bob, status="published")
+        self.login_as(self.ann)
+        self.assertEqual(self.client.get(reverse("hrd:payslip_detail", args=[draft.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("hrd:payslip_detail", args=[others.pk])).status_code, 404)
+
+    def test_hr_can_open_any_payslip_including_drafts(self):
+        self.hr()
+        draft = self.slip(self.ann, status="draft")
+        self.assertEqual(self.client.get(reverse("hrd:payslip_detail", args=[draft.pk])).status_code, 200)
+
+    def test_login_without_employee_record_sees_nothing(self):
+        slip = self.slip(status="published")
+        self.login_as(User.objects.create_user("ghost", password="x"))
+        self.assertEqual(self.client.get(reverse("hrd:my_payslips")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("hrd:payslip_detail", args=[slip.pk])).status_code, 404)
+
+    def test_only_hr_manager_and_super_admin_hold_the_salary_keys(self):
+        from django.core.management import call_command
+        call_command("seed_roles")
+        holders = {
+            g.name for g in Group.objects.all()
+            if g.permissions.filter(codename__in=["view_all_payslips", "add_payslip", "change_payslip", "delete_payslip"]).exists()
+        }
+        self.assertEqual(holders, {"HR Manager", "Super Admin"})

@@ -267,13 +267,16 @@ class Command(BaseCommand):
         """Two weeks of check-ins for the working staff, with a few gaps and one forgotten check-out."""
         today = timezone.localdate()
         working = [e for e in employees.values() if e.status in ("active", "probation")]
+        # The forgotten check-out goes on the latest working day before today (not "yesterday",
+        # which would be a weekend on Mondays and leave nothing for the report to flag).
+        forgot_back = next(n for n in range(1, 8) if (today - timedelta(days=n)).weekday() < 5)
         for i, employee in enumerate(working):
             for back in range(0, 14):
                 day = today - timedelta(days=back)
                 if day.weekday() >= 5 or (i % 4 == 3 and back % 3 == 0):
                     continue  # weekends, and a few days off for some people
                 start = timezone.make_aware(datetime.combine(day, time(8, 0))) + timedelta(minutes=(i * 7) % 40)
-                forgot = (i == 5 and back == 1)
+                forgot = (i == 5 and back == forgot_back)
                 still_in = (back == 0 and i % 2 == 1)
                 _record, created = Attendance.objects.get_or_create(
                     employee=employee, work_date=day,
