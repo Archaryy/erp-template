@@ -1,6 +1,9 @@
 """Check in and check out. The only code that writes attendance for self-service."""
 from django.db import IntegrityError, transaction
+from django.urls import reverse
 from django.utils import timezone
+
+from apps.core.notifications import notify, withdraw
 
 from .models import Attendance, Candidate, Employee, JobOpening, Payslip
 
@@ -49,6 +52,10 @@ def _locked_payslip(pk):
     return Payslip.objects.select_for_update().get(pk=pk)
 
 
+def _payslip_url(slip):
+    return reverse("hrd:payslip_detail", args=[slip.pk])
+
+
 def publish_payslip(pk):
     """Draft -> published: from now on the employee can see it, and it can no longer be edited."""
     with transaction.atomic():
@@ -57,6 +64,8 @@ def publish_payslip(pk):
             raise PayslipRefused("This payslip is already published.")
         slip.status = Payslip.Status.PUBLISHED
         slip.save(update_fields=["status"])
+        # No amount in the message: the figures stay on the payslip itself.
+        notify(slip.employee.user, f"Your payslip for {slip.month:%B %Y} is ready.", _payslip_url(slip))
         return slip
 
 
@@ -68,6 +77,7 @@ def unpublish_payslip(pk):
             raise PayslipRefused("This payslip is still a draft.")
         slip.status = Payslip.Status.DRAFT
         slip.save(update_fields=["status"])
+        withdraw(slip.employee.user, _payslip_url(slip))  # the link would only show a 404 now
         return slip
 
 

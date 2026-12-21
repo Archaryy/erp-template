@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Notifications:** a bell in the top bar with the number of unread messages, and a list of your own messages. You are told when your leave is approved or rejected and when a payslip is published. Run `migrate` after updating.
 - **HR recruitment:** job openings with how many people are needed and a status (open, on hold, closed), search and filter. HR adds and edits them; Finance and Company Admin can view. Each opening has a page with its candidates, who move through applied, interview, offer, hired or rejected. No more people can be hired than the opening needs, and a closed opening is frozen. A hired candidate becomes an employee with one button: the form is filled in from the application and the two records stay linked. Only HR roles and Super Admin see candidates. `seed_demo` adds samples. Run `migrate` and `seed_roles` after updating.
 
 ## 0.3.0

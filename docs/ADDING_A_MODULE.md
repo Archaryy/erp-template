@@ -54,6 +54,8 @@ def ready(self):
 
 There is a test that fails if a model is left unregistered.
 
+To tell someone about an event, call `notify(user, "text", url)` from `apps/core/notifications.py` inside the same transaction as the change. It does nothing when the person has no login.
+
 ## 8. Dashboard card
 
 Add a block for the module in `apps/core/views.py` (`dashboard`) guarded by `request.user.has_perm("inventory.view_item")`, and a card in `templates/core/dashboard.html`.

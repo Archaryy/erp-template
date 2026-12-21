@@ -36,6 +36,7 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 - Login, logout, password change, a dashboard with a card per module you may open
 - Roles (Django groups) seeded by `seed_roles`, enforced with permission keys
 - User management, company settings (name, currency)
+- Notifications: a bell with your unread messages (leave decisions, new payslips)
 - Audit log: who changed what and when, with search and filters
 
 **HRD**: departments, positions (with a "manager level" flag), employees, leave types, leave requests with manager/HR approval, attendance (check in and out, daily list, monthly report, HR corrections with a reason), payslips (HR drafts and publishes with the month's attendance in view, employees see their own), job openings with candidates and hiring stages, and one button to turn a hire into an employee (candidates are visible to HR only), "My leave", "My attendance" and "My profile" self-service.
@@ -94,7 +95,7 @@ Optional, for the public enquiry form: add `CAPTURE_MAX_PER_HOUR = 5` and `CAPTU
 
 ## Roadmap
 
-Orders; notifications and attachments; branding, module switches, API, Indonesian language, Docker/PostgreSQL. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
+Orders; attachments; branding, module switches, API, Indonesian language, Docker/PostgreSQL. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
 
 ## License
 

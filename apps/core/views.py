@@ -6,6 +6,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from .forms import CompanyProfileForm, UserCreateForm, UserEditForm
 from .models import AuditLog, CompanyProfile
 from datetime import date
+from django.views.decorators.http import require_POST
+from apps.core.notifications import mark_read
 from apps.core.pagination import keep_filters, paginate
 
 def manage_users_required(view):
@@ -219,3 +221,28 @@ def audit_list(request):
         "q": q, "action": action, "model": model,
         "actions": AuditLog.ACTION_CHOICES, "model_names": model_names,
     })
+
+
+@login_required
+def notification_list(request):
+    page = paginate(request, request.user.notifications.all())
+    return render(request, "core/notification_list.html", {
+        "notifications": page, "page": page, "filters": keep_filters(request),
+    })
+
+
+@login_required
+@require_POST
+def notification_open(request, pk):
+    """Mark one message as read, then go to the page it is about."""
+    mine = request.user.notifications.filter(pk=pk)  # someone else's message is a 404
+    notification = get_object_or_404(mine)
+    mark_read(mine)
+    return redirect(notification.url or "core:notification_list")
+
+
+@login_required
+@require_POST
+def notification_read_all(request):
+    mark_read(request.user.notifications.all())
+    return redirect("core:notification_list")

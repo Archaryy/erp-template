@@ -9,7 +9,7 @@ class CoreConfig(AppConfig):
         from django.contrib.auth.models import User
 
         from . import audit
-        from .models import CompanyProfile
+        from .models import CompanyProfile, Notification
 
-        audit.register(User, CompanyProfile)   # <- add every tracked model here
+        audit.register(User, CompanyProfile, Notification)   # <- add every tracked model here
         audit.register_user_roles(User)

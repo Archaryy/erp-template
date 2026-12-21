@@ -1436,3 +1436,48 @@ class CandidateToEmployeeTests(HrdTestCase):
         user.user_permissions.remove(Permission.objects.get(codename="add_employee"))
         self.assertEqual(self.client.get(self.url).status_code, 403)
         self.assertNotContains(self.client.get(self.page), "Create employee")
+
+
+class HrNotificationTests(AttendanceTestCase):
+    """The people a decision is about hear of it."""
+
+    def setUp(self):
+        super().setUp()
+        self.boss = User.objects.create_superuser("boss", password="x")
+        self.client.login(username="boss", password="x")
+
+    def texts(self, employee):
+        return list(employee.user.notifications.values_list("text", flat=True))
+
+    def test_leave_decision_reaches_the_person_who_asked(self):
+        annual = LeaveType.objects.create(name="Annual")
+        for action, word in (("approve", "approved"), ("reject", "rejected")):
+            with self.subTest(action=action):
+                self.ann.user.notifications.all().delete()
+                leave = LeaveRequest.objects.create(
+                    employee=self.ann, leave_type=annual, start_date=date(2027, 1, 4), end_date=date(2027, 1, 8),
+                )
+                url = reverse("hrd:leave_review", args=[leave.pk])
+                self.client.post(url, {"action": action})
+                self.client.post(url, {"action": action})  # already decided: no second message
+                self.assertEqual(self.texts(self.ann), [f"Your Annual from 04 Jan 2027 to 08 Jan 2027 was {word}."])
+                self.assertEqual(self.ann.user.notifications.get().url, reverse("hrd:my_leave"))
+        self.assertEqual(self.texts(self.bob), [])
+
+    def test_published_payslip_is_announced_and_taken_back_with_it(self):
+        slip = Payslip.objects.create(employee=self.ann, month=date(2026, 12, 1), base_salary=Decimal("1234"))
+        november = Payslip.objects.create(employee=self.ann, month=date(2026, 11, 1), base_salary=Decimal("1234"))
+        self.assertEqual(self.texts(self.ann), [])
+        for pk in (november.pk, slip.pk):
+            self.client.post(reverse("hrd:payslip_publish", args=[pk]))
+        self.assertEqual(self.texts(self.ann), ["Your payslip for December 2026 is ready.", "Your payslip for November 2026 is ready."])
+        self.assertEqual(self.ann.user.notifications.first().url, reverse("hrd:payslip_detail", args=[slip.pk]))
+        self.client.post(reverse("hrd:payslip_unpublish", args=[slip.pk]))
+        self.assertEqual(self.texts(self.ann), ["Your payslip for November 2026 is ready."])
+
+    def test_employee_without_a_login_can_still_be_paid(self):
+        self.ann.user = None
+        self.ann.save()
+        slip = Payslip.objects.create(employee=self.ann, month=date(2026, 12, 1), base_salary=Decimal("1"))
+        for action in ("publish", "unpublish"):
+            self.assertEqual(self.client.post(reverse(f"hrd:payslip_{action}", args=[slip.pk])).status_code, 302)

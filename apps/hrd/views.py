@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.http import Http404
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -25,6 +26,7 @@ from .services import (
     delete_payslip, move_candidate, publish_payslip, unpublish_payslip,
 )
 from apps.core.models import CompanyProfile
+from apps.core.notifications import notify
 from apps.core.pagination import keep_filters, paginate
 
 @login_required
@@ -338,7 +340,14 @@ def leave_review(request, pk):
     leave.reviewed_by = request.user
     leave.reviewed_at = timezone.now()
     leave.review_note = request.POST.get("note", "").strip()
-    leave.save()
+    with transaction.atomic():
+        leave.save()
+        notify(
+            leave.employee.user,
+            f"Your {leave.leave_type.name} from {leave.start_date:%d %b %Y} to {leave.end_date:%d %b %Y} "
+            f"was {leave.get_status_display().lower()}.",
+            reverse("hrd:my_leave"),
+        )
     messages.success(request, f"Request {leave.get_status_display().lower()}.")
     return redirect("hrd:leave_approvals")
 

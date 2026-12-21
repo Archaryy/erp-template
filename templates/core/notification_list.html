@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Notifications{% endblock %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+  <h1 class="text-2xl font-bold">Notifications</h1>
+  {% if unread_notifications %}
+  <form method="post" action="{% url 'core:notification_read_all' %}">{% csrf_token %}
+    <button class="btn btn-secondary btn-sm">Mark all as read</button></form>
+  {% endif %}
+</div>
+
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
+  <tbody>
+    {% for n in notifications %}
+    <tr class="border-b last:border-0">
+      <td class="p-3">
+        <form method="post" action="{% url 'core:notification_open' n.pk %}">{% csrf_token %}
+          <button class="text-left hover:underline {% if n.is_read %}text-gray-500{% else %}text-blue-600 font-bold{% endif %}">{{ n.text }}</button></form>
+      </td>
+      <td class="p-3 text-right text-gray-500">{{ n.created_at|date:"j M Y, H:i" }}</td>
+    </tr>
+    {% empty %}
+    {% include "components/_empty_row.html" with cols=2 text="No messages yet." %}
+    {% endfor %}
+  </tbody>
+</table></div>
+{% include "components/_pager.html" %}
+{% endblock %}

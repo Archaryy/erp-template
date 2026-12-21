@@ -344,7 +344,7 @@ class EveryPagedListIsOrderedTests(TestCase):
         names = [
             "sales:customer_list", "sales:product_list", "sales:lead_list", "sales:quote_list",
             "marketing:campaign_list", "hrd:employee_list", "hrd:leave_all", "hrd:opening_list",
-            "core:user_list", "core:audit_list",
+            "core:user_list", "core:audit_list", "core:notification_list",
         ]
         for name in names:
             with self.subTest(page=name), warnings.catch_warnings():
@@ -545,3 +545,81 @@ class SeedRolesErrorTests(TestCase):
                 call_command("seed_roles", stdout=StringIO())
         self.assertIn("sales.view_custmer", str(ctx.exception))
         self.assertIn("Broken role", str(ctx.exception))
+
+
+# ---------------------------------------------------------------------------
+# Notifications
+# ---------------------------------------------------------------------------
+
+from .models import Notification  # noqa: E402
+from .notifications import notify  # noqa: E402
+
+
+class NotificationTests(TestCase):
+    def setUp(self):
+        self.ann = User.objects.create_user("ann", password="x")  # no role, no keys
+        self.bob = User.objects.create_user("bob", password="x")
+        self.client.login(username="ann", password="x")
+        self.list = reverse("core:notification_list")
+
+    def open(self, notification):
+        return self.client.post(reverse("core:notification_open", args=[notification.pk]))
+
+    def test_everyone_sees_only_their_own_messages_and_count(self):
+        notify(self.ann, "For Ann")
+        notify(self.ann, "Also for Ann")
+        notify(self.bob, "For Bob")
+        page = self.client.get(self.list)
+        self.assertContains(page, "For Ann")
+        self.assertNotContains(page, "For Bob")
+        self.assertContains(page, "Notifications, 2 unread")
+
+    def test_no_number_on_the_bell_when_all_is_read(self):
+        self.assertNotContains(self.client.get(self.list), "unread")
+
+    def test_opening_marks_it_read_and_goes_to_the_page(self):
+        message = notify(self.ann, "Hi", reverse("hrd:my_leave"))
+        other = notify(self.ann, "Later")
+        self.assertFalse(message.is_read)
+        self.assertRedirects(self.open(message), reverse("hrd:my_leave"))
+        message.refresh_from_db()
+        other.refresh_from_db()
+        self.assertEqual((message.is_read, other.is_read), (True, False))
+        self.assertContains(self.client.get(self.list), "Notifications, 1 unread")
+        first_time = message.read_at
+        self.open(message)
+        message.refresh_from_db()
+        self.assertEqual(message.read_at, first_time)
+
+    def test_a_message_without_a_page_returns_to_the_list(self):
+        self.assertRedirects(self.open(notify(self.ann, "Hi")), self.list)
+
+    def test_someone_elses_message_is_a_404_and_stays_unread(self):
+        message = notify(self.bob, "For Bob")
+        self.assertEqual(self.open(message).status_code, 404)
+        message.refresh_from_db()
+        self.assertFalse(message.is_read)
+
+    def test_mark_all_as_read_touches_only_your_own(self):
+        for user in (self.ann, self.ann, self.bob):
+            notify(user, "Hi")
+        self.client.post(reverse("core:notification_read_all"))
+        self.assertEqual(self.ann.notifications.filter(read_at__isnull=True).count(), 0)
+        self.assertEqual(self.bob.notifications.filter(read_at__isnull=True).count(), 1)
+
+    def test_login_needed_and_changes_are_post_only(self):
+        message = notify(self.ann, "Hi")
+        urls = [reverse("core:notification_open", args=[message.pk]), reverse("core:notification_read_all")]
+        for url in urls:
+            self.assertEqual(self.client.get(url).status_code, 405)
+        self.client.logout()
+        for url in urls:
+            self.assertIn("/accounts/login/", self.client.post(url).url)
+        self.assertIn("/accounts/login/", self.client.get(self.list).url)
+        message.refresh_from_db()
+        self.assertFalse(message.is_read)
+
+    def test_nobody_to_tell_and_very_long_text_are_no_problem(self):
+        self.assertIsNone(notify(None, "Hi"))
+        self.assertEqual(Notification.objects.count(), 0)
+        self.assertEqual(len(notify(self.ann, "x" * 500).text), 200)
