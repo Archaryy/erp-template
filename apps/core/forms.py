@@ -3,14 +3,20 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import Group, User
 from django.core.files.uploadedfile import UploadedFile
 
-from . import branding
+from . import branding, modules
 from .models import CompanyProfile, TemporaryPassword
 
 
 class CompanyProfileForm(forms.ModelForm):
+    modules_on = forms.MultipleChoiceField(
+        choices=[(key, m.label) for key, m in modules.MODULES.items()],
+        widget=forms.CheckboxSelectMultiple, required=False, label="Modules in use",
+        help_text="A module that is off disappears for everyone. Its data is kept for when you turn it back on.",
+    )
+
     class Meta:
         model = CompanyProfile
-        fields = ["name", "currency", "timezone", "fiscal_year_start_month", "allow_self_approval", "logo", "brand_colour"]
+        fields = ["name", "currency", "timezone", "fiscal_year_start_month", "allow_self_approval", "modules_on", "logo", "brand_colour"]
         widgets = {
             "logo": forms.ClearableFileInput(attrs={"accept": ".png,.jpg,.jpeg"}),
             "brand_colour": forms.TextInput(attrs={"placeholder": "#1e3a8a"}),
@@ -21,6 +27,22 @@ class CompanyProfileForm(forms.ModelForm):
         if isinstance(logo, UploadedFile):  # only a new upload; the stored one was checked before
             branding.check_logo(logo)
         return logo
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        on = modules.switches(self.instance)
+        self.fields["modules_on"].initial = [key for key, is_on in on.items() if is_on]
+
+    def clean_modules_on(self):
+        on_keys = self.cleaned_data["modules_on"]
+        for problem in modules.problems(on_keys):
+            raise forms.ValidationError(problem)
+        return on_keys
+
+    def save(self, commit=True):
+        on_keys = self.cleaned_data["modules_on"]
+        self.instance.modules_off = [key for key in modules.MODULES if key not in on_keys]
+        return super().save(commit=commit)
 
     def clean_brand_colour(self):
         return self.cleaned_data["brand_colour"].strip().lower()

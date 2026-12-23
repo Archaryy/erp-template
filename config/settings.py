@@ -49,6 +49,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'apps.core.middleware.CurrentUserMiddleware',
     'apps.core.passwords.TemporaryPasswordMiddleware',  # temporary password? choose your own first
+    'apps.core.modules.ModuleSwitchMiddleware',  # pages of a switched-off module are 404
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]

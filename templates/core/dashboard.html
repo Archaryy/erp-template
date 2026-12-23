@@ -4,7 +4,7 @@
 {% block content %}
 <h1 class="text-2xl font-bold mb-4">Welcome, {{ user.get_username }}</h1>
 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-  {% if perms.core.access_hrd %}
+  {% if modules.hrd and perms.core.access_hrd %}
   <a href="{% url 'hrd:employee_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
     <div class="font-bold mb-2">HRD</div>
     {% if hrd_stats %}
@@ -23,7 +23,7 @@
     {% endif %}
   </a>
   {% endif %}
-  {% if perms.core.access_sales %}
+  {% if modules.sales and perms.core.access_sales %}
   {% if perms.sales.view_customer %}
   <a href="{% url 'sales:customer_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
     <div class="font-bold mb-2">Sales</div>
@@ -58,7 +58,7 @@
   <div class="bg-white p-6 rounded shadow">Sales (coming soon)</div>
   {% endif %}
   {% endif %}
-  {% if perms.core.access_marketing %}
+  {% if modules.marketing and perms.core.access_marketing %}
     {% if perms.marketing.view_campaign %}
     <a href="{% url 'marketing:campaign_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
       <div class="font-bold mb-2">Marketing</div>
@@ -78,7 +78,8 @@
     {% endif %}
   {% endif %}
 </div>
-{% if not perms.core.access_hrd and not perms.core.access_sales and not perms.core.access_marketing %}
-<p class="text-gray-500">Your role has no module access. Use <strong>My leave</strong> and <strong>My profile</strong> in the top bar.</p>
+{% if not modules.hrd or not perms.core.access_hrd %}{% if not modules.sales or not perms.core.access_sales %}{% if not modules.marketing or not perms.core.access_marketing %}
+<p class="text-gray-500">There is no module for you here.{% if modules.hrd %} Use <strong>My leave</strong> and <strong>My profile</strong> in the top bar.{% endif %}</p>
+{% endif %}{% endif %}
 {% endif %}
 {% endblock %}

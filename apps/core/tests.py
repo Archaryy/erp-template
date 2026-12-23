@@ -1096,7 +1096,8 @@ class BrandingTests(TestCase):
         self.client.login(username="boss", password="x")
 
     def save(self, logo=None, colour="", **extra):
-        data = {"name": "Acme", "currency": "USD", "timezone": "UTC", "fiscal_year_start_month": 1, "brand_colour": colour}
+        data = {"name": "Acme", "currency": "USD", "timezone": "UTC", "fiscal_year_start_month": 1, "brand_colour": colour,
+                "modules_on": ["hrd", "sales", "marketing"]}
         if logo is not None:
             data["logo"] = logo
         data.update(extra)
@@ -1189,3 +1190,128 @@ class BrandingTests(TestCase):
         customer = Customer.objects.create(name="Globex", owner=self.boss)
         quote = Quote.objects.create(customer=customer, owner=self.boss)
         self.assertContains(self.client.get(reverse("sales:quote_detail", args=[quote.pk])), self.logo_url(), count=2)  # bar + document
+
+
+from django.urls import get_resolver  # noqa: E402
+
+from apps.marketing.models import Campaign  # noqa: E402
+from apps.sales.models import Lead  # noqa: E402
+
+from . import modules  # noqa: E402
+
+
+class ModuleSwitchTests(TestCase):
+    """Company settings choose the modules in use. A module that is off is gone for everyone."""
+
+    def setUp(self):
+        self.media = tempfile.mkdtemp()
+        media_override = override_settings(MEDIA_ROOT=self.media)
+        media_override.enable()
+        self.addCleanup(shutil.rmtree, self.media, ignore_errors=True)
+        self.addCleanup(media_override.disable)
+        self.boss = User.objects.create_superuser("boss", password="x")
+        self.client.login(username="boss", password="x")
+
+    def turn_off(self, *keys):
+        company = CompanyProfile.load()
+        company.modules_off = list(keys)
+        company.save()
+
+    def save_settings(self, on):
+        return self.client.post(reverse("core:company_settings"), {
+            "name": "Acme", "currency": "USD", "timezone": "UTC", "fiscal_year_start_month": 1,
+            "brand_colour": "", "modules_on": on,
+        })
+
+    def status(self, url):
+        return self.client.get(url).status_code
+
+    def test_all_modules_are_on_until_someone_turns_one_off(self):
+        self.assertEqual(modules.switches(), {"hrd": True, "sales": True, "marketing": True})
+        page = self.client.get(reverse("core:company_settings"))
+        for key in ("hrd", "sales", "marketing"):
+            self.assertContains(page, f'value="{key}" id="id_modules_on_', html=False)
+        self.assertEqual(page.content.decode().count('name="modules_on"'), 3)
+        self.assertEqual(page.content.decode().count(" checked"), 3)  # all three ticked
+
+    def test_turning_marketing_off_and_back_on(self):
+        campaign = Campaign.objects.create(name="Spring", status="active", start_date=date(2026, 3, 1))
+        self.assertEqual(self.save_settings(["hrd", "sales"]).status_code, 302)
+        self.assertEqual(CompanyProfile.load().modules_off, ["marketing"])
+        self.assertTrue(AuditLog.objects.filter(model_name="CompanyProfile", changes__has_key="modules_off").exists())
+        self.assertEqual(self.status(reverse("marketing:campaign_list")), 404)
+        self.assertEqual(self.status(reverse("marketing:campaign_detail", args=[campaign.pk])), 404)
+        self.save_settings(["hrd", "sales", "marketing"])
+        self.assertContains(self.client.get(reverse("marketing:campaign_detail", args=[campaign.pk])), "Spring")  # data kept
+
+    def test_marketing_cannot_run_without_sales(self):
+        response = self.save_settings(["hrd", "marketing"])
+        self.assertContains(response, "Marketing needs Sales")
+        self.assertEqual(CompanyProfile.load().modules_off, [])  # nothing saved
+
+    def test_core_works_with_every_module_off(self):
+        self.assertEqual(self.save_settings([]).status_code, 302)
+        for name in ("core:dashboard", "core:user_list", "core:company_settings", "core:audit_list", "core:notification_list"):
+            self.assertEqual(self.status(reverse(name)), 200, name)
+        self.assertContains(self.client.get(reverse("core:dashboard")), "There is no module for you here.")
+
+    def test_every_page_of_an_off_module_is_404_even_for_a_superuser(self):
+        self.turn_off("hrd", "sales", "marketing")
+        for name in ("hrd:employee_list", "hrd:my_leave", "hrd:payslip_list", "sales:customer_list",
+                     "sales:opportunity_board", "sales:invoice_list", "marketing:campaign_list"):
+            self.assertEqual(self.status(reverse(name)), 404, name)
+
+    def test_public_enquiry_form_closes_with_marketing(self):
+        campaign = Campaign.objects.create(name="Spring", status="active", start_date=date(2026, 3, 1), capture_enabled=True)
+        url = reverse("capture:form", args=[campaign.capture_token])
+        self.client.logout()
+        self.assertEqual(self.status(url), 200)
+        self.turn_off("marketing")
+        self.assertEqual(self.status(url), 404)
+        self.assertEqual(self.client.post(url, {"first_name": "Bot"}).status_code, 404)
+
+    def test_menus_and_dashboard_follow_the_switches(self):
+        dashboard = self.client.get(reverse("core:dashboard"))
+        self.assertContains(dashboard, reverse("hrd:my_leave"))
+        self.assertContains(dashboard, reverse("sales:customer_list"))
+        self.turn_off("hrd", "marketing")
+        dashboard = self.client.get(reverse("core:dashboard"))
+        self.assertNotContains(dashboard, reverse("hrd:my_leave"))  # top bar
+        self.assertNotContains(dashboard, reverse("hrd:employee_list"))  # card
+        self.assertNotContains(dashboard, reverse("marketing:campaign_list"))
+        self.assertContains(dashboard, reverse("sales:customer_list"))
+        self.assertNotIn("hrd_stats", dashboard.context)
+        self.assertNotContains(self.client.get(reverse("core:user_list")), "<th class=\"p-3\">Employee</th>", html=False)
+
+    def test_imports_and_files_of_an_off_module_are_404(self):
+        dept = Department.objects.create(name="Ops")
+        emp = Employee.objects.create(
+            employee_number="E1", first_name="Ann", last_name="Lee", email="ann@example.com",
+            department=dept, position=Position.objects.create(title="Clerk", department=dept), hire_date=date(2024, 1, 1),
+        )
+        file = Attachment.objects.create(record=emp, file=SimpleUploadedFile("a.pdf", PDF), original_name="a.pdf", size=len(PDF))
+        self.assertEqual(self.status(reverse("core:attachment_download", args=[file.pk])), 200)
+        self.assertEqual(self.status(reverse("core:csv_import", args=["employees"])), 200)
+        self.turn_off("hrd")
+        self.assertEqual(self.status(reverse("core:attachment_download", args=[file.pk])), 404)
+        self.assertEqual(self.status(reverse("core:csv_import", args=["employees"])), 404)
+        self.assertEqual(self.status(reverse("core:csv_import", args=["customers"])), 200)  # Sales is still on
+
+    def test_lead_form_drops_campaigns_without_marketing_but_keeps_a_stored_one(self):
+        campaign = Campaign.objects.create(name="Spring", status="active", start_date=date(2026, 3, 1))
+        lead = Lead.objects.create(first_name="Jo", last_name="Lee", campaign=campaign, owner=self.boss)
+        self.assertContains(self.client.get(reverse("sales:lead_create")), 'name="campaign"')
+        self.turn_off("marketing")
+        self.assertNotContains(self.client.get(reverse("sales:lead_create")), 'name="campaign"')
+        self.client.post(reverse("sales:lead_edit", args=[lead.pk]), {
+            "first_name": "Jo", "last_name": "Lee", "company": "", "email": "", "phone": "",
+            "source": "other", "status": "new", "notes": "", "owner": self.boss.pk,
+        })
+        lead.refresh_from_db()
+        self.assertEqual(lead.campaign, campaign)
+
+    def test_every_module_url_namespace_has_a_switch(self):
+        """A new module must be added to MODULES, or its pages would ignore the switch."""
+        namespaces = set(get_resolver().namespace_dict) - {"core", "admin"}
+        switched = {ns for m in modules.MODULES.values() for ns in m.namespaces}
+        self.assertEqual(namespaces - switched, set())

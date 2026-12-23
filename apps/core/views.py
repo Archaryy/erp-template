@@ -9,7 +9,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from .forms import CompanyProfileForm, UserCreateForm, UserEditForm
-from . import attachments, branding, passwords
+from . import attachments, branding, modules, passwords
 from .models import Attachment, AuditLog, CompanyProfile
 from datetime import date
 from django.views.decorators.http import require_POST
@@ -26,7 +26,8 @@ def manage_users_required(view):
 @login_required
 def dashboard(request):
     context = {}
-    if request.user.has_perm("hrd.view_employee"):
+    on = modules.switches()  # a switched-off module gets no card and costs no queries
+    if on["hrd"] and request.user.has_perm("hrd.view_employee"):
         # Imported here so the core app doesn't depend on HRD at load time.
         from apps.hrd.models import Employee, LeaveRequest
 
@@ -62,7 +63,7 @@ def dashboard(request):
             context["hrd_stats"]["draft_payslips"] = Payslip.objects.filter(status=Payslip.Status.DRAFT).count()
         context["hrd_stats"]["out_names"] = [l.employee.full_name for l in out_today[:5]]
         context["hrd_stats"]["out_more"] = max(len(out_today) - 5, 0)
-    if request.user.has_perm("sales.view_customer"):
+    if on["sales"] and request.user.has_perm("sales.view_customer"):
         from apps.sales.models import Customer
         from apps.sales.rules import visible_customers
 
@@ -72,7 +73,7 @@ def dashboard(request):
             "prospects": customers.filter(status=Customer.Status.PROSPECT).count(),
             "all": request.user.has_perm("sales.view_all_customer"),
         }
-    if request.user.has_perm("sales.view_opportunity"):
+    if on["sales"] and request.user.has_perm("sales.view_opportunity"):
         from django.db.models import Sum
 
         from apps.sales.models import Opportunity
@@ -99,13 +100,13 @@ def dashboard(request):
         for s in stages:
             s["pct"] = round(s["value"] * 100 / biggest) if biggest else 0
         sales["stages"] = stages
-    if request.user.has_perm("sales.view_quote"):
+    if on["sales"] and request.user.has_perm("sales.view_quote"):
         from apps.sales.models import Quote
         from apps.sales.rules import visible_quotes
 
         sales = context.setdefault("sales_stats", {})
         sales["quotes_waiting"] = visible_quotes(request.user).filter(status=Quote.Status.SENT).count()
-    if request.user.has_perm("sales.view_invoice"):
+    if on["sales"] and request.user.has_perm("sales.view_invoice"):
         from django.db.models import Sum
 
         from apps.sales.models import Invoice, Payment
@@ -127,7 +128,7 @@ def dashboard(request):
             "overdue_count": overdue.count(),
             "overdue": still_owed(overdue),
         }
-    if request.user.has_perm("marketing.view_campaign"):
+    if on["marketing"] and request.user.has_perm("marketing.view_campaign"):
         from datetime import timedelta
 
         from apps.marketing.models import Campaign, ContentItem
@@ -280,6 +281,7 @@ def _record(content_type, object_id):
     model = content_type.model_class()
     if model is None or attachments.rule_for(model) is None:
         raise Http404
+    modules.require(model._meta.app_label)  # files of a switched-off module are hidden too
     return get_object_or_404(model, pk=object_id)
 
 
@@ -345,6 +347,7 @@ def csv_import(request, key):
     importer = csv_tools.importer_for(key)
     if importer is None:
         raise Http404
+    modules.require(importer.permission.split(".")[0])  # "hrd.add_employee" belongs to HRD
     if not request.user.has_perm(importer.permission):
         raise PermissionDenied
     if request.GET.get("template"):

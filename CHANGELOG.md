@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Module switches:** Company settings has "Modules in use", with HRD, Sales and Marketing ticked by default. A module that is off disappears from the top bar and the dashboard, and all its pages, imports and attached files answer "not found" for everyone, including admins. The public enquiry form closes with Marketing. Data is kept, so turning a module back on brings it all back. Marketing needs Sales, because its enquiries become Sales leads. Run `migrate` after updating.
 - **Branding:** Company settings now take a logo (PNG or JPEG, up to 1 MB) and a top bar colour. The logo shows in the top bar, on the login page and on printed quotes, invoices and payslips. A colour too light for the white top bar text is refused. SVG logos are refused because they can carry scripts. Run `migrate` after updating; the logo is stored in `media/branding/`.
 - **First-login password change:** a login made by an admin (Users page) or by HR (with a new employee) gets a temporary password. The person must choose their own before they can open anything else. Admins can also tick "Make them choose a new password at next login" when editing a user. Run `migrate` after updating.
 - **Role changes from the employee page:** HR roles that can create logins can now change an employee's role from their page. They cannot give or take away admin roles, or change their own. The person gets a notification.

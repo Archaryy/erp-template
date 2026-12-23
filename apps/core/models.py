@@ -42,6 +42,7 @@ class CompanyProfile(models.Model):
         upload_to=branding.logo_path, blank=True,
         help_text="PNG or JPEG, up to 1 MB. Shown in the top bar, on the login page and on printed documents.",
     )
+    modules_off = models.JSONField(default=list, blank=True, help_text="Keys of switched-off modules, e.g. [\"marketing\"].")
     brand_colour = models.CharField(
         max_length=7, blank=True, validators=[branding.validate_brand_colour],
         help_text="Top bar colour, e.g. #1e3a8a. Must be dark enough for white text. Leave empty for the default.",

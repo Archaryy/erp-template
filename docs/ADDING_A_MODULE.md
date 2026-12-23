@@ -15,6 +15,8 @@ In `apps/inventory/apps.py` set `name = "apps.inventory"`. Then register it in `
 path("inventory/", include("apps.inventory.urls")),
 ```
 
+Give its `urls.py` an `app_name = "inventory"` and add the module to `MODULES` in `apps/core/modules.py`, so it gets an on/off switch in Company settings. A test fails until you do. When it is off, every page under that `app_name` answers 404.
+
 ## 2. Models, then migrate
 
 Write models in `models.py`, then `python manage.py makemigrations inventory` and `python manage.py migrate`. Django creates four keys per model automatically (`add_`, `change_`, `delete_`, `view_`). If some people should see only their own records, add a custom key to the model's `Meta.permissions`, for example `("view_all_item", "Can see every item, not only their own")`.
@@ -64,7 +66,7 @@ For a "Download CSV" button, return `csv_tools.export(name, columns, queryset)` 
 
 ## 8. Dashboard card
 
-Add a block for the module in `apps/core/views.py` (`dashboard`) guarded by `request.user.has_perm("inventory.view_item")`, and a card in `templates/core/dashboard.html`.
+Add a block for the module in `apps/core/views.py` (`dashboard`) guarded by `on["inventory"] and request.user.has_perm("inventory.view_item")`, and a card in `templates/core/dashboard.html` inside `{% if modules.inventory %}`.
 
 ## 9. Tests
 
@@ -77,6 +79,7 @@ Extend `apps/core/management/commands/seed_demo.py` so a new clone has something
 ## Checklist
 
 - [ ] `INSTALLED_APPS` and `config/urls.py`
+- [ ] An entry in `MODULES` (`apps/core/modules.py`)
 - [ ] Models + migration
 - [ ] `access_inventory` key
 - [ ] Roles in `seed_roles.py`

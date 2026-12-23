@@ -1,7 +1,9 @@
+from . import modules
 from .models import CompanyProfile
 
 def company(request):
-    return {"company": CompanyProfile.load()}
+    company = CompanyProfile.load()
+    return {"company": company, "modules": modules.switches(company)}
 
 
 def notifications(request):

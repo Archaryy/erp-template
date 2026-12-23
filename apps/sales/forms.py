@@ -7,6 +7,7 @@ from django.forms import inlineformset_factory
 
 from .models import Contact, Customer, Lead, Opportunity, Payment, Product, Quote, QuoteLine
 from .rules import visible_customers, visible_opportunities
+from apps.core import modules
 from apps.marketing.models import Campaign
 
 def owner_choices(current_owner_id=None):
@@ -82,9 +83,13 @@ class LeadForm(OwnedForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Finished campaigns aren't offered for new leads (the current one stays).
-        self.fields["campaign"].queryset = Campaign.objects.filter(
-            ~Q(status=Campaign.Status.COMPLETED) | Q(pk=self.instance.campaign_id))        # "Converted" is set only by the Convert action, never by hand.
+        if modules.is_on("marketing"):
+            # Finished campaigns aren't offered for new leads (the current one stays).
+            self.fields["campaign"].queryset = Campaign.objects.filter(
+                ~Q(status=Campaign.Status.COMPLETED) | Q(pk=self.instance.campaign_id))
+        else:
+            del self.fields["campaign"]  # no Marketing, no campaigns to pick (a stored one is kept)
+        # "Converted" is set only by the Convert action, never by hand.
         self.fields["status"].choices = [
             choice for choice in Lead.Status.choices if choice[0] != Lead.Status.CONVERTED
         ]
