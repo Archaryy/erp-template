@@ -1,3 +1,5 @@
+import os
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.models import User
@@ -7,7 +9,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from .forms import CompanyProfileForm, UserCreateForm, UserEditForm
-from . import attachments, passwords
+from . import attachments, branding, passwords
 from .models import Attachment, AuditLog, CompanyProfile
 from datetime import date
 from django.views.decorators.http import require_POST
@@ -160,12 +162,28 @@ def hrd_home(request):
 @manage_users_required
 def company_settings(request):
     company = CompanyProfile.load()
-    form = CompanyProfileForm(request.POST or None, instance=company)
+    form = CompanyProfileForm(request.POST or None, request.FILES or None, instance=company)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        branding.save_settings(form)
         messages.success(request, "Company settings saved.")
         return redirect("core:company_settings")
     return render(request, "core/company_settings.html", {"form": form})
+
+
+def company_logo(request, name):
+    """The logo, for anyone (the login page shows it too). Nothing secret: it is the company's public face.
+    Only the current logo's name works, so an old link never shows a newer file."""
+    company = CompanyProfile.load()
+    if not company.logo or name != company.logo_filename:
+        raise Http404
+    extension = os.path.splitext(company.logo.name)[1].lower()
+    try:
+        response = FileResponse(company.logo.open("rb"), content_type=branding.LOGO_TYPES.get(extension, "application/octet-stream"))
+    except FileNotFoundError:
+        raise Http404
+    # The name changes on every upload and pages link to it by name, so browsers may keep it a day.
+    response["Cache-Control"] = "public, max-age=86400"
+    return response
 
 
 @manage_users_required

@@ -46,7 +46,8 @@ class TemporaryPasswordMiddleware:
 
     def __call__(self, request):
         allowed = {reverse(name) for name in ALLOWED_URL_NAMES}
-        if request.path not in allowed and must_change(request.user):
+        logo_prefix = reverse("core:company_logo", args=["-"])[:-1]  # the logo shows on the password page
+        if request.path not in allowed and not request.path.startswith(logo_prefix) and must_change(request.user):
             target = reverse("password_change")
             if request.headers.get("HX-Request"):
                 # An htmx click: tell htmx to load the page, rather than swapping it into a box.

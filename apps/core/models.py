@@ -7,6 +7,8 @@ from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 
+from . import branding
+
 
 class ModuleAccess(models.Model):
     """Holds permissions only. It never creates a database table."""
@@ -36,7 +38,19 @@ class CompanyProfile(models.Model):
         default=False,
         help_text="Let approvers approve their own leave (for very small companies).",
     )
+    logo = models.FileField(
+        upload_to=branding.logo_path, blank=True,
+        help_text="PNG or JPEG, up to 1 MB. Shown in the top bar, on the login page and on printed documents.",
+    )
+    brand_colour = models.CharField(
+        max_length=7, blank=True, validators=[branding.validate_brand_colour],
+        help_text="Top bar colour, e.g. #1e3a8a. Must be dark enough for white text. Leave empty for the default.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def logo_filename(self):
+        return os.path.basename(self.logo.name) if self.logo else ""
 
     def save(self, *args, **kwargs):
         self.pk = 1  # always the same single row

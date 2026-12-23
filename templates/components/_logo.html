@@ -1,0 +1,1 @@
+{% comment %}The company logo, if there is one. Pass height, e.g. {% include "components/_logo.html" with height="2rem" %}{% endcomment %}{% if company.logo %}<img src="{% url 'core:company_logo' company.logo_filename %}" alt="{{ company.name }} logo" style="height: {{ height|default:'2rem' }}; width: auto; max-width: 12rem; object-fit: contain">{% endif %}

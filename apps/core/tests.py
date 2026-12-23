@@ -1074,3 +1074,118 @@ class ConfirmDialogTests(TestCase):
         from django.conf import settings
         for path in Path(settings.BASE_DIR, "templates").rglob("*.html"):
             self.assertNotIn("return confirm(", path.read_text(encoding="utf-8"), path)
+
+
+from django.core.exceptions import ValidationError  # noqa: E402
+
+from . import branding  # noqa: E402
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
+
+
+class BrandingTests(TestCase):
+    """A logo and a top bar colour in Company settings."""
+
+    def setUp(self):
+        self.media = tempfile.mkdtemp()  # a fresh folder per test, never the real media folder
+        media_override = override_settings(MEDIA_ROOT=self.media)
+        media_override.enable()
+        self.addCleanup(shutil.rmtree, self.media, ignore_errors=True)
+        self.addCleanup(media_override.disable)
+        self.boss = User.objects.create_superuser("boss", password="x")
+        self.client.login(username="boss", password="x")
+
+    def save(self, logo=None, colour="", **extra):
+        data = {"name": "Acme", "currency": "USD", "timezone": "UTC", "fiscal_year_start_month": 1, "brand_colour": colour}
+        if logo is not None:
+            data["logo"] = logo
+        data.update(extra)
+        with self.captureOnCommitCallbacks(execute=True):  # run the "delete the old file" step
+            return self.client.post(reverse("core:company_settings"), data)
+
+    def png(self, name="logo.png", content=PNG):
+        return SimpleUploadedFile(name, content, content_type="image/png")
+
+    def logo_url(self):
+        return reverse("core:company_logo", args=[CompanyProfile.load().logo_filename])
+
+    def test_logo_shows_everywhere_and_is_served_to_anyone(self):
+        self.assertEqual(self.save(self.png()).status_code, 302)
+        url = self.logo_url()
+        self.assertContains(self.client.get(reverse("core:dashboard")), url)
+        self.client.logout()
+        self.assertContains(self.client.get(reverse("login")), url)  # login page too
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/png")
+        self.assertEqual(b"".join(response.streaming_content), PNG)
+
+    def test_a_new_logo_replaces_the_old_file(self):
+        self.save(self.png())
+        old_url, old_name = self.logo_url(), CompanyProfile.load().logo.name
+        self.save(self.png("new.png"))
+        self.assertFalse(os.path.exists(os.path.join(self.media, old_name)))  # removed from disk
+        self.assertEqual(self.client.get(old_url).status_code, 404)  # an old link shows nothing
+        self.assertEqual(self.client.get(self.logo_url()).status_code, 200)
+
+    def test_removing_the_logo(self):
+        self.save(self.png())
+        name = CompanyProfile.load().logo.name
+        self.save(**{"logo-clear": "on"})
+        self.assertFalse(CompanyProfile.load().logo)
+        self.assertFalse(os.path.exists(os.path.join(self.media, name)))
+        self.assertNotContains(self.client.get(reverse("core:dashboard")), "/branding/logo/")
+
+    def test_saving_other_settings_keeps_the_logo(self):
+        self.save(self.png())
+        name = CompanyProfile.load().logo.name
+        self.save(colour="#1e3a8a")
+        self.assertEqual(CompanyProfile.load().logo.name, name)
+        self.assertTrue(os.path.exists(os.path.join(self.media, name)))
+
+    def test_only_real_png_or_jpeg_under_1_mb(self):
+        svg = SimpleUploadedFile("logo.svg", b"<svg onload='alert(1)'></svg>", content_type="image/svg+xml")
+        self.assertContains(self.save(svg), "must be a PNG or JPEG")
+        self.assertContains(self.save(self.png(content=b"<html>not an image</html>")), "not really a png")
+        jpeg = SimpleUploadedFile("logo.JPG", b"\xff\xd8\xff\xe0" + b"\x00" * 20, content_type="image/jpeg")
+        self.assertEqual(self.save(jpeg).status_code, 302)  # upper-case extension is fine
+        with mock.patch.object(branding, "LOGO_MAX_BYTES", len(PNG) - 1):
+            self.assertContains(self.save(self.png("big.png")), "too big")
+        self.assertTrue(CompanyProfile.load().logo.name.endswith(".jpg"))  # the refused files changed nothing
+
+    def test_top_bar_colour(self):
+        self.save(colour="#1E3A8A")
+        self.assertEqual(CompanyProfile.load().brand_colour, "#1e3a8a")
+        self.assertContains(self.client.get(reverse("core:dashboard")), 'style="background-color: #1e3a8a"')
+        self.save(colour="")
+        self.assertNotContains(self.client.get(reverse("core:dashboard")), "background-color:")
+
+    def test_colours_white_text_cannot_be_read_on_are_refused(self):
+        self.assertContains(self.save(colour="#ffff00"), "too light")
+        self.assertContains(self.save(colour="red"), "Use the form #1e3a8a")
+        self.assertContains(self.save(colour="#12345g"), "Use the form #1e3a8a")
+        self.assertEqual(CompanyProfile.load().brand_colour, "")
+
+    def test_contrast_follows_the_accessibility_guideline(self):
+        self.assertAlmostEqual(branding.contrast_with_white("#000000"), 21)
+        self.assertAlmostEqual(branding.contrast_with_white("#ffffff"), 1)
+        branding.validate_brand_colour("#767676")  # 4.54: just dark enough
+        with self.assertRaises(ValidationError):
+            branding.validate_brand_colour("#777777")  # 4.48: just too light
+
+    def test_logo_loads_on_the_password_page_of_someone_with_a_temporary_password(self):
+        self.save(self.png())
+        ann = User.objects.create_user("ann", password="S3cure-pass-91")
+        TemporaryPassword.objects.create(user=ann)
+        self.client.login(username="ann", password="S3cure-pass-91")
+        self.assertEqual(self.client.get(self.logo_url()).status_code, 200)
+        self.assertEqual(self.client.get(reverse("core:dashboard")).status_code, 302)  # everything else still waits
+
+    def test_no_logo_means_404(self):
+        self.assertEqual(self.client.get(reverse("core:company_logo", args=["logo-x.png"])).status_code, 404)
+
+    def test_printed_documents_carry_the_logo(self):
+        self.save(self.png())
+        customer = Customer.objects.create(name="Globex", owner=self.boss)
+        quote = Quote.objects.create(customer=customer, owner=self.boss)
+        self.assertContains(self.client.get(reverse("sales:quote_detail", args=[quote.pk])), self.logo_url(), count=2)  # bar + document

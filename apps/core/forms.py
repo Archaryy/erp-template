@@ -1,14 +1,29 @@
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import Group, User
+from django.core.files.uploadedfile import UploadedFile
 
+from . import branding
 from .models import CompanyProfile, TemporaryPassword
 
 
 class CompanyProfileForm(forms.ModelForm):
     class Meta:
         model = CompanyProfile
-        fields = ["name", "currency", "timezone", "fiscal_year_start_month", "allow_self_approval"]
+        fields = ["name", "currency", "timezone", "fiscal_year_start_month", "allow_self_approval", "logo", "brand_colour"]
+        widgets = {
+            "logo": forms.ClearableFileInput(attrs={"accept": ".png,.jpg,.jpeg"}),
+            "brand_colour": forms.TextInput(attrs={"placeholder": "#1e3a8a"}),
+        }
+
+    def clean_logo(self):
+        logo = self.cleaned_data.get("logo")
+        if isinstance(logo, UploadedFile):  # only a new upload; the stored one was checked before
+            branding.check_logo(logo)
+        return logo
+
+    def clean_brand_colour(self):
+        return self.cleaned_data["brand_colour"].strip().lower()
 
 def role_field():
     return forms.ModelChoiceField(
