@@ -1065,3 +1065,48 @@ class PaymentReversalTests(SalesTestCase):
         self.login("cashier")
         self.assertEqual(self.client.get(reverse("sales:payment_reverse", args=[self.first.pk])).status_code, 405)
         self.assertEqual(Payment.objects.count(), 2)
+
+
+class CsvTests(SalesTestCase):
+    def rows(self, response):
+        from apps.core.tests import csv_rows
+        return csv_rows(response)
+
+    def test_customer_export_follows_the_row_rule_and_filters(self):
+        Customer.objects.create(name="=HYPERLINK(evil)", owner=self.rep1, status="active")
+        self.login("rep1")
+        rows = self.rows(self.client.get(reverse("sales:customer_list"), {"export": "csv"}))
+        self.assertEqual(rows[0][:2], ["name", "industry"])
+        self.assertEqual(sorted(r[0] for r in rows[1:]), ["'=HYPERLINK(evil)", "Acme Corp"])  # no Globex: not theirs
+        active = self.rows(self.client.get(reverse("sales:customer_list"), {"export": "csv", "status": "active"}))
+        self.assertEqual([r[0] for r in active[1:]], ["'=HYPERLINK(evil)"])
+        self.login("boss")
+        self.assertEqual(len(self.rows(self.client.get(reverse("sales:customer_list"), {"export": "csv"}))), 4)
+
+    def test_lead_export_only_your_own(self):
+        Lead.objects.create(first_name="Mine", last_name="L", owner=self.rep1)
+        Lead.objects.create(first_name="Theirs", last_name="L", owner=self.rep2)
+        self.login("rep1")
+        rows = self.rows(self.client.get(reverse("sales:lead_list"), {"export": "csv"}))
+        self.assertEqual([r[0] for r in rows[1:]], ["Mine"])
+
+    def test_imported_customers_belong_to_whoever_imports_them(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        url = reverse("core:csv_import", args=["customers"])
+        self.login("boss")  # a manager could assign owners on the form, but an import never does
+        text = "name,email,status,owner,website\nNewCo,a@b.com,Active customer,rep2,\nOldCo,,,,not a url"
+        page = self.client.post(url, {"file": SimpleUploadedFile("c.csv", text.encode())})
+        self.assertContains(page, "Enter a valid URL")
+        fixed = text.replace("not a url", "https://old.example.com")
+        self.assertContains(self.client.post(url, {"file": SimpleUploadedFile("c.csv", fixed.encode())}), "All 2 rows look fine")
+        self.client.post(url, {"confirm": "1"})
+        self.assertEqual(
+            set(Customer.objects.filter(name__in=["NewCo", "OldCo"]).values_list("name", "owner__username", "status")),
+            {("NewCo", "boss", "active"), ("OldCo", "boss", "prospect")},
+        )
+
+    def test_customer_import_needs_the_add_key(self):
+        self.make_user("viewer", ["view_customer"])
+        self.login("viewer")
+        self.assertEqual(self.client.get(reverse("core:csv_import", args=["customers"])).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("sales:customer_list")), "Import CSV")

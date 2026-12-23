@@ -3,11 +3,15 @@
 
 {% block content %}
 {% include "hrd/_subnav.html" %}
-<div class="flex items-center justify-between mb-4">
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
   <h1 class="text-2xl font-bold">Employees</h1>
-  {% if perms.hrd.add_employee %}
-  <a href="{% url 'hrd:employee_create' %}" class="btn btn-primary">Add employee</a>
-  {% endif %}
+  <div class="flex flex-wrap gap-2">
+    <a href="?{{ filters }}{% if filters %}&amp;{% endif %}export=csv" class="btn btn-secondary">Download CSV</a>
+    {% if perms.hrd.add_employee %}
+    <a href="{% url 'core:csv_import' 'employees' %}" class="btn btn-secondary">Import CSV</a>
+    <a href="{% url 'hrd:employee_create' %}" class="btn btn-primary">Add employee</a>
+    {% endif %}
+  </div>
 </div>
 
 <form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">

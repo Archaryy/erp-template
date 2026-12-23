@@ -58,6 +58,8 @@ To tell someone about an event, call `notify(user, "text", url)` from `apps/core
 
 To let people attach files to a model, call `attachments.allow(...)` in the same `ready()` (see the top of `apps/core/attachments.py`) and put `{% load attachment_tags %}{% attachments record %}` on its page. Downloads always go through a permission check.
 
+For a "Download CSV" button, return `csv_tools.export(name, columns, queryset)` from the list view when `?export=csv` is in the address, after the row rules and filters (see `employee_list`). For importing, subclass `csv_tools.Importer` (see `apps/hrd/imports.py`) and register it in `ready()`.
+
 ## 8. Dashboard card
 
 Add a block for the module in `apps/core/views.py` (`dashboard`) guarded by `request.user.has_perm("inventory.view_item")`, and a card in `templates/core/dashboard.html`.

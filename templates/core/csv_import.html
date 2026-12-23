@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ importer.title }}{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-bold mb-4">{{ importer.title }}</h1>
+
+{% if not checked %}
+<form method="post" enctype="multipart/form-data" class="bg-white p-6 rounded shadow max-w-lg">
+  {% csrf_token %}
+  {% if problem %}<div class="mb-4 p-3 rounded bg-red-100 text-red-800">{{ problem }}</div>{% endif %}
+  <p class="text-sm text-gray-600">A CSV file with one {{ noun }} per row, up to 1000 rows. Nothing is saved until you have seen the preview and confirmed.</p>
+  <p class="text-sm text-gray-600">Required columns: <strong>{{ importer.required|join:", " }}</strong>{% if importer.optional %}. Optional: {{ importer.optional|join:", " }}{% endif %}. Dates as 2026-12-31.</p>
+  <p class="text-sm"><a href="?template=1" class="text-blue-600 hover:underline">Download an empty template</a></p>
+  <p><input type="file" name="file" accept=".csv,text/csv" aria-label="CSV file"></p>
+  <div class="flex gap-3">
+    <button class="btn btn-primary">Preview</button>
+    <a href="{{ back_url }}" class="px-4 py-2 text-gray-600 hover:underline">Cancel</a>
+  </div>
+</form>
+{% else %}
+{% if bad %}
+<div class="mb-4 p-3 rounded bg-red-100 text-red-800">{{ bad }} of {{ checked|length }} row{{ checked|length|pluralize }} need fixing. Nothing has been saved. Fix the file and upload it again.</div>
+{% else %}
+<div class="mb-4 p-3 rounded bg-green-100 text-green-800">All {{ checked|length }} row{{ checked|length|pluralize }} look fine. Nothing is saved until you press Import.</div>
+{% endif %}
+<div class="flex flex-wrap gap-3 mb-4">
+  {% if not bad %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="confirm" value="1">
+    <button class="btn btn-primary">Import {{ checked|length }} row{{ checked|length|pluralize }}</button></form>
+  {% endif %}
+  <a href="{{ request.path }}" class="btn btn-secondary">Upload another file</a>
+  <a href="{{ back_url }}" class="px-4 py-2 text-gray-600 hover:underline">Cancel</a>
+</div>
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr><th class="p-3">Line</th>{% for c in columns %}<th class="p-3">{{ c }}</th>{% endfor %}<th class="p-3">Result</th></tr>
+  </thead>
+  <tbody>
+    {% for line in lines %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 text-gray-500">{{ line.number }}</td>
+      {% for value in line.values %}<td class="p-3">{{ value }}</td>{% endfor %}
+      <td class="p-3">{% if line.errors %}<ul class="text-red-800">{% for e in line.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% else %}<span class="badge badge-green">OK</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endblock %}

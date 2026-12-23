@@ -308,3 +308,51 @@ def attachment_delete(request, pk):
     attachments.delete_attachment(attachment)
     messages.success(request, f"Deleted {attachment.original_name}.")
     return redirect(attachments.back_url(record))
+
+
+@login_required
+def csv_import(request, key):
+    """Step 1: upload. Step 2: preview with errors per line. Step 3: confirm, and every row is saved or none."""
+    from django.db import transaction
+    from django.urls import reverse
+
+    from . import csv_tools
+
+    importer = csv_tools.importer_for(key)
+    if importer is None:
+        raise Http404
+    if not request.user.has_perm(importer.permission):
+        raise PermissionDenied
+    if request.GET.get("template"):
+        return csv_tools.template(importer)
+    session_key = f"csv_import_{key}"
+    context = {"importer": importer, "back_url": reverse(importer.back_url_name), "noun": key.rstrip("s")}
+    if request.method != "POST":
+        return render(request, "core/csv_import.html", context)
+
+    confirming = "confirm" in request.POST
+    source = request.session.get(session_key) if confirming else request.FILES.get("file")
+    if source is None:
+        context["problem"] = "Choose a CSV file first." if not confirming else "That preview expired. Upload the file again."
+        return render(request, "core/csv_import.html", context)
+    try:
+        text, rows = csv_tools.read(source, importer)
+    except csv_tools.CsvRefused as problem:
+        context["problem"] = str(problem)
+        return render(request, "core/csv_import.html", context)
+    checked = csv_tools.check(rows, importer, request.user)
+    bad = sum(1 for *_rest, errors in checked if errors)
+    if confirming and not bad:  # checked again: the database may have changed since the preview
+        with transaction.atomic():
+            for _number, _row, form, _errors in checked:
+                importer.save(form, request.user)
+        request.session.pop(session_key, None)
+        messages.success(request, f"Imported {len(checked)} row{'s' if len(checked) != 1 else ''}.")
+        return redirect(importer.back_url_name)
+    request.session[session_key] = text  # kept until Import is pressed; never saved as records before that
+    columns = importer.preview_columns()
+    context.update({
+        "checked": checked, "bad": bad, "columns": columns,
+        "lines": [{"number": n, "values": [row.get(c, "") for c in columns], "errors": errors} for n, row, _f, errors in checked],
+    })
+    return render(request, "core/csv_import.html", context)

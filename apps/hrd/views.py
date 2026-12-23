@@ -26,6 +26,7 @@ from .services import (
     delete_payslip, move_candidate, publish_payslip, unpublish_payslip,
 )
 from apps.core.models import CompanyProfile
+from apps.core import csv_tools
 from apps.core.notifications import notify
 from apps.core.pagination import keep_filters, paginate
 
@@ -110,6 +111,15 @@ def employee_list(request):
         employees = employees.filter(department_id=dept)
     if status in Employee.Status.values:
         employees = employees.filter(status=status)
+    if request.GET.get("export") == "csv":
+        # The same columns the import reads, so a file can go out to Excel and come back in.
+        return csv_tools.export("employees", [
+            ("employee_number", lambda e: e.employee_number), ("first_name", lambda e: e.first_name),
+            ("last_name", lambda e: e.last_name), ("email", lambda e: e.email), ("phone", lambda e: e.phone),
+            ("department", lambda e: e.department.name), ("position", lambda e: e.position.title),
+            ("manager", lambda e: e.manager.employee_number if e.manager else ""),
+            ("hire_date", lambda e: e.hire_date.isoformat()), ("status", lambda e: e.status),
+        ], employees.select_related("manager"))
     page = paginate(request, employees)
     return render(request, "hrd/employee_list.html", {
         "employees": page,
@@ -487,6 +497,12 @@ def attendance_month(request):
     q = request.GET.get("q", "").strip()
     department = request.GET.get("department", "")
     rows = month_rows(first, q, department)
+    if request.GET.get("export") == "csv":
+        return csv_tools.export(f"attendance-{first:%Y-%m}", [
+            ("employee_number", lambda r: r["employee"].employee_number), ("name", lambda r: r["employee"].full_name),
+            ("department", lambda r: r["employee"].department.name), ("days", lambda r: r["days"]),
+            ("hours", lambda r: r["hours"]), ("missing_check_out", lambda r: r["open"]),
+        ], rows)
     _last, next_first, previous_first = month_bounds(first)
     page = paginate(request, rows)
     extra = request.GET.copy()

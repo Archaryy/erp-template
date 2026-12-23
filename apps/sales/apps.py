@@ -5,7 +5,11 @@ class SalesConfig(AppConfig):
     verbose_name = "Sales"
 
     def ready(self):
-        from apps.core import audit
+        from apps.core import audit, csv_tools
+
+        from .imports import CustomerImport
+
+        csv_tools.register_import(CustomerImport())
 
         audit.register(
             self.get_model("Customer"),

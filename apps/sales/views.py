@@ -22,6 +22,7 @@ from .services import (
     InvoiceRefused, LeadNotConvertible, PaymentRefused, convert_lead, create_invoice,
     record_payment, reverse_payment, void_invoice,
 )
+from apps.core import csv_tools
 from apps.core.pagination import keep_filters, paginate
 
 def can_assign_owner(user):
@@ -39,6 +40,12 @@ def customer_list(request):
         )
     if status in Customer.Status.values:
         customers = customers.filter(status=status)
+    if request.GET.get("export") == "csv":  # same rows as the screen: your own customers, with the filters
+        return csv_tools.export("customers", [
+            ("name", lambda c: c.name), ("industry", lambda c: c.industry), ("email", lambda c: c.email),
+            ("phone", lambda c: c.phone), ("website", lambda c: c.website), ("address", lambda c: c.address),
+            ("status", lambda c: c.status), ("owner", lambda c: c.owner.username if c.owner else ""),
+        ], customers)
     page = paginate(request, customers)
     return render(request, "sales/customer_list.html", {
         "customers": page,
@@ -210,6 +217,13 @@ def lead_list(request):
         )
     if status in Lead.Status.values:
         leads = leads.filter(status=status)
+    if request.GET.get("export") == "csv":
+        return csv_tools.export("leads", [
+            ("first_name", lambda l: l.first_name), ("last_name", lambda l: l.last_name), ("company", lambda l: l.company),
+            ("email", lambda l: l.email), ("phone", lambda l: l.phone), ("source", lambda l: l.get_source_display()),
+            ("status", lambda l: l.get_status_display()), ("campaign", lambda l: l.campaign.name if l.campaign else ""),
+            ("owner", lambda l: l.owner.username if l.owner else ""), ("created", lambda l: l.created_at.date().isoformat()),
+        ], leads)
     page = paginate(request, leads)
     return render(request, "sales/lead_list.html", {
         "leads": page,

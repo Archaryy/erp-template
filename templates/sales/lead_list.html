@@ -3,11 +3,12 @@
 
 {% block content %}
 {% include "sales/_subnav.html" %}
-<div class="flex items-center justify-between mb-4">
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
   <h1 class="text-2xl font-bold">Leads</h1>
-  {% if perms.sales.add_lead %}
-  <a href="{% url 'sales:lead_create' %}" class="btn btn-primary">Add lead</a>
-  {% endif %}
+  <div class="flex flex-wrap gap-2">
+    <a href="?{{ filters }}{% if filters %}&amp;{% endif %}export=csv" class="btn btn-secondary">Download CSV</a>
+    {% if perms.sales.add_lead %}<a href="{% url 'sales:lead_create' %}" class="btn btn-primary">Add lead</a>{% endif %}
+  </div>
 </div>
 
 {% if not perms.sales.view_all_lead %}

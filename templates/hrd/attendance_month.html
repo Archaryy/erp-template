@@ -5,7 +5,8 @@
 {% include "hrd/_subnav.html" %}
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
   <h1 class="text-2xl font-bold">Attendance: {{ month|date:"F Y" }}</h1>
-  <div class="flex gap-2 print:hidden">
+  <div class="flex flex-wrap gap-2 print:hidden">
+    <a href="?{{ filters }}{% if filters %}&amp;{% endif %}export=csv" class="btn btn-secondary btn-sm">Download CSV</a>
     <a href="?month={{ previous_month|date:'Y-m' }}{% if extra %}&amp;{{ extra }}{% endif %}" class="btn btn-secondary btn-sm">&larr; {{ previous_month|date:"M Y" }}</a>
     <a href="?month={{ next_month|date:'Y-m' }}{% if extra %}&amp;{{ extra }}{% endif %}" class="btn btn-secondary btn-sm">{{ next_month|date:"M Y" }} &rarr;</a>
   </div>

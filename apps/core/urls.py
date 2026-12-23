@@ -17,5 +17,6 @@ urlpatterns = [
     path("attachments/add/<int:content_type_id>/<int:object_id>/", views.attachment_add, name="attachment_add"),
     path("attachments/<int:pk>/", views.attachment_download, name="attachment_download"),
     path("attachments/<int:pk>/delete/", views.attachment_delete, name="attachment_delete"),
+    path("import/<slug:key>/", views.csv_import, name="csv_import"),
     path("audit/", views.audit_list, name="audit_list"),
    ]

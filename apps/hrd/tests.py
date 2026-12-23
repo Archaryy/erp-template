@@ -1566,3 +1566,35 @@ class LeaveRequestNotificationTests(HrdTestCase):
     def test_a_refused_request_tells_nobody(self):
         self.ask("2026-03-05", "2026-03-03")
         self.assertEqual(self.told(), [])
+
+
+class CsvExportTests(AttendanceTestCase):
+    def rows(self, response):
+        from apps.core.tests import csv_rows
+        return csv_rows(response)
+
+    def test_employee_export_follows_the_filters_and_needs_the_key(self):
+        self.person("cy", "E3", status="resigned")
+        viewer = User.objects.create_user("viewer", password="x")
+        self.client.login(username="viewer", password="x")
+        self.assertEqual(self.client.get(reverse("hrd:employee_list"), {"export": "csv"}).status_code, 403)
+        viewer.user_permissions.add(Permission.objects.get(codename="view_employee"))
+        response = self.client.get(reverse("hrd:employee_list"), {"export": "csv", "status": "active"})
+        self.assertIn('filename="employees-', response["Content-Disposition"])
+        rows = self.rows(response)
+        self.assertEqual(rows[0][0], "employee_number")
+        self.assertEqual(sorted(r[0] for r in rows[1:]), ["E1", "E2"])
+        self.assertNotContains(self.client.get(reverse("hrd:employee_list")), "Import CSV")
+
+    def test_attendance_export_is_the_month_on_screen(self):
+        check_in(self.ann, now=self.at(8, day=14))
+        check_out(self.ann, now=self.at(16, 30, day=14))
+        check_in(self.ann, now=self.at(8, day=15))
+        Attendance.objects.create(employee=self.ann, work_date=date(2026, 11, 30), check_in=self.at(8, day=14))
+        viewer = User.objects.create_user("viewer", password="x")
+        viewer.user_permissions.add(Permission.objects.get(codename="view_all_attendance"))
+        self.client.login(username="viewer", password="x")
+        rows = self.rows(self.client.get(reverse("hrd:attendance_month"), {"month": "2026-12", "export": "csv"}))
+        self.assertEqual(rows[0], ["employee_number", "name", "department", "days", "hours", "missing_check_out"])
+        self.assertIn(["E1", "Ann Lee", "Ops", "2", "8.5", "1"], rows)
+        self.assertIn(["E2", "Bob Lee", "Ops", "0", "0", "0"], rows)

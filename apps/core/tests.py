@@ -811,3 +811,175 @@ class AttachmentTests(TestCase):
         call_command("seed_roles", verbosity=0)
         holders = set(Group.objects.filter(permissions__codename="change_employee").values_list("name", flat=True))
         self.assertEqual(holders, {"Super Admin", "HR Manager", "HR Staff"})
+
+
+# ---------------------------------------------------------------------------
+# CSV export and import
+# ---------------------------------------------------------------------------
+
+import csv as csv_module  # noqa: E402
+
+from django.utils.html import escape  # noqa: E402
+
+from . import csv_tools  # noqa: E402
+
+
+def csv_rows(response):
+    text = b"".join(response.streaming_content if response.streaming else [response.content]).decode("utf-8")
+    assert text.startswith("\ufeff"), "Excel needs the UTF-8 marker"
+    return list(csv_module.reader(text[1:].splitlines()))
+
+
+def upload(text, name="people.csv"):
+    return SimpleUploadedFile(name, text.encode("utf-8"))
+
+
+class CsvToolsTests(TestCase):
+    def setUp(self):
+        from apps.hrd.imports import EmployeeImport
+        self.importer = EmployeeImport()
+        self.header = ",".join(self.importer.required)
+
+    def read(self, text):
+        return csv_tools.read(upload(text), self.importer)[1]
+
+    def test_cells_that_excel_would_run_as_a_formula_are_made_harmless(self):
+        for text in ("=1+1", "+1", "-1", "@SUM(A1)", "\tx"):
+            self.assertEqual(csv_tools.safe_cell(text), "'" + text)
+        self.assertEqual((csv_tools.safe_cell("Ann"), csv_tools.safe_cell(None), csv_tools.safe_cell(3)), ("Ann", "", "3"))
+
+    def test_commas_semicolons_excel_marker_and_messy_headers_are_read(self):
+        row = "E1,Ann,Lee,ann@x.com,Ops,Clerk,2026-01-05"
+        expected = dict(zip(self.importer.required, row.split(",")))
+        self.assertEqual(self.read(self.header + "\n" + row + "\n\n"), [expected])
+        self.assertEqual(self.read("\ufeff" + self.header.replace(",", ";") + "\n" + row.replace(",", ";")), [expected])
+        messy = self.header.replace("first_name", " First Name ").upper()
+        self.assertEqual(self.read(messy + "\n" + row), [expected])
+
+    def test_whole_files_that_cannot_work_are_refused_with_a_reason(self):
+        cases = [
+            ("", "empty"),
+            (self.header + "\n", "no rows"),
+            ("employee_number,first_name\nE1,Ann", "missing: last_name"),
+            (self.header + ",shoe_size\nE1,Ann,Lee,a@x.com,Ops,Clerk,2026-01-05,42", "not known: shoe_size"),
+        ]
+        for text, message in cases:
+            with self.subTest(message=message), self.assertRaisesMessage(csv_tools.CsvRefused, message):
+                self.read(text)
+        with self.assertRaisesMessage(csv_tools.CsvRefused, "CSV UTF-8"):
+            csv_tools.read(SimpleUploadedFile("x.csv", "Müller".encode("cp1252")), self.importer)
+        with mock.patch.object(csv_tools, "MAX_ROWS", 2), self.assertRaisesMessage(csv_tools.CsvRefused, "more than 2 rows"):
+            self.read(self.header + "\n" + "\n".join(["E,A,L,a@x.com,O,C,2026-01-01"] * 3))
+        with mock.patch.object(csv_tools, "MAX_BYTES", 10), self.assertRaisesMessage(csv_tools.CsvRefused, "too big"):
+            self.read(self.header)
+
+    def test_dates_only_in_the_unambiguous_form_and_choices_by_value_or_label(self):
+        self.assertEqual(csv_tools.iso_date("2026-04-03"), date(2026, 4, 3))
+        self.assertIsNone(csv_tools.iso_date("03/04/2026"))
+        statuses = Employee.Status.choices
+        self.assertEqual(csv_tools.choice("On leave", statuses, "x"), "on_leave")
+        self.assertEqual(csv_tools.choice("ACTIVE", statuses, "x"), "active")
+        self.assertEqual(csv_tools.choice("", statuses, "probation"), "probation")
+
+
+class EmployeeImportTests(TestCase):
+    HEADER = "employee_number,first_name,last_name,email,department,position,hire_date,manager,status"
+
+    def setUp(self):
+        self.ops = Department.objects.create(name="Operations")
+        self.clerk = Position.objects.create(title="Clerk", department=self.ops)
+        self.boss_pos = Position.objects.create(title="Head", department=self.ops, is_managerial=True)
+        Position.objects.create(title="Driver", department=Department.objects.create(name="Logistics"))
+        self.boss = Employee.objects.create(
+            employee_number="B1", first_name="Bo", last_name="Ss", email="boss@x.com",
+            department=self.ops, position=self.boss_pos, hire_date=date(2020, 1, 1), status="active",
+        )
+        self.user = User.objects.create_user("hr", password="x")
+        for codename in ("add_employee", "view_employee"):
+            self.user.user_permissions.add(Permission.objects.get(content_type__app_label="hrd", codename=codename))
+        self.client.login(username="hr", password="x")
+        self.url = reverse("core:csv_import", args=["employees"])
+
+    def preview(self, *lines):
+        return self.client.post(self.url, {"file": upload("\n".join((self.HEADER,) + lines))})
+
+    def confirm(self):
+        return self.client.post(self.url, {"confirm": "1"}, follow=True)
+
+    def test_a_clean_file_is_previewed_then_saved_on_confirm(self):
+        page = self.preview(
+            "E1,Ann,Lee,ann@x.com,operations,clerk,2026-01-05,B1,On leave",
+            "E2,Cy,Ng,cy@x.com,Operations,Clerk,2026-02-01,,",
+        )
+        self.assertContains(page, "All 2 rows look fine")
+        self.assertContains(page, "Import 2 rows")
+        self.assertEqual(Employee.objects.count(), 1)  # nothing saved by the preview
+        self.assertContains(self.confirm(), "Imported 2 rows.")
+        ann, cy = Employee.objects.get(employee_number="E1"), Employee.objects.get(employee_number="E2")
+        self.assertEqual((ann.department, ann.position, ann.manager, ann.status, ann.hire_date), (self.ops, self.clerk, self.boss, "on_leave", date(2026, 1, 5)))
+        self.assertEqual((cy.manager, cy.status), (None, "probation"))
+        self.assertNotIn("csv_import_employees", self.client.session)
+        self.assertEqual(AuditLog.objects.filter(model_name="Employee", action="created").count(), 3)
+
+    def test_every_problem_is_listed_per_line_and_nothing_is_saved(self):
+        page = self.preview(
+            "E1,Ann,Lee,ann@x.com,Marketing,Clerk,2026-01-05,,",
+            "E2,Ann,Lee,ann2@x.com,Operations,Driver,2026-01-05,,",
+            "E3,Ann,Lee,ann3@x.com,Operations,Clerk,03/04/2026,,",
+            "E4,Ann,Lee,ann4@x.com,Operations,Clerk,2026-01-05,NOPE,",
+            "B1,Ann,Lee,ann5@x.com,Operations,Clerk,2026-01-05,,",
+            "E6,Ann,Lee,boss@x.com,Operations,Clerk,2026-01-05,,",
+            "E7,Ann,Lee,not-an-email,Operations,Clerk,2026-01-05,,",
+            "E8,Ann,Lee,ann8@x.com,Operations,Clerk,2026-01-05,,sleeping",
+            "E9,Ann,Lee,dup@x.com,Operations,Clerk,2026-01-05,,",
+            "E9,Ann,Lee,DUP@x.com,Operations,Clerk,2026-01-05,,",
+        )
+        for message in (
+            'No department called "Marketing"', 'No position "Driver" in Operations', "Use the form 2026-12-31",
+            'No employee number "NOPE"', "employee_number: Employee with this Employee number already exists",
+            "email: Employee with this Email already exists", "Enter a valid email address",
+            "Select a valid choice", "employee_number: same as line 10", "email: same as line 10",
+            "9 of 10 rows need fixing",
+        ):
+            self.assertContains(page, escape(message))
+        self.assertNotContains(page, "Import 10 rows")
+        self.assertContains(self.confirm(), "need fixing")  # pressing confirm anyway changes nothing
+        self.assertEqual(Employee.objects.count(), 1)
+
+    def test_confirm_checks_again_and_saves_all_or_nothing(self):
+        self.preview("E1,Ann,Lee,ann@x.com,Operations,Clerk,2026-01-05,,", "E2,Cy,Ng,cy@x.com,Operations,Clerk,2026-01-05,,")
+        Employee.objects.create(  # someone else adds E2 between preview and confirm
+            employee_number="E2", first_name="X", last_name="Y", email="x@x.com",
+            department=self.ops, position=self.clerk, hire_date=date(2020, 1, 1),
+        )
+        self.assertContains(self.confirm(), "1 of 2 rows need fixing")
+        self.assertFalse(Employee.objects.filter(employee_number="E1").exists())
+
+    def test_confirm_without_a_preview_or_without_a_file(self):
+        self.assertContains(self.confirm(), "preview expired")
+        self.assertContains(self.client.post(self.url, {}), "Choose a CSV file first")
+
+    def test_exported_file_imports_back(self):
+        self.user.user_permissions.add(Permission.objects.get(content_type__app_label="hrd", codename="view_employee"))
+        exported = self.client.get(reverse("hrd:employee_list"), {"export": "csv"})
+        rows = csv_rows(exported)
+        self.boss.delete()
+        file = SimpleUploadedFile("back.csv", b"\xef\xbb\xbf" + "\n".join(",".join(r) for r in rows).encode())
+        self.assertContains(self.client.post(self.url, {"file": file}), "All 1 row look fine")
+        self.confirm()
+        back = Employee.objects.get()
+        self.assertEqual((back.employee_number, back.email, back.position, back.status), ("B1", "boss@x.com", self.boss_pos, "active"))
+
+    def test_template_keys_and_unknown_kinds(self):
+        self.assertEqual(csv_rows(self.client.get(self.url, {"template": "1"}))[0], EmployeeImport.required + EmployeeImport.optional)
+        self.assertEqual(self.client.get(reverse("core:csv_import", args=["spaceships"])).status_code, 404)
+        self.user.user_permissions.clear()
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.get(self.url, {"template": "1"}).status_code, 403)
+        self.assertEqual(self.preview("E1,Ann,Lee,ann@x.com,Operations,Clerk,2026-01-05,,").status_code, 403)
+        self.client.logout()
+        self.assertIn("/accounts/login/", self.client.get(self.url).url)
+        self.assertEqual(Employee.objects.count(), 1)
+
+
+from apps.hrd.imports import EmployeeImport  # noqa: E402

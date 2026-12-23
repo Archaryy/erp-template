@@ -37,6 +37,7 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 - Roles (Django groups) seeded by `seed_roles`, enforced with permission keys
 - User management, company settings (name, currency)
 - Notifications: a bell with your unread messages (new leave requests for approvers, leave decisions, new payslips)
+- CSV: download any main list (employees, customers, leads, attendance report); import employees and customers with a preview
 - Attachments: files on records (employee documents, candidate CVs), private and permission-checked
 - Audit log: who changed what and when, with search and filters
 
@@ -97,7 +98,7 @@ Optional, for the public enquiry form: add `CAPTURE_MAX_PER_HOUR = 5` and `CAPTU
 
 ## Roadmap
 
-Orders; CSV import and export; branding, module switches, API, Indonesian language, Docker/PostgreSQL. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
+Orders; branding, module switches, API, Indonesian language, Docker/PostgreSQL. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
 
 ## License
 

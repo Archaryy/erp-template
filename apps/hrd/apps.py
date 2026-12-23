@@ -9,7 +9,11 @@ class HrdConfig(AppConfig):
     def ready(self):
         from django.urls import reverse
 
-        from apps.core import attachments, audit
+        from apps.core import attachments, audit, csv_tools
+
+        from .imports import EmployeeImport
+
+        csv_tools.register_import(EmployeeImport())
 
         audit.register(
             self.get_model("Department"),
