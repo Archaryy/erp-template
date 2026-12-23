@@ -1315,3 +1315,104 @@ class ModuleSwitchTests(TestCase):
         namespaces = set(get_resolver().namespace_dict) - {"core", "admin"}
         switched = {ns for m in modules.MODULES.values() for ns in m.namespaces}
         self.assertEqual(namespaces - switched, set())
+
+
+import importlib  # noqa: E402
+
+from django.apps import apps as global_apps  # noqa: E402
+
+
+class SetupWizardTests(TestCase):
+    """A brand-new install: the first admin login opens a short setup, step by step."""
+
+    def setUp(self):
+        self.media = tempfile.mkdtemp()
+        media_override = override_settings(MEDIA_ROOT=self.media)
+        media_override.enable()
+        self.addCleanup(shutil.rmtree, self.media, ignore_errors=True)
+        self.addCleanup(media_override.disable)
+        self.boss = User.objects.create_superuser("boss", password="x")
+
+    def log_in(self, username="boss"):
+        """Through the real login page, so we land where a person would."""
+        return self.client.post(reverse("login"), {"username": username, "password": "x"}, follow=True)
+
+    def step(self, n, data=None):
+        url = f"{reverse('core:setup')}?step={n}"
+        return self.client.post(url, data or {}) if data is not None else self.client.get(url)
+
+    def test_first_admin_login_opens_the_wizard(self):
+        response = self.log_in()
+        self.assertEqual(response.request["PATH_INFO"], reverse("core:setup"))
+        self.assertContains(response, "Step 1 of 4: Your company")
+
+    def test_once_finished_login_goes_to_the_dashboard(self):
+        company = CompanyProfile.load()
+        company.setup_done = True
+        company.save()
+        self.assertEqual(self.log_in().request["PATH_INFO"], reverse("core:dashboard"))
+
+    def test_people_who_are_not_admins_never_see_it(self):
+        User.objects.create_user("emp", password="x")
+        self.assertEqual(self.log_in("emp").request["PATH_INFO"], reverse("core:dashboard"))
+        self.assertEqual(self.step(1).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("core:dashboard")), "Continue setup")
+
+    def test_walking_through_all_steps(self):
+        self.client.login(username="boss", password="x")
+        response = self.step(1, {"name": "Kopi Nusantara", "currency": "IDR", "timezone": "Asia/Jakarta", "fiscal_year_start_month": 1})
+        self.assertRedirects(response, f"{reverse('core:setup')}?step=2", fetch_redirect_response=False)
+        self.assertRedirects(self.step(2, {"brand_colour": ""}), f"{reverse('core:setup')}?step=3", fetch_redirect_response=False)
+        self.assertRedirects(self.step(3, {"modules_on": ["hrd", "sales"]}), f"{reverse('core:setup')}?step=4", fetch_redirect_response=False)
+        last = self.step(4)
+        self.assertContains(last, "No roles yet.")  # this test database has no roles
+        self.assertContains(last, "Only you can log in so far.")
+        self.assertRedirects(self.step(4, {}), reverse("core:dashboard"))
+        company = CompanyProfile.load()
+        self.assertEqual((company.name, company.currency, company.timezone), ("Kopi Nusantara", "IDR", "Asia/Jakarta"))
+        self.assertEqual(company.modules_off, ["marketing"])
+        self.assertTrue(company.setup_done)
+        self.assertNotContains(self.client.get(reverse("core:dashboard")), "Continue setup")
+
+    def test_a_step_with_mistakes_stays_put_and_saves_nothing(self):
+        self.client.login(username="boss", password="x")
+        response = self.step(1, {"name": "", "currency": "IDR", "timezone": "UTC", "fiscal_year_start_month": 1})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Step 1 of 4")
+        self.assertEqual(CompanyProfile.load().currency, "USD")
+        self.assertContains(self.step(3, {"modules_on": ["marketing"]}), "Marketing needs Sales")
+
+    def test_each_step_changes_only_its_own_settings(self):
+        company = CompanyProfile.load()
+        company.modules_off, company.brand_colour, company.allow_self_approval = ["marketing"], "#1e3a8a", True
+        company.save()
+        self.client.login(username="boss", password="x")
+        self.step(1, {"name": "Acme", "currency": "EUR", "timezone": "UTC", "fiscal_year_start_month": 4})
+        company = CompanyProfile.load()
+        self.assertEqual((company.modules_off, company.brand_colour, company.allow_self_approval), (["marketing"], "#1e3a8a", True))
+        page = self.step(2)
+        self.assertNotContains(page, 'name="name"')
+        self.assertNotContains(page, 'name="modules_on"')
+
+    def test_the_checklist_notices_roles_and_users(self):
+        Group.objects.create(name="Employee")
+        User.objects.create_user("emp", password="x")
+        self.client.login(username="boss", password="x")
+        page = self.step(4)
+        self.assertContains(page, "The roles are in place.")
+        self.assertContains(page, "1 other login so far.")
+
+    def test_an_odd_step_number_shows_step_1(self):
+        self.client.login(username="boss", password="x")
+        for odd in ("0", "9", "x", "-1"):
+            self.assertContains(self.step(odd), "Step 1 of 4", msg_prefix=odd)
+
+    def test_dashboard_reminds_admins_until_finished(self):
+        self.client.login(username="boss", password="x")
+        self.assertContains(self.client.get(reverse("core:dashboard")), "Continue setup")
+
+    def test_updating_an_existing_install_skips_the_wizard(self):
+        CompanyProfile.load()  # a company row from before this version
+        migration = importlib.import_module("apps.core.migrations.0010_setup_done")
+        migration.existing_installs_are_set_up(global_apps, None)
+        self.assertTrue(CompanyProfile.load().setup_done)

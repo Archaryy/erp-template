@@ -140,7 +140,7 @@ MAILERS = {
 }
 
 # Login behaviour
-LOGIN_REDIRECT_URL = "core:dashboard"
+LOGIN_REDIRECT_URL = "core:start"  # the dashboard, or the setup wizard for a brand-new install
 LOGOUT_REDIRECT_URL = "login"
 
 # Faster tests: a cheap password hasher, only while running "manage.py test"

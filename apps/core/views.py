@@ -2,12 +2,13 @@ import os
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Q
 from django.contrib.contenttypes.models import ContentType
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from .forms import CompanyProfileForm, UserCreateForm, UserEditForm
 from . import attachments, branding, modules, passwords
 from .models import Attachment, AuditLog, CompanyProfile
@@ -158,6 +159,47 @@ def dashboard(request):
 @permission_required("core.access_hrd", raise_exception=True)
 def hrd_home(request):
     return render(request, "core/placeholder.html", {"title": "HRD"})
+
+
+@login_required
+def start(request):
+    """Where the login page sends you. An admin of a brand-new install goes to the setup wizard first."""
+    if request.user.has_perm("core.manage_users") and not CompanyProfile.load().setup_done:
+        return redirect("core:setup")
+    return redirect("core:dashboard")
+
+
+# The setup wizard: one screen per step, each saving part of Company settings.
+SETUP_STEPS = [
+    ("Your company", ["name", "currency", "timezone", "fiscal_year_start_month"]),
+    ("Look", ["logo", "brand_colour"]),
+    ("Modules", ["modules_on"]),
+    ("Ready", []),
+]
+
+
+@manage_users_required
+def setup(request):
+    step = request.GET.get("step", "1")
+    step = int(step) if step.isdigit() and 1 <= int(step) <= len(SETUP_STEPS) else 1
+    title, fields = SETUP_STEPS[step - 1]
+    company = CompanyProfile.load()
+    if not fields:  # the last step: a checklist and the Finish button
+        if request.method == "POST":
+            company.setup_done = True
+            company.save()
+            messages.success(request, "Setup finished. You can change any of it later under Settings.")
+            return redirect("core:dashboard")
+        return render(request, "core/setup.html", {
+            "step": step, "steps": SETUP_STEPS, "title": title,
+            "roles_exist": Group.objects.exists(),
+            "other_users": User.objects.exclude(pk=request.user.pk).count(),
+        })
+    form = CompanyProfileForm(request.POST or None, request.FILES or None, instance=company, only=fields)
+    if request.method == "POST" and form.is_valid():
+        branding.save_settings(form)
+        return redirect(f"{reverse('core:setup')}?step={step + 1}")
+    return render(request, "core/setup.html", {"step": step, "steps": SETUP_STEPS, "title": title, "form": form})
 
 
 @manage_users_required

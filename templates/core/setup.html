@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Set up: {{ title }}{% endblock %}
+
+{% block content %}
+<h1 class="text-2xl font-bold mb-2">Set up your company</h1>
+{# Progress: where you are, and links back to the steps already done. #}
+<ol class="flex flex-wrap gap-3 mb-4 text-sm">
+  {% for name, _fields in steps %}
+  <li>{% if forloop.counter == step %}<strong>{{ forloop.counter }}. {{ name }}</strong>
+    {% elif forloop.counter < step %}<a href="?step={{ forloop.counter }}" class="text-blue-600 hover:underline">{{ forloop.counter }}. {{ name }}</a>
+    {% else %}<span class="text-gray-500">{{ forloop.counter }}. {{ name }}</span>{% endif %}</li>
+  {% endfor %}
+</ol>
+
+<div class="bg-white p-6 rounded shadow max-w-lg">
+  <h2 class="text-lg font-bold mb-4">Step {{ step }} of {{ steps|length }}: {{ title }}</h2>
+  {% if form %}
+  <form method="post" enctype="multipart/form-data" class="space-y-4">
+    {% csrf_token %}
+    {% if step == 2 %}<p class="text-sm text-gray-500">Both are optional: press Next to keep the default look.</p>{% endif %}
+    {% if step == 3 %}<p class="text-sm text-gray-500">Untick what your company does not use. You can change this later.</p>{% endif %}
+    {{ form.as_p }}
+    <div class="flex flex-wrap items-center gap-3">
+      <button class="btn btn-primary">Next</button>
+      {% if step > 1 %}<a href="?step={{ step|add:'-1' }}" class="px-2 py-2 text-gray-600 hover:underline">Back</a>{% endif %}
+    </div>
+  </form>
+  {% else %}
+  <ul class="list-disc list-inside mb-4">
+    <li>{% if roles_exist %}The roles are in place.{% else %}<strong>No roles yet.</strong> Run <code>python manage.py seed_roles</code> once, then come back.{% endif %}</li>
+    <li>{% if other_users %}{{ other_users }} other login{{ other_users|pluralize }} so far.{% else %}Only you can log in so far.{% endif %}
+      Add people under <a href="{% url 'core:user_list' %}" class="text-blue-600 hover:underline">Users</a>{% if modules.hrd %}, or let HR create a login with each new employee{% endif %}.</li>
+    <li>Everything from these steps can be changed later under <a href="{% url 'core:company_settings' %}" class="text-blue-600 hover:underline">Settings</a>.</li>
+  </ul>
+  <form method="post" class="flex flex-wrap items-center gap-3">
+    {% csrf_token %}
+    <button class="btn btn-primary">Finish</button>
+    <a href="?step={{ step|add:'-1' }}" class="px-2 py-2 text-gray-600 hover:underline">Back</a>
+  </form>
+  {% endif %}
+</div>
+<p class="text-sm text-gray-500 mt-4"><a href="{% url 'core:dashboard' %}" class="text-blue-600 hover:underline">Finish later</a>: you will come back here at your next login.</p>
+{% endblock %}

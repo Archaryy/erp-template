@@ -42,6 +42,9 @@ class CompanyProfile(models.Model):
         upload_to=branding.logo_path, blank=True,
         help_text="PNG or JPEG, up to 1 MB. Shown in the top bar, on the login page and on printed documents.",
     )
+    setup_done = models.BooleanField(
+        default=False, help_text="Set when an admin finishes the setup wizard. Until then, admins land on it after logging in.",
+    )
     modules_off = models.JSONField(default=list, blank=True, help_text="Keys of switched-off modules, e.g. [\"marketing\"].")
     brand_colour = models.CharField(
         max_length=7, blank=True, validators=[branding.validate_brand_colour],

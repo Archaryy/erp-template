@@ -28,10 +28,16 @@ class CompanyProfileForm(forms.ModelForm):
             branding.check_logo(logo)
         return logo
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, only=None, **kwargs):
+        """only=[...] keeps just those fields (one step of the setup wizard); the rest stay as they are."""
         super().__init__(*args, **kwargs)
-        on = modules.switches(self.instance)
-        self.fields["modules_on"].initial = [key for key, is_on in on.items() if is_on]
+        if only is not None:
+            for name in list(self.fields):
+                if name not in only:
+                    del self.fields[name]
+        if "modules_on" in self.fields:
+            on = modules.switches(self.instance)
+            self.fields["modules_on"].initial = [key for key, is_on in on.items() if is_on]
 
     def clean_modules_on(self):
         on_keys = self.cleaned_data["modules_on"]
@@ -40,8 +46,9 @@ class CompanyProfileForm(forms.ModelForm):
         return on_keys
 
     def save(self, commit=True):
-        on_keys = self.cleaned_data["modules_on"]
-        self.instance.modules_off = [key for key in modules.MODULES if key not in on_keys]
+        if "modules_on" in self.fields:
+            on_keys = self.cleaned_data["modules_on"]
+            self.instance.modules_off = [key for key in modules.MODULES if key not in on_keys]
         return super().save(commit=commit)
 
     def clean_brand_colour(self):

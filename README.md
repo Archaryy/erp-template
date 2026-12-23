@@ -16,7 +16,7 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Open http://127.0.0.1:8000 and log in.
+Open http://127.0.0.1:8000 and log in with the superuser. The first time, a short setup wizard asks for the company name, currency, timezone, logo and the modules you use. You can change all of it later under Settings.
 
 On Mac or Linux, activate with `source .venv/bin/activate` and use `python3`.
 
@@ -98,7 +98,7 @@ Optional, for the public enquiry form: add `CAPTURE_MAX_PER_HOUR = 5` and `CAPTU
 
 ## Roadmap
 
-Orders; setup wizard, API, Indonesian language, Docker/PostgreSQL. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
+Orders; API, Indonesian language, Docker/PostgreSQL. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
 
 ## License
 
