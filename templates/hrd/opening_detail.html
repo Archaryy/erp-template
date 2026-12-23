@@ -40,7 +40,7 @@
         <div class="flex gap-2 items-center">
           {% if opening.status != "closed" %}
           {% for move in c.moves %}
-          <form method="post" action="{% url 'hrd:candidate_move' c.pk %}"{% if move == "rejected" %} onsubmit="return confirm('Reject {{ c.full_name|escapejs }}?')"{% endif %}>{% csrf_token %}
+          <form method="post" action="{% url 'hrd:candidate_move' c.pk %}"{% if move == "rejected" %} data-confirm="Reject {{ c.full_name }}?"{% endif %}>{% csrf_token %}
             <input type="hidden" name="stage" value="{{ move }}">
             <button class="btn btn-secondary btn-sm">{% if move == "rejected" %}Reject{% elif move == "hired" %}Hire{% elif c.stage == "hired" %}Undo hire{% elif c.stage == "rejected" %}Reconsider{% else %}{{ move.label }}{% endif %}</button></form>
           {% endfor %}

@@ -462,3 +462,15 @@ class CaptureStaffControlTests(MarketingTestCase):
         other = Campaign.objects.create(name="Autumn", start_date=date(2026, 9, 1))
         self.assertNotEqual(other.capture_token, self.campaign.capture_token)
         self.assertFalse(other.capture_enabled)  # off until a manager turns it on
+
+
+class CaptureConfirmTests(MarketingTestCase):
+    def test_turning_the_form_off_asks_first_turning_it_on_does_not(self):
+        campaign = Campaign.objects.create(name="Spring", status="active", start_date=date(2026, 3, 1), capture_enabled=True)
+        self.make_user("editor", "view_campaign", "change_campaign")
+        self.login("editor")
+        detail = reverse("marketing:campaign_detail", args=[campaign.pk])
+        self.assertContains(self.client.get(detail), 'data-confirm="Turn off the enquiry form?')
+        campaign.capture_enabled = False
+        campaign.save()
+        self.assertNotContains(self.client.get(detail), "Turn off the enquiry form?")

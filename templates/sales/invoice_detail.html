@@ -14,7 +14,7 @@
     {% endif %}
     {% if can_void %}
     <form method="post" action="{% url 'sales:invoice_void' invoice.pk %}"
-          onsubmit="return confirm('Void {{ invoice.number }}? This cannot be undone, and the quote cannot be invoiced again.')">
+          data-confirm="Void {{ invoice.number }}? This cannot be undone, and the quote cannot be invoiced again.">
       {% csrf_token %}
       <button class="btn btn-secondary">Void</button>
     </form>
@@ -89,7 +89,7 @@
         <details class="print:hidden">
           <summary class="text-blue-600 cursor-pointer">Reverse this payment</summary>
           <form method="post" action="{% url 'sales:payment_reverse' payment.pk %}" class="max-w-lg mt-2"
-                onsubmit="return confirm('Reverse this payment? Both entries stay on record.')">
+                data-confirm="Reverse this payment? Both entries stay on record.">
             {% csrf_token %}
             <p><label for="reason-{{ payment.pk }}">Reason:</label>
               <input type="text" name="reason" id="reason-{{ payment.pk }}" maxlength="200" required></p>

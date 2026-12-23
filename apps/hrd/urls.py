@@ -15,6 +15,7 @@ urlpatterns = [
     path("employees/position-options/", views.position_options, name="position_options"),
     path("employees/<int:pk>/", views.employee_detail, name="employee_detail"),
     path("employees/<int:pk>/edit/", views.employee_edit, name="employee_edit"),
+    path("employees/<int:pk>/role/", views.employee_role, name="employee_role"),
     path("leave/types/", views.leavetype_list, name="leavetype_list"),
     path("leave/types/new/", views.leavetype_create, name="leavetype_create"),
     path("leave/types/<int:pk>/edit/", views.leavetype_edit, name="leavetype_edit"),

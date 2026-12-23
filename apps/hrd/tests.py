@@ -1598,3 +1598,109 @@ class CsvExportTests(AttendanceTestCase):
         self.assertEqual(rows[0], ["employee_number", "name", "department", "days", "hours", "missing_check_out"])
         self.assertIn(["E1", "Ann Lee", "Ops", "2", "8.5", "1"], rows)
         self.assertIn(["E2", "Bob Lee", "Ops", "0", "0", "0"], rows)
+
+
+class LoginRoleTests(HrdTestCase):
+    """HR changes a login's role from the employee page, and HR-made logins are temporary."""
+
+    def setUp(self):
+        from django.core.management import call_command
+        call_command("seed_roles", verbosity=0)
+        dept = Department.objects.create(name="Sales")
+        self.position = Position.objects.create(title="Rep", department=dept)
+        self.dept = dept
+        self.sam_user = User.objects.create_user("sam", password="x")
+        self.sam_user.groups.add(Group.objects.get(name="Employee"))
+        self.sam = self.make_employee("E1", "Sam", user=self.sam_user)
+        self.hr = User.objects.create_user("hr", password="x")
+        self.hr.groups.add(Group.objects.get(name="HR Manager"))
+        self.client.login(username="hr", password="x")
+
+    def make_employee(self, number, first, user=None):
+        return Employee.objects.create(
+            employee_number=number, first_name=first, last_name="Lee", email=f"{first.lower()}@example.com",
+            department=self.dept, position=self.position, hire_date=date(2024, 1, 1), user=user,
+        )
+
+    def change_role(self, employee, group_name):
+        return self.client.post(
+            reverse("hrd:employee_role", args=[employee.pk]),
+            {"role": Group.objects.get(name=group_name).pk}, follow=True,
+        )
+
+    def roles_of(self, user):
+        return set(user.groups.values_list("name", flat=True))
+
+    def test_hr_changes_a_role_and_the_person_is_told(self):
+        response = self.change_role(self.sam, "Sales Rep")
+        self.assertContains(response, "Sam Lee now has the role Sales Rep.")
+        self.assertEqual(self.roles_of(self.sam_user), {"Sales Rep"})  # replaced, not added
+        self.assertTrue(self.sam_user.notifications.filter(text="Your role is now Sales Rep.").exists())
+        self.assertTrue(AuditLog.objects.filter(model_name="User", object_id=str(self.sam_user.pk)).exists())
+
+    def test_admin_roles_are_not_offered_and_are_refused(self):
+        page = self.client.get(reverse("hrd:employee_detail", args=[self.sam.pk]))
+        self.assertContains(page, "Change role")
+        self.assertContains(page, "HR Staff")
+        self.assertNotContains(page, ">Super Admin<")
+        response = self.change_role(self.sam, "Super Admin")
+        self.assertContains(response, "Pick a role from the list.")
+        # The service refuses too, so code that skips the form cannot make admins either.
+        from .services import RoleRefused, set_login_role
+        with self.assertRaisesMessage(RoleRefused, "HR cannot give that role."):
+            set_login_role(self.sam.pk, Group.objects.get(name="Super Admin"), by=self.hr)
+        self.assertEqual(self.roles_of(self.sam_user), {"Employee"})
+
+    def test_an_admins_role_is_left_to_admins(self):
+        self.sam_user.groups.set([Group.objects.get(name="Super Admin")])
+        page = self.client.get(reverse("hrd:employee_detail", args=[self.sam.pk]))
+        self.assertNotContains(page, "Change role")
+        self.assertContains(page, "Only an admin can change their role")
+        response = self.change_role(self.sam, "Employee")
+        self.assertContains(response, "Only an admin can change their role")
+        self.assertEqual(self.roles_of(self.sam_user), {"Super Admin"})
+
+    def test_a_superuser_counts_as_an_admin(self):
+        self.sam_user.is_superuser = True
+        self.sam_user.save()
+        self.change_role(self.sam, "Sales Rep")
+        self.assertEqual(self.roles_of(self.sam_user), {"Employee"})
+
+    def test_nobody_changes_their_own_role(self):
+        me = self.make_employee("E2", "Hana", user=self.hr)
+        response = self.change_role(me, "HR Staff")
+        self.assertContains(response, "You cannot change your own role.")
+        self.assertEqual(self.roles_of(self.hr), {"HR Manager"})
+
+    def test_employee_without_a_login(self):
+        nobody = self.make_employee("E3", "Nia")
+        self.assertNotContains(self.client.get(reverse("hrd:employee_detail", args=[nobody.pk])), "Change role")
+        self.assertContains(self.change_role(nobody, "Employee"), "This employee has no login yet.")
+
+    def test_needs_the_login_key_and_a_post(self):
+        url = reverse("hrd:employee_role", args=[self.sam.pk])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        staff = User.objects.create_user("staff", password="x")
+        staff.groups.add(Group.objects.get(name="HR Staff"))  # sees employees, no login key
+        self.client.login(username="staff", password="x")
+        self.assertNotContains(self.client.get(reverse("hrd:employee_detail", args=[self.sam.pk])), "Change role")
+        self.assertEqual(self.client.post(url, {"role": Group.objects.get(name="Sales Rep").pk}).status_code, 403)
+        self.assertEqual(self.roles_of(self.sam_user), {"Employee"})
+
+    def test_a_login_made_by_hr_must_choose_a_new_password(self):
+        self.client.post(reverse("hrd:employee_create"), {
+            "employee_number": "E9", "first_name": "Ann", "last_name": "Lee", "email": "ann@example.com",
+            "phone": "", "department": self.dept.pk, "position": self.position.pk, "manager": "",
+            "user": "", "hire_date": "2024-01-15", "status": "probation", "create_login": "on", "role": "",
+        })
+        ann = User.objects.get(username="ann")
+        self.assertEqual(ann.temporary_password.set_by, self.hr)
+
+    def test_hr_pages_ask_before_risky_actions(self):
+        LeaveType.objects.create(name="Annual", days_per_year=12)
+        LeaveRequest.objects.create(
+            employee=self.sam, leave_type=LeaveType.objects.get(), start_date=date(2030, 1, 7), end_date=date(2030, 1, 8),
+        )
+        self.assertContains(self.client.get(reverse("hrd:leave_approvals")), 'data-confirm="Reject Sam Lee\'s leave?"')
+        self.client.login(username="sam", password="x")
+        self.assertContains(self.client.get(reverse("hrd:my_leave")), 'data-confirm="Cancel this leave request?"')

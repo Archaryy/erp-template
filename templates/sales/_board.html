@@ -24,7 +24,8 @@
         <div class="flex flex-wrap gap-1 mt-2">
           {% for target, label in o.moves %}
           <form method="post" action="{% url 'sales:opportunity_move' o.pk %}"
-                hx-post="{% url 'sales:opportunity_move' o.pk %}" hx-target="#board" hx-swap="outerHTML">
+                hx-post="{% url 'sales:opportunity_move' o.pk %}" hx-target="#board" hx-swap="outerHTML"{% if target == "lost" %}
+                hx-confirm="Mark {{ o.title }} as lost?"{% endif %}>
             {% csrf_token %}
             <input type="hidden" name="to" value="{{ target }}">
             <input type="hidden" name="from" value="{{ o.stage }}">

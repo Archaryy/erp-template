@@ -12,7 +12,7 @@
         <td class="p-3 text-gray-500">{{ a.created_at|date:"j M Y" }}{% if a.uploaded_by %}, {{ a.uploaded_by.get_username }}{% endif %}</td>
         <td class="p-3 text-right">
           {% if can_change %}
-          <form method="post" action="{% url 'core:attachment_delete' a.pk %}" onsubmit="return confirm('Delete {{ a.original_name|escapejs }}?')">
+          <form method="post" action="{% url 'core:attachment_delete' a.pk %}" data-confirm="Delete {{ a.original_name }}?">
             <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
             <button class="text-blue-600 hover:underline">Delete</button></form>
           {% endif %}

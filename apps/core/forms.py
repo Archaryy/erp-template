@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import Group, User
 
-from .models import CompanyProfile
+from .models import CompanyProfile, TemporaryPassword
 
 
 class CompanyProfileForm(forms.ModelForm):
@@ -21,6 +21,11 @@ def role_field():
 
 class UserCreateForm(UserCreationForm):
     role = role_field()
+    temporary = forms.BooleanField(
+        required=False, initial=True,
+        label="Make them choose a new password at first login",
+        help_text="Leave ticked when you will tell them this password.",
+    )
 
     class Meta:
         model = User
@@ -36,6 +41,7 @@ class UserCreateForm(UserCreationForm):
 
 class UserEditForm(forms.ModelForm):
     role = role_field()
+    temporary = forms.BooleanField(required=False, label="Make them choose a new password at next login")
 
     class Meta:
         model = User
@@ -45,6 +51,7 @@ class UserEditForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if self.instance.pk:
             self.fields["role"].initial = self.instance.groups.first()
+            self.fields["temporary"].initial = TemporaryPassword.objects.filter(user=self.instance).exists()
 
     def save(self, commit=True):
         user = super().save(commit=commit)

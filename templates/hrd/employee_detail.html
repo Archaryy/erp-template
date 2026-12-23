@@ -21,7 +21,21 @@
   <div><dt class="text-sm text-gray-500">Manager</dt><dd>{{ employee.manager.full_name|default:"-" }}</dd></div>
   <div><dt class="text-sm text-gray-500">Hire date</dt><dd>{{ employee.hire_date }}</dd></div>
   <div><dt class="text-sm text-gray-500">Login account</dt><dd>{{ employee.user.username|default:"-" }}</dd></div>
+  {% if employee.user %}
+  <div><dt class="text-sm text-gray-500">Role</dt><dd>{% for g in employee.user.groups.all %}{{ g.name }}{% empty %}-{% endfor %}</dd></div>
+  {% endif %}
 </dl>
+
+{% if role_form %}
+<form method="post" action="{% url 'hrd:employee_role' employee.pk %}" class="bg-white p-6 rounded shadow max-w-3xl mt-4 flex flex-wrap items-end gap-3"
+      data-confirm="Change the role of {{ employee.full_name }}? What they can see and do changes right away.">
+  {% csrf_token %}
+  <label class="text-sm text-gray-500">{{ role_form.role.label }}<br>{{ role_form.role }}</label>
+  <button class="btn btn-secondary">Change role</button>
+</form>
+{% elif role_refused %}
+<p class="text-sm text-gray-500 mt-4 max-w-3xl">Role: {{ role_refused }}</p>
+{% endif %}
 
 {% if employee.reports.exists %}
 <h2 class="text-lg font-bold mt-6 mb-2">Direct reports</h2>

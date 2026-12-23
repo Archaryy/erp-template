@@ -11,17 +11,17 @@
       {% if slip.status == "draft" %}
       <a href="{% url 'hrd:payslip_edit' slip.pk %}" class="btn btn-secondary btn-sm">Edit</a>
       <form method="post" action="{% url 'hrd:payslip_publish' slip.pk %}"
-            onsubmit="return confirm('Publish this payslip? {{ slip.employee.first_name|escapejs }} will be able to see it.')">{% csrf_token %}
+            data-confirm="Publish this payslip? {{ slip.employee.first_name }} will be able to see it.">{% csrf_token %}
         <button class="btn btn-primary btn-sm">Publish</button></form>
       {% else %}
       <form method="post" action="{% url 'hrd:payslip_unpublish' slip.pk %}"
-            onsubmit="return confirm('Send back to draft? The employee will no longer see it until you publish again.')">{% csrf_token %}
+            data-confirm="Send back to draft? The employee will no longer see it until you publish again.">{% csrf_token %}
         <button class="btn btn-secondary btn-sm">Back to draft</button></form>
       {% endif %}
     {% endif %}
     {% if perms.hrd.delete_payslip and slip.status == "draft" %}
     <form method="post" action="{% url 'hrd:payslip_delete' slip.pk %}"
-          onsubmit="return confirm('Delete this draft payslip?')">{% csrf_token %}
+          data-confirm="Delete this draft payslip?">{% csrf_token %}
       <button class="btn btn-secondary btn-sm">Delete</button></form>
     {% endif %}
   </div>

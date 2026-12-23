@@ -7,7 +7,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from .forms import CompanyProfileForm, UserCreateForm, UserEditForm
-from . import attachments
+from . import attachments, passwords
 from .models import Attachment, AuditLog, CompanyProfile
 from datetime import date
 from django.views.decorators.http import require_POST
@@ -187,7 +187,9 @@ def user_list(request):
 def user_create(request):
     form = UserCreateForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        user = form.save()
+        if form.cleaned_data["temporary"]:
+            passwords.require_new_password(user, by=request.user)
         messages.success(request, "User created.")
         return redirect("core:user_list")
     return render(request, "core/user_form.html", {"form": form, "title": "Add user"})
@@ -199,6 +201,10 @@ def user_edit(request, pk):
     form = UserEditForm(request.POST or None, instance=user)
     if request.method == "POST" and form.is_valid():
         form.save()
+        if form.cleaned_data["temporary"]:
+            passwords.require_new_password(user, by=request.user)
+        else:
+            passwords.clear(user)
         messages.success(request, "User updated.")
         return redirect("core:user_list")
     return render(

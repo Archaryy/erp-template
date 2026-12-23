@@ -1,4 +1,5 @@
 """Check in and check out. The only code that writes attendance for self-service."""
+from django.contrib.auth.models import Group, User
 from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
@@ -138,3 +139,34 @@ def create_employee_from(candidate_pk, save_employee):
         candidate.employee = save_employee()
         candidate.save(update_fields=["employee"])
         return candidate.employee
+
+
+class RoleRefused(Exception):
+    """Why HR cannot change this login's role."""
+
+
+def roles_hr_can_give():
+    """Every role except those that can manage users: HR never makes admins."""
+    return Group.objects.exclude(permissions__codename="manage_users").order_by("name")
+
+
+def check_can_set_role(employee, by):
+    user = employee.user
+    if user is None:
+        raise RoleRefused("This employee has no login yet.")
+    if user.pk == by.pk:
+        raise RoleRefused("You cannot change your own role.")
+    # A fresh copy: has_perm remembers old answers on the same object.
+    if User.objects.get(pk=user.pk).has_perm("core.manage_users"):
+        raise RoleRefused("This person can manage users. Only an admin can change their role, on the Users page.")
+
+
+@transaction.atomic
+def set_login_role(employee_pk, role, *, by):
+    employee = Employee.objects.select_for_update().select_related("user").get(pk=employee_pk)
+    check_can_set_role(employee, by)
+    if not roles_hr_can_give().filter(pk=role.pk).exists():
+        raise RoleRefused("HR cannot give that role.")
+    employee.user.groups.set([role])  # one role per person, as on the Users page
+    notify(employee.user, f"Your role is now {role.name}.", reverse("core:dashboard"))
+    return employee

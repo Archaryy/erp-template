@@ -1110,3 +1110,19 @@ class CsvTests(SalesTestCase):
         self.login("viewer")
         self.assertEqual(self.client.get(reverse("core:csv_import", args=["customers"])).status_code, 403)
         self.assertNotContains(self.client.get(reverse("sales:customer_list")), "Import CSV")
+
+
+class ConfirmDialogTests(SalesTestCase):
+    """Steps that cannot be undone ask first; everyday steps do not."""
+
+    def test_accepting_a_quote_asks_first(self):
+        quote = Quote.objects.create(customer=self.acme, owner=self.rep1, tax_rate=Decimal("11"), status="sent")
+        self.login("rep1")
+        page = self.client.get(reverse("sales:quote_detail", args=[quote.pk]))
+        self.assertContains(page, f'data-confirm="Mark {quote.number} as accepted?', count=1)  # not on reject or recall
+
+    def test_marking_a_deal_lost_asks_first(self):
+        Opportunity.objects.create(title="Acme deal", customer=self.acme, owner=self.rep1, expected_value="1000")
+        self.login("rep1")
+        page = self.client.get(reverse("sales:opportunity_board"))
+        self.assertContains(page, 'hx-confirm="Mark Acme deal as lost?"', count=1)  # not on "Proposal"

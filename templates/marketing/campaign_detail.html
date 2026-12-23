@@ -39,10 +39,10 @@
     <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('capture-url').value)" class="btn btn-secondary btn-sm">Copy</button>
   </div>
   <div class="flex gap-2">
-    <form method="post" action="{% url 'marketing:capture_toggle' campaign.pk %}">{% csrf_token %}
+    <form method="post" action="{% url 'marketing:capture_toggle' campaign.pk %}"{% if campaign.capture_enabled %} data-confirm="Turn off the enquiry form? The link will stop taking enquiries until you turn it on again."{% endif %}>{% csrf_token %}
       <button class="btn btn-secondary btn-sm">{% if campaign.capture_enabled %}Turn off{% else %}Turn on{% endif %}</button>
     </form>
-    <form method="post" action="{% url 'marketing:capture_regenerate' campaign.pk %}" onsubmit="return confirm('The old link will stop working. Continue?')">{% csrf_token %}
+    <form method="post" action="{% url 'marketing:capture_regenerate' campaign.pk %}" data-confirm="The old link will stop working. Continue?">{% csrf_token %}
       <button class="btn btn-secondary btn-sm">Make a new link</button>
     </form>
   </div>

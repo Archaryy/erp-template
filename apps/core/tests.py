@@ -983,3 +983,94 @@ class EmployeeImportTests(TestCase):
 
 
 from apps.hrd.imports import EmployeeImport  # noqa: E402
+
+
+from django.contrib.staticfiles import finders  # noqa: E402
+
+from .models import TemporaryPassword  # noqa: E402
+
+
+class TemporaryPasswordTests(TestCase):
+    """Someone else chose the password, so the person must pick their own before anything else."""
+
+    def setUp(self):
+        self.boss = User.objects.create_superuser("boss", password="x")
+        self.client.login(username="boss", password="x")
+
+    def create_user(self, **extra):
+        data = {"username": "ann", "password1": "S3cure-pass-91", "password2": "S3cure-pass-91", "role": ""}
+        data.update(extra)
+        self.client.post(reverse("core:user_create"), data)
+        return User.objects.get(username="ann")
+
+    def edit(self, user, **extra):
+        data = {"first_name": "", "last_name": "", "email": "", "is_active": "on", "role": ""}
+        data.update(extra)
+        return self.client.post(reverse("core:user_edit", args=[user.pk]), data)
+
+    def log_in_as_ann(self):
+        self.client.logout()
+        self.client.login(username="ann", password="S3cure-pass-91")
+
+    def test_new_user_must_choose_a_password_before_anything_else(self):
+        ann = self.create_user(temporary="on")
+        self.assertEqual(ann.temporary_password.set_by, self.boss)
+        self.log_in_as_ann()
+        for url in (reverse("core:dashboard"), reverse("hrd:my_leave"), reverse("core:notification_list")):
+            self.assertRedirects(self.client.get(url), reverse("password_change"), fetch_redirect_response=False)
+        page = self.client.get(reverse("password_change"))
+        self.assertContains(page, "Your password was set by someone else.")
+        self.client.post(reverse("logout"))  # can always log out
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_choosing_a_new_password_frees_them(self):
+        self.create_user(temporary="on")
+        self.log_in_as_ann()
+        wrong = self.client.post(reverse("password_change"), {
+            "old_password": "nope", "new_password1": "An0ther-pass-77", "new_password2": "An0ther-pass-77",
+        })
+        self.assertEqual(wrong.status_code, 200)  # a failed try does not free them
+        self.assertTrue(TemporaryPassword.objects.exists())
+        self.client.post(reverse("password_change"), {
+            "old_password": "S3cure-pass-91", "new_password1": "An0ther-pass-77", "new_password2": "An0ther-pass-77",
+        })
+        self.assertFalse(TemporaryPassword.objects.exists())
+        self.assertEqual(self.client.get(reverse("core:dashboard")).status_code, 200)
+        self.assertNotContains(self.client.get(reverse("password_change")), "set by someone else")
+
+    def test_unticked_means_no_forced_change(self):
+        self.create_user()
+        self.assertFalse(TemporaryPassword.objects.exists())
+        self.log_in_as_ann()
+        self.assertEqual(self.client.get(reverse("core:dashboard")).status_code, 200)
+
+    def test_htmx_clicks_are_sent_to_the_password_page_too(self):
+        self.create_user(temporary="on")
+        self.log_in_as_ann()
+        response = self.client.get(reverse("core:dashboard"), headers={"HX-Request": "true"})
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response["HX-Redirect"], reverse("password_change"))
+
+    def test_admin_can_set_and_clear_it_when_editing(self):
+        ann = User.objects.create_user("ann", password="S3cure-pass-91")
+        self.edit(ann, temporary="on")
+        self.assertTrue(TemporaryPassword.objects.filter(user=ann).exists())
+        page = self.client.get(reverse("core:user_edit", args=[ann.pk]))
+        self.assertContains(page, 'name="temporary" id="id_temporary" checked')  # shows what is stored
+        self.edit(ann)
+        self.assertFalse(TemporaryPassword.objects.filter(user=ann).exists())
+        self.assertTrue(AuditLog.objects.filter(model_name="TemporaryPassword", action="deleted").exists())
+
+
+class ConfirmDialogTests(TestCase):
+    def test_every_page_loads_the_confirm_script(self):
+        User.objects.create_user("emp", password="x")
+        self.client.login(username="emp", password="x")
+        self.assertContains(self.client.get(reverse("core:dashboard")), "js/confirm.js")
+        self.assertIsNotNone(finders.find("js/confirm.js"))
+
+    def test_no_page_uses_the_old_inline_confirm(self):
+        from pathlib import Path
+        from django.conf import settings
+        for path in Path(settings.BASE_DIR, "templates").rglob("*.html"):
+            self.assertNotIn("return confirm(", path.read_text(encoding="utf-8"), path)

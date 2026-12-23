@@ -122,3 +122,18 @@ class Attachment(models.Model):
 
     def __str__(self):
         return self.original_name
+
+
+class TemporaryPassword(models.Model):
+    """This person's password was chosen by someone else (an admin or HR).
+    While this row exists they must pick their own before using the app.
+    Changing the password through the Password page deletes it."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="temporary_password")
+    set_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.user}: must choose a new password"

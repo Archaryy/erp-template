@@ -9,6 +9,8 @@ from django.db.models import Q
 from django.urls import reverse_lazy
 from django.utils import timezone
 
+from apps.core import passwords
+
 from .models import (
     Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position,
 )
@@ -116,9 +118,10 @@ class EmployeeCreateForm(EmployeeForm):
         empty_label="(Employee)", label="Login role",
     )
 
-    def __init__(self, *args, can_create_login=False, **kwargs):
+    def __init__(self, *args, can_create_login=False, created_by=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.can_create_login = can_create_login
+        self.created_by = created_by
         self.created_login = None
         if can_create_login:
             # Never offer roles that can manage users: HR can't create admins.
@@ -160,10 +163,21 @@ class EmployeeCreateForm(EmployeeForm):
             role = self.cleaned_data.get("role") or Group.objects.filter(name="Employee").first()
             if role:
                 user.groups.add(role)
+            # HR knows this password, so the person must replace it at first login.
+            passwords.require_new_password(user, by=self.created_by)
             self.instance.user = user
             employee = super().save(commit=commit)
         self.created_login = (username, password)
         return employee
+
+
+class LoginRoleForm(forms.Form):
+    role = forms.ModelChoiceField(queryset=Group.objects.none(), label="New role")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from .services import roles_hr_can_give
+        self.fields["role"].queryset = roles_hr_can_give()
 
 
 class LeaveTypeForm(forms.ModelForm):

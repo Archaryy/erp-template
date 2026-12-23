@@ -10,7 +10,8 @@
   </h1>
   <div class="flex flex-wrap gap-2">
     {% for target, label in actions %}
-    <form method="post" action="{% url 'sales:quote_status' quote.pk %}">
+    <form method="post" action="{% url 'sales:quote_status' quote.pk %}"{% if target == "accepted" %}
+          data-confirm="Mark {{ quote.number }} as accepted? An accepted quote cannot be changed or reopened."{% endif %}>
       {% csrf_token %}
       <input type="hidden" name="to" value="{{ target }}">
       <input type="hidden" name="from" value="{{ quote.status }}">

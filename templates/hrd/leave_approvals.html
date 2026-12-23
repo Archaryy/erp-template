@@ -30,7 +30,7 @@
           <input type="text" name="note" placeholder="Note (optional)" style="width: 12rem"
                  class="border border-slate-300 rounded px-2 py-1 bg-white">
           <button name="action" value="approve" class="bg-green-600 text-white px-3 py-1 rounded hover:bg-green-500">Approve</button>
-          <button name="action" value="reject" class="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-500">Reject</button>
+          <button name="action" value="reject" data-confirm="Reject {{ r.employee.full_name }}'s leave?" class="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-500">Reject</button>
         </form>
       </td>
     </tr>

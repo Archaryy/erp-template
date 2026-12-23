@@ -33,9 +33,9 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 ## What's inside
 
 **Core**
-- Login, logout, password change, a dashboard with a card per module you may open
+- Login, logout, password change (forced at first login when someone else chose the password), a dashboard with a card per module you may open
 - Roles (Django groups) seeded by `seed_roles`, enforced with permission keys
-- User management, company settings (name, currency)
+- User management, company settings (name, currency); HR can change an employee's role from their page, but never to or from an admin role
 - Notifications: a bell with your unread messages (new leave requests for approvers, leave decisions, new payslips)
 - CSV: download any main list (employees, customers, leads, attendance report); import employees and customers with a preview
 - Attachments: files on records (employee documents, candidate CVs), private and permission-checked
@@ -47,7 +47,7 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 
 **Marketing**: campaigns with results, a content calendar, and an optional **public enquiry form** per campaign that creates leads (off by default; signed timestamp, honeypot, per-IP rate limit, unguessable link).
 
-Every list is paginated and searchable; pages work on a phone (collapsing menu, scrollable tables).
+Every list is paginated and searchable; pages work on a phone (collapsing menu, scrollable tables). Steps that are hard to undo ask "Are you sure?" first.
 
 ## Roles
 

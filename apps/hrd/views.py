@@ -15,13 +15,14 @@ from django.views.decorators.http import require_POST
 from .forms import (
     AttendanceCorrectionForm, CandidateForm,
     DepartmentForm, EmployeeCreateForm, EmployeeForm, LeaveRequestForm,
-    JobOpeningForm, LeaveTypeForm, PayslipForm, PositionForm,
+    JobOpeningForm, LeaveTypeForm, LoginRoleForm, PayslipForm, PositionForm,
 )
 from .models import Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
 from .attendance import day_rows, hours_of, month_bounds, month_rows, month_summary, parse_day, parse_month
 from .rules import can_review, can_see_payslip, leave_approvers
 from .services import (
-    STAGE_MOVES, AttendanceRefused, CandidateRefused, PayslipRefused,
+    STAGE_MOVES, AttendanceRefused, CandidateRefused, PayslipRefused, RoleRefused,
+    check_can_set_role, set_login_role,
     check_can_become_employee, check_in, check_out, create_employee_from,
     delete_payslip, move_candidate, publish_payslip, unpublish_payslip,
 )
@@ -137,9 +138,35 @@ def employee_list(request):
 @permission_required("hrd.view_employee", raise_exception=True)
 def employee_detail(request, pk):
     employee = get_object_or_404(
-        Employee.objects.select_related("department", "position", "manager"), pk=pk
+        Employee.objects.select_related("department", "position", "manager", "user"), pk=pk
     )
-    return render(request, "hrd/employee_detail.html", {"employee": employee})
+    role_form, role_refused = None, ""
+    if employee.user and request.user.has_perm("hrd.create_employee_login"):
+        try:
+            check_can_set_role(employee, request.user)
+            role_form = LoginRoleForm(initial={"role": employee.user.groups.first()})
+        except RoleRefused as problem:
+            role_refused = str(problem)
+    return render(request, "hrd/employee_detail.html", {
+        "employee": employee, "role_form": role_form, "role_refused": role_refused,
+    })
+
+
+@login_required
+@permission_required("hrd.create_employee_login", raise_exception=True)
+@require_POST
+def employee_role(request, pk):
+    employee = get_object_or_404(Employee, pk=pk)
+    form = LoginRoleForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Pick a role from the list.")
+    else:
+        try:
+            set_login_role(employee.pk, form.cleaned_data["role"], by=request.user)
+            messages.success(request, f"{employee.full_name} now has the role {form.cleaned_data['role'].name}.")
+        except RoleRefused as problem:
+            messages.error(request, str(problem))
+    return redirect("hrd:employee_detail", pk=employee.pk)
 
 
 @login_required
@@ -183,6 +210,7 @@ def employee_create(request):
         request.POST or None,
         initial=initial,
         can_create_login=request.user.has_perm("hrd.create_employee_login"),
+        created_by=request.user,
     )
     if request.method == "POST" and form.is_valid():
         if candidate:
@@ -199,7 +227,7 @@ def employee_create(request):
                 request,
                 f"Login created for {employee.full_name}. Username: {username} | "
                 f"Temporary password: {password} | Shown only once. "
-                f"Ask them to change it under 'Password'.",
+                f"They will be asked to choose their own when they first log in.",
             )
         else:
             messages.success(request, "Employee created.")
