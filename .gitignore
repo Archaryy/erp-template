@@ -5,6 +5,7 @@ login.txt
 __pycache__/
 *.pyc
 db.sqlite3
+media/
 .env
 
 # Local build tool (download it yourself, see README)

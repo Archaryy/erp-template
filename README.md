@@ -36,7 +36,8 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 - Login, logout, password change, a dashboard with a card per module you may open
 - Roles (Django groups) seeded by `seed_roles`, enforced with permission keys
 - User management, company settings (name, currency)
-- Notifications: a bell with your unread messages (leave decisions, new payslips)
+- Notifications: a bell with your unread messages (new leave requests for approvers, leave decisions, new payslips)
+- Attachments: files on records (employee documents, candidate CVs), private and permission-checked
 - Audit log: who changed what and when, with search and filters
 
 **HRD**: departments, positions (with a "manager level" flag), employees, leave types, leave requests with manager/HR approval, attendance (check in and out, daily list, monthly report, HR corrections with a reason), payslips (HR drafts and publishes with the month's attendance in view, employees see their own), job openings with candidates and hiring stages, and one button to turn a hire into an employee (candidates are visible to HR only), "My leave", "My attendance" and "My profile" self-service.
@@ -88,6 +89,7 @@ Settings come from environment variables; the defaults are for local development
 | `DJANGO_DEBUG` | `0` in production |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames |
 | `DJANGO_TIME_ZONE` | Company timezone, e.g. `Asia/Jakarta` (default `UTC`) |
+| `DJANGO_MEDIA_ROOT` | Folder for uploaded attachments (default `media/` in the project). Back it up with the database. |
 
 PowerShell example: `$env:DJANGO_DEBUG = "0"`.
 
@@ -95,7 +97,7 @@ Optional, for the public enquiry form: add `CAPTURE_MAX_PER_HOUR = 5` and `CAPTU
 
 ## Roadmap
 
-Orders; attachments; branding, module switches, API, Indonesian language, Docker/PostgreSQL. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
+Orders; CSV import and export; branding, module switches, API, Indonesian language, Docker/PostgreSQL. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
 
 ## License
 

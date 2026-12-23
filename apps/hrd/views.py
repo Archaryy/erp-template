@@ -19,7 +19,7 @@ from .forms import (
 )
 from .models import Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
 from .attendance import day_rows, hours_of, month_bounds, month_rows, month_summary, parse_day, parse_month
-from .rules import can_review, can_see_payslip
+from .rules import can_review, can_see_payslip, leave_approvers
 from .services import (
     STAGE_MOVES, AttendanceRefused, CandidateRefused, PayslipRefused,
     check_can_become_employee, check_in, check_out, create_employee_from,
@@ -293,7 +293,14 @@ def leave_create(request):
     if request.method == "POST" and form.is_valid():
         leave = form.save(commit=False)
         leave.employee = employee
-        leave.save()
+        with transaction.atomic():
+            leave.save()
+            text = (
+                f"{employee.full_name} requested {leave.leave_type.name} from {leave.start_date:%d %b %Y} "
+                f"to {leave.end_date:%d %b %Y} ({leave.days} day{'s' if leave.days != 1 else ''})."
+            )
+            for approver in leave_approvers(leave):
+                notify(approver, text, reverse("hrd:leave_approvals"))
         messages.success(request, "Leave request sent.")
         return redirect("hrd:my_leave")
     return render(request, "hrd/form.html", {
@@ -733,6 +740,13 @@ def opening_detail(request, pk):
             "stages": [(value, label, sum(c.stage == value for c in everyone)) for value, label in Candidate.Stage.choices],
         })
     return render(request, "hrd/opening_detail.html", context)
+
+
+@login_required
+@permission_required("hrd.view_candidate", raise_exception=True)
+def candidate_detail(request, pk):
+    candidate = get_object_or_404(Candidate.objects.select_related("opening__position", "employee"), pk=pk)
+    return render(request, "hrd/candidate_detail.html", {"candidate": candidate})
 
 
 def _candidate_form(request, candidate, title, done_message):

@@ -1,3 +1,6 @@
+from django.contrib.auth.models import Permission, User
+from django.db.models import Q
+
 from apps.core.models import CompanyProfile
 
 
@@ -20,3 +23,17 @@ def can_see_payslip(user, slip):
     if user.has_perm("hrd.view_all_payslips"):
         return True
     return slip.employee.user_id == user.pk and slip.status == slip.Status.PUBLISHED
+
+
+def leave_approvers(leave):
+    """Who should hear about a new leave request: the person's manager if they can log in,
+    otherwise everyone who holds the approver key. Never the person asking."""
+    asker = leave.employee.user_id
+    manager = leave.employee.manager
+    if manager and manager.user and manager.user.is_active:
+        return [manager.user]
+    key = Permission.objects.get(content_type__app_label="hrd", codename="approve_leaverequest")
+    return list(
+        User.objects.filter(Q(groups__permissions=key) | Q(user_permissions=key) | Q(is_superuser=True))
+        .filter(is_active=True).exclude(pk=asker).distinct().order_by("username")
+    )

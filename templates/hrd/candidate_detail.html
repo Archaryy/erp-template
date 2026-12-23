@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load attachment_tags %}
+{% block title %}{{ candidate.full_name }}{% endblock %}
+
+{% block content %}
+{% include "hrd/_subnav.html" %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+  <h1 class="text-2xl font-bold">{{ candidate.full_name }}</h1>
+  {% if perms.hrd.change_candidate %}<a href="{% url 'hrd:candidate_edit' candidate.pk %}" class="btn btn-primary">Edit</a>{% endif %}
+</div>
+
+<dl class="bg-white p-6 rounded shadow grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl">
+  <div><dt class="text-sm text-gray-500">Applied for</dt><dd><a href="{% url 'hrd:opening_detail' candidate.opening_id %}" class="text-blue-600 hover:underline">{{ candidate.opening.position.title }}</a></dd></div>
+  <div><dt class="text-sm text-gray-500">Stage</dt><dd>{{ candidate.get_stage_display }}{% if candidate.employee %} ({{ candidate.employee.employee_number }}){% endif %}</dd></div>
+  <div><dt class="text-sm text-gray-500">Email</dt><dd>{{ candidate.email }}</dd></div>
+  <div><dt class="text-sm text-gray-500">Phone</dt><dd>{{ candidate.phone|default:"-" }}</dd></div>
+  <div><dt class="text-sm text-gray-500">Applied on</dt><dd>{{ candidate.applied_on|date:"j M Y" }}</dd></div>
+  {% if candidate.note %}<div class="md:col-span-2"><dt class="text-sm text-gray-500">Note</dt><dd>{{ candidate.note|linebreaksbr }}</dd></div>{% endif %}
+</dl>
+{% attachments candidate %}
+{% endblock %}

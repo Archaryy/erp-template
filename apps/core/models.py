@@ -1,7 +1,11 @@
 import calendar
+import os
+import uuid
 
 from django.db import models
 from django.conf import settings
+from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.contenttypes.models import ContentType
 
 
 class ModuleAccess(models.Model):
@@ -90,3 +94,31 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"{self.recipient}: {self.text}"
+
+
+def _attachment_path(instance, filename):
+    """A random name on disk: nobody can guess it, and two "cv.pdf" files never collide."""
+    return f"attachments/{uuid.uuid4().hex}{os.path.splitext(filename)[1].lower()}"
+
+
+class Attachment(models.Model):
+    """A file attached to any record (an employee, a candidate, ...). Downloaded only through
+    the attachment views, which check that you may see the record it belongs to."""
+
+    content_type = models.ForeignKey(ContentType, on_delete=models.CASCADE)
+    object_id = models.PositiveBigIntegerField()
+    record = GenericForeignKey("content_type", "object_id")
+    file = models.FileField(upload_to=_attachment_path)
+    original_name = models.CharField(max_length=255)
+    size = models.PositiveIntegerField()  # bytes
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["content_type", "object_id"])]
+
+    def __str__(self):
+        return self.original_name

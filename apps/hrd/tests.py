@@ -1481,3 +1481,88 @@ class HrNotificationTests(AttendanceTestCase):
         slip = Payslip.objects.create(employee=self.ann, month=date(2026, 12, 1), base_salary=Decimal("1"))
         for action in ("publish", "unpublish"):
             self.assertEqual(self.client.post(reverse(f"hrd:payslip_{action}", args=[slip.pk])).status_code, 302)
+
+
+class LeaveRequestNotificationTests(HrdTestCase):
+    """A new request reaches someone who can decide on it."""
+
+    setUp = LeaveTests.setUp
+    make_employee = LeaveTests.make_employee
+    request_data = LeaveTests.request_data
+
+    def ask(self, start="2026-03-03", end="2026-03-05"):
+        self.client.login(username="ann", password="x")
+        return self.client.post(reverse("hrd:leave_create"), self.request_data(start, end))
+
+    def told(self):
+        from apps.core.models import Notification
+        return sorted(Notification.objects.values_list("recipient__username", flat=True))
+
+    def approver(self, username, *, via_role=True, active=True):
+        user = User.objects.create_user(username, password="x", is_active=active)
+        key = Permission.objects.get(codename="approve_leaverequest")
+        if via_role:
+            group, _ = Group.objects.get_or_create(name="Approvers")
+            group.permissions.add(key)
+            user.groups.add(group)
+        else:
+            user.user_permissions.add(key)
+        return user
+
+    def test_the_manager_hears_about_it_and_hr_does_not(self):
+        self.approver("hr")
+        self.ask()
+        self.assertEqual(self.told(), ["mgr"])
+        from apps.core.models import Notification
+        message = Notification.objects.get()
+        self.assertEqual(message.text, "Ann Lee requested Annual from 03 Mar 2026 to 05 Mar 2026 (3 days).")
+        self.assertEqual(message.url, reverse("hrd:leave_approvals"))
+
+    def test_one_day_is_said_properly(self):
+        self.ask("2026-03-03", "2026-03-03")
+        self.assertIn("(1 day).", self.mgr_user.notifications.get().text)
+
+    def test_without_a_manager_everyone_with_the_approver_key_hears(self):
+        self.ann.manager = None
+        self.ann.save()
+        hr1 = self.approver("hr1")
+        second_role = Group.objects.create(name="Also approvers")  # two roles with the key: still told once
+        second_role.permissions.add(Permission.objects.get(codename="approve_leaverequest"))
+        hr1.groups.add(second_role)
+        self.approver("hr2", via_role=False)
+        self.approver("gone", active=False)
+        User.objects.create_superuser("root", password="x")
+        User.objects.create_user("nokey", password="x")
+        self.ask()
+        self.assertEqual(self.told(), ["hr1", "hr2", "root"])
+
+    def test_a_manager_who_cannot_log_in_is_skipped(self):
+        self.approver("hr")
+        for case in ("no login", "login switched off"):
+            with self.subTest(case=case):
+                LeaveRequest.objects.all().delete()
+                if case == "no login":
+                    self.mgr.user = None
+                    self.mgr.save()
+                else:
+                    self.mgr.user = self.mgr_user
+                    self.mgr.save()
+                    self.mgr_user.is_active = False
+                    self.mgr_user.save()
+                self.ask()
+                self.assertEqual(self.told(), ["hr"])
+                from apps.core.models import Notification
+                Notification.objects.all().delete()
+
+    def test_an_approver_asking_for_themselves_is_not_told(self):
+        self.ann.manager = None
+        self.ann.save()
+        key = Permission.objects.get(codename="approve_leaverequest")
+        self.ann_user.user_permissions.add(key)
+        self.approver("hr")
+        self.ask()
+        self.assertEqual(self.told(), ["hr"])
+
+    def test_a_refused_request_tells_nobody(self):
+        self.ask("2026-03-05", "2026-03-03")
+        self.assertEqual(self.told(), [])

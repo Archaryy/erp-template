@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load attachment_tags %}
 {% block title %}{{ employee.full_name }}{% endblock %}
 
 {% block content %}
@@ -30,4 +31,5 @@
   {% endfor %}
 </ul>
 {% endif %}
+{% attachments employee %}
 {% endblock %}

@@ -123,6 +123,10 @@ USE_TZ = True
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / "static"]  # our own css and htmx live in /static
 
+# Uploaded attachments. Never served directly: the attachment views check permissions first.
+MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", BASE_DIR / "media"))
+ATTACHMENT_MAX_MB = 5
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration

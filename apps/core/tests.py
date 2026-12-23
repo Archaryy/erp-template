@@ -623,3 +623,191 @@ class NotificationTests(TestCase):
         self.assertIsNone(notify(None, "Hi"))
         self.assertEqual(Notification.objects.count(), 0)
         self.assertEqual(len(notify(self.ann, "x" * 500).text), 200)
+
+
+# ---------------------------------------------------------------------------
+# Attachments
+# ---------------------------------------------------------------------------
+
+import os  # noqa: E402
+import shutil  # noqa: E402
+import tempfile  # noqa: E402
+from datetime import date  # noqa: E402
+
+from django.contrib.auth.models import Permission  # noqa: E402
+from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
+
+from apps.hrd.models import Candidate, JobOpening  # noqa: E402
+
+from .models import Attachment  # noqa: E402
+
+PDF = b"%PDF-1.4 a tiny test file"
+
+
+class AttachmentTests(TestCase):
+    def setUp(self):
+        self.media = tempfile.mkdtemp()  # a fresh folder per test, never the real media folder
+        media_override = override_settings(MEDIA_ROOT=self.media)
+        media_override.enable()
+        self.addCleanup(shutil.rmtree, self.media, ignore_errors=True)
+        self.addCleanup(media_override.disable)
+        dept = Department.objects.create(name="Ops")
+        self.position = Position.objects.create(title="Clerk", department=dept)
+        self.emp = Employee.objects.create(
+            employee_number="E1", first_name="Ann", last_name="Lee", email="ann@example.com",
+            department=dept, position=self.position, hire_date=date(2024, 1, 1),
+        )
+        self.page = reverse("hrd:employee_detail", args=[self.emp.pk])
+        self.user = User.objects.create_user("u", password="x")
+        self.client.login(username="u", password="x")
+
+    def keys(self, *codenames):
+        for codename in codenames:
+            self.user.user_permissions.add(Permission.objects.get(content_type__app_label="hrd", codename=codename))
+
+    def upload(self, record=None, name="contract.pdf", content=PDF, field="file"):
+        record = record or self.emp
+        from django.contrib.contenttypes.models import ContentType
+        url = reverse("core:attachment_add", args=[ContentType.objects.get_for_model(record).pk, record.pk])
+        data = {field: SimpleUploadedFile(name, content)} if content is not None else {}
+        return self.client.post(url, data, follow=True)
+
+    def attach(self, record=None, name="contract.pdf"):
+        from django.core.files.base import ContentFile
+        return Attachment.objects.create(
+            record=record or self.emp, file=ContentFile(PDF, name=name), original_name=name, size=len(PDF),
+        )
+
+    def disk_files(self):
+        folder = os.path.join(self.media, "attachments")
+        return os.listdir(folder) if os.path.isdir(folder) else []
+
+    # --- the happy path
+    def test_hr_uploads_sees_and_downloads_a_file(self):
+        self.keys("view_employee", "change_employee")
+        response = self.upload()
+        self.assertContains(response, "Attached contract.pdf.")
+        self.assertContains(response, "contract.pdf</a>")
+        attachment = Attachment.objects.get()
+        self.assertEqual((attachment.record, attachment.size, attachment.uploaded_by), (self.emp, len(PDF), self.user))
+        self.assertNotIn("contract", attachment.file.name)  # random name on disk
+        download = self.client.get(reverse("core:attachment_download", args=[attachment.pk]))
+        self.assertEqual(b"".join(download.streaming_content), PDF)
+        self.assertIn('attachment; filename="contract.pdf"', download["Content-Disposition"])
+        self.assertTrue(AuditLog.objects.filter(model_name="Attachment", action="created").exists())
+
+    def test_every_allowed_type_with_real_content_is_accepted(self):
+        self.keys("view_employee", "change_employee")
+        for name, content in (
+            ("a.png", b"\x89PNG\r\n\x1a\nrest"), ("a.JPG", b"\xff\xd8\xff\xe0rest"), ("a.docx", b"PK\x03\x04rest"),
+            ("a.xlsx", b"PK\x03\x04rest"), ("a.txt", b"hello"), ("a.csv", b"a,b\n1,2"), ("a.pdf", PDF),
+        ):
+            with self.subTest(name=name):
+                self.assertContains(self.upload(name=name, content=content), f"Attached {name}.")
+        self.assertEqual(Attachment.objects.count(), 7)
+
+    def test_wrong_big_empty_or_disguised_files_are_refused(self):
+        self.keys("view_employee", "change_employee")
+        with override_settings(ATTACHMENT_MAX_MB=1):
+            for name, content, message in (
+                ("run.exe", b"MZ...", "be attached. Allowed"),
+                ("page.html", b"<script>", "be attached. Allowed"),
+                ("noext", b"hello", "without an extension"),
+                ("run.pdf", b"MZ... not a pdf", "not really a pdf"),
+                ("photo.png", PDF, "not really a png"),
+                ("data.txt", b"ab\x00cd", "not plain text"),
+                ("empty.pdf", b"", "empty"),
+                ("huge.pdf", PDF + b"x" * (1024 * 1024), "too big"),
+            ):
+                with self.subTest(name=name):
+                    self.assertContains(self.upload(name=name, content=content), message)
+        self.assertContains(self.upload(content=None), "Choose a file first")
+        self.assertFalse(Attachment.objects.exists())
+        self.assertEqual(self.disk_files(), [])
+
+    def test_a_path_in_the_file_name_is_stripped(self):
+        self.keys("view_employee", "change_employee")
+        self.upload(name="../../evil.pdf")
+        attachment = Attachment.objects.get()
+        self.assertEqual(attachment.original_name, "evil.pdf")
+        self.assertTrue(attachment.file.name.startswith("attachments/"))
+
+    def test_delete_removes_the_row_and_the_file(self):
+        self.keys("view_employee", "change_employee")
+        self.upload()
+        attachment = Attachment.objects.get()
+        self.assertEqual(len(self.disk_files()), 1)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse("core:attachment_delete", args=[attachment.pk]), follow=True)
+        self.assertContains(response, "Deleted contract.pdf.")
+        self.assertFalse(Attachment.objects.exists())
+        self.assertEqual(self.disk_files(), [])
+
+    # --- who may do what
+    def test_people_who_can_only_view_employees_see_no_files(self):
+        """Finance and Company Admin can view employees, but contracts and IDs are HR's business."""
+        attachment = self.attach()
+        self.keys("view_employee")
+        self.assertNotContains(self.client.get(self.page), "Attachments")
+        self.assertEqual(self.client.get(reverse("core:attachment_download", args=[attachment.pk])).status_code, 404)
+        self.assertEqual(self.upload().status_code, 404)
+        self.assertEqual(self.client.post(reverse("core:attachment_delete", args=[attachment.pk])).status_code, 404)
+        self.assertEqual(Attachment.objects.count(), 1)
+
+    def test_candidate_files_viewers_can_download_but_not_change(self):
+        opening = JobOpening.objects.create(position=self.position)
+        candidate = Candidate.objects.create(opening=opening, first_name="Bob", email="bob@example.com")
+        attachment = self.attach(candidate, "cv.pdf")
+        self.keys("view_candidate")
+        page = self.client.get(reverse("hrd:candidate_detail", args=[candidate.pk]))
+        self.assertContains(page, "cv.pdf</a>")
+        self.assertNotContains(page, 'type="file"')
+        self.assertNotContains(page, "Delete</button>")
+        self.assertEqual(self.client.get(reverse("core:attachment_download", args=[attachment.pk])).status_code, 200)
+        self.assertEqual(self.upload(candidate, "x.pdf").status_code, 403)
+        self.assertEqual(self.client.post(reverse("core:attachment_delete", args=[attachment.pk])).status_code, 403)
+        self.assertEqual(Attachment.objects.count(), 1)
+
+    def test_candidate_page_and_its_link(self):
+        opening = JobOpening.objects.create(position=self.position)
+        candidate = Candidate.objects.create(opening=opening, first_name="Bob", email="bob@example.com")
+        url = reverse("hrd:candidate_detail", args=[candidate.pk])
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.keys("view_candidate", "view_jobopening")
+        self.assertContains(self.client.get(url), "bob@example.com")
+        self.assertContains(self.client.get(reverse("hrd:opening_detail", args=[opening.pk])), f'href="{url}"')
+
+    def test_only_records_that_allow_files_and_that_exist(self):
+        from django.contrib.contenttypes.models import ContentType
+        self.keys("view_employee", "change_employee", "change_department")
+        department = ContentType.objects.get_for_model(Department)
+        url = reverse("core:attachment_add", args=[department.pk, Department.objects.get().pk])
+        self.assertEqual(self.client.post(url, {"file": SimpleUploadedFile("a.pdf", PDF)}).status_code, 404)
+        missing = reverse("core:attachment_add", args=[ContentType.objects.get_for_model(Employee).pk, 99999])
+        self.assertEqual(self.client.post(missing, {"file": SimpleUploadedFile("a.pdf", PDF)}).status_code, 404)
+        self.assertEqual(self.client.get(reverse("core:attachment_download", args=[99999])).status_code, 404)
+        self.assertFalse(Attachment.objects.exists())
+
+    def test_a_file_missing_from_disk_is_a_404_not_a_crash(self):
+        attachment = self.attach()
+        os.remove(attachment.file.path)
+        self.keys("view_employee", "change_employee")
+        self.assertEqual(self.client.get(reverse("core:attachment_download", args=[attachment.pk])).status_code, 404)
+
+    def test_changes_are_post_only_and_need_a_login(self):
+        attachment = self.attach()
+        self.keys("view_employee", "change_employee")
+        from django.contrib.contenttypes.models import ContentType
+        add = reverse("core:attachment_add", args=[ContentType.objects.get_for_model(Employee).pk, self.emp.pk])
+        delete = reverse("core:attachment_delete", args=[attachment.pk])
+        self.assertEqual(self.client.get(add).status_code, 405)
+        self.assertEqual(self.client.get(delete).status_code, 405)
+        self.client.logout()
+        for response in (self.client.post(add), self.client.post(delete), self.client.get(reverse("core:attachment_download", args=[attachment.pk]))):
+            self.assertIn("/accounts/login/", response.url)
+        self.assertEqual(Attachment.objects.count(), 1)
+
+    def test_employee_files_are_for_the_hr_roles_that_edit_employees(self):
+        call_command("seed_roles", verbosity=0)
+        holders = set(Group.objects.filter(permissions__codename="change_employee").values_list("name", flat=True))
+        self.assertEqual(holders, {"Super Admin", "HR Manager", "HR Staff"})

@@ -1,10 +1,14 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.models import User
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Q
+from django.contrib.contenttypes.models import ContentType
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from .forms import CompanyProfileForm, UserCreateForm, UserEditForm
-from .models import AuditLog, CompanyProfile
+from . import attachments
+from .models import Attachment, AuditLog, CompanyProfile
 from datetime import date
 from django.views.decorators.http import require_POST
 from apps.core.notifications import mark_read
@@ -246,3 +250,61 @@ def notification_open(request, pk):
 def notification_read_all(request):
     mark_read(request.user.notifications.all())
     return redirect("core:notification_list")
+
+
+def _record(content_type, object_id):
+    model = content_type.model_class()
+    if model is None or attachments.rule_for(model) is None:
+        raise Http404
+    return get_object_or_404(model, pk=object_id)
+
+
+def _visible_attachment(request, pk):
+    """The attachment, if you may see the record it belongs to. Otherwise a 404, as if it did not exist."""
+    attachment = get_object_or_404(Attachment.objects.select_related("content_type"), pk=pk)
+    record = _record(attachment.content_type, attachment.object_id)
+    if not attachments.can_view(request.user, record):
+        raise Http404
+    return attachment, record
+
+
+@login_required
+@require_POST
+def attachment_add(request, content_type_id, object_id):
+    record = _record(get_object_or_404(ContentType, pk=content_type_id), object_id)
+    if not attachments.can_view(request.user, record):
+        raise Http404
+    if not attachments.can_change(request.user, record):
+        raise PermissionDenied
+    upload = request.FILES.get("file")
+    if upload is None:
+        messages.error(request, "Choose a file first.")
+    else:
+        try:
+            attachments.add_attachment(record, upload, request.user)
+            messages.success(request, f"Attached {upload.name}.")
+        except attachments.AttachmentRefused as problem:
+            messages.error(request, str(problem))
+    return redirect(attachments.back_url(record))
+
+
+@login_required
+def attachment_download(request, pk):
+    attachment, _record_ = _visible_attachment(request, pk)
+    try:
+        handle = attachment.file.open("rb")
+    except FileNotFoundError:
+        raise Http404
+    # Always a download, never shown in the browser: a file can't run as a web page this way.
+    return FileResponse(handle, as_attachment=True, filename=attachment.original_name)
+
+
+@login_required
+@require_POST
+def attachment_delete(request, pk):
+    attachment, record = _visible_attachment(request, pk)
+    if not attachments.can_change(request.user, record):
+        raise PermissionDenied
+    attachments.delete_attachment(attachment)
+    messages.success(request, f"Deleted {attachment.original_name}.")
+    return redirect(attachments.back_url(record))

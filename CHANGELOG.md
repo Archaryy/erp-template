@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- **Notifications:** a bell in the top bar with the number of unread messages, and a list of your own messages. You are told when your leave is approved or rejected and when a payslip is published. Run `migrate` after updating.
+- **Attachments:** upload files to an employee (contracts, IDs) or a candidate (CV), download and delete them. Up to 5 MB; PDF, Word, Excel, images, text and CSV only, and the content must match the file type. Files are never public: every download checks that you may see the record, and employee files are limited to HR roles that can edit employees. Each candidate now has their own page. Run `migrate` after updating; uploads are stored in `media/` (set `DJANGO_MEDIA_ROOT` to move it).
+- **Notifications:** a bell in the top bar with the number of unread messages, and a list of your own messages. You are told when your leave is approved or rejected and when a payslip is published. A new leave request goes to the manager of the person asking, or everyone who can approve leave when there is no manager who can log in. Run `migrate` after updating.
 - **HR recruitment:** job openings with how many people are needed and a status (open, on hold, closed), search and filter. HR adds and edits them; Finance and Company Admin can view. Each opening has a page with its candidates, who move through applied, interview, offer, hired or rejected. No more people can be hired than the opening needs, and a closed opening is frozen. A hired candidate becomes an employee with one button: the form is filled in from the application and the two records stay linked. Only HR roles and Super Admin see candidates. `seed_demo` adds samples. Run `migrate` and `seed_roles` after updating.
 
 ## 0.3.0

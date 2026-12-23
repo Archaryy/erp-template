@@ -7,7 +7,9 @@ class HrdConfig(AppConfig):
     verbose_name = "HRD"
 
     def ready(self):
-        from apps.core import audit
+        from django.urls import reverse
+
+        from apps.core import attachments, audit
 
         audit.register(
             self.get_model("Department"),
@@ -19,4 +21,14 @@ class HrdConfig(AppConfig):
             self.get_model("Payslip"),
             self.get_model("JobOpening"),
             self.get_model("Candidate"),
+        )
+        # Files on people: contracts, IDs, CVs. Only HR roles that may edit the record see them,
+        # so Finance and Company Admin (who can view employees) do not.
+        attachments.allow(
+            self.get_model("Employee"), view="hrd.change_employee", change="hrd.change_employee",
+            url=lambda employee: reverse("hrd:employee_detail", args=[employee.pk]),
+        )
+        attachments.allow(
+            self.get_model("Candidate"), view="hrd.view_candidate", change="hrd.change_candidate",
+            url=lambda candidate: reverse("hrd:candidate_detail", args=[candidate.pk]),
         )

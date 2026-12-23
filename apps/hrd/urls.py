@@ -45,6 +45,7 @@ urlpatterns = [
     path("openings/new/", views.opening_create, name="opening_create"),
     path("openings/<int:pk>/", views.opening_detail, name="opening_detail"),
     path("openings/<int:pk>/candidates/new/", views.candidate_create, name="candidate_create"),
+    path("candidates/<int:pk>/", views.candidate_detail, name="candidate_detail"),
     path("candidates/<int:pk>/edit/", views.candidate_edit, name="candidate_edit"),
     path("candidates/<int:pk>/move/", views.candidate_move, name="candidate_move"),
     path("openings/<int:pk>/edit/", views.opening_edit, name="opening_edit"),

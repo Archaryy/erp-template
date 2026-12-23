@@ -14,5 +14,8 @@ urlpatterns = [
     path("notifications/", views.notification_list, name="notification_list"),
     path("notifications/read-all/", views.notification_read_all, name="notification_read_all"),
     path("notifications/<int:pk>/open/", views.notification_open, name="notification_open"),
+    path("attachments/add/<int:content_type_id>/<int:object_id>/", views.attachment_add, name="attachment_add"),
+    path("attachments/<int:pk>/", views.attachment_download, name="attachment_download"),
+    path("attachments/<int:pk>/delete/", views.attachment_delete, name="attachment_delete"),
     path("audit/", views.audit_list, name="audit_list"),
    ]
