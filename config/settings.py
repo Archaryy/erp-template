@@ -48,6 +48,7 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'apps.core.middleware.CurrentUserMiddleware',
+    'apps.core.clock.CompanyTimezoneMiddleware',  # "today" and times follow Company settings
     'apps.core.passwords.TemporaryPasswordMiddleware',  # temporary password? choose your own first
     'apps.core.modules.ModuleSwitchMiddleware',  # pages of a switched-off module are 404
     'django.contrib.messages.middleware.MessageMiddleware',
@@ -111,7 +112,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-# Attendance times are shown in this zone, so set it to the company's, e.g. Asia/Jakarta.
+# The timezone a new install starts with. After that, the one in Company settings counts.
 TIME_ZONE = os.environ.get("DJANGO_TIME_ZONE", "UTC")
 
 USE_I18N = True

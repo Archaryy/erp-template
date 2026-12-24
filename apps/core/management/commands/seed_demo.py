@@ -14,6 +14,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
+from apps.core.clock import company_zone
 from apps.hrd.models import Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
 from apps.hrd.services import move_candidate, publish_payslip
 from apps.sales.models import Customer, Invoice, Quote, QuoteLine
@@ -144,6 +145,10 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        with timezone.override(company_zone()):  # "today" as the company sees it, like on the pages
+            self.seed(options)
+
+    def seed(self, options):
         if options["with_logins"] and not settings.DEBUG:
             raise CommandError("--with-logins creates accounts with a well-known password, so it only runs with DEBUG on.")
 
@@ -189,7 +194,7 @@ class Command(BaseCommand):
                 employees[number].manager = employees[manager_number]
                 employees[number].save(update_fields=["manager"])
 
-        today = date.today()
+        today = timezone.localdate()
         for number, kind, offset, length, status, reason in LEAVE:
             start = today + timedelta(days=offset)
             request, created = LeaveRequest.objects.get_or_create(
@@ -266,7 +271,7 @@ class Command(BaseCommand):
         for dept, title, headcount, status, description, people in OPENINGS:
             opening, created = JobOpening.objects.get_or_create(
                 position=positions[(dept, title)], description=DEMO_REASON + description,
-                defaults={"headcount": headcount, "status": status, "opened_on": date.today() - timedelta(days=21)},
+                defaults={"headcount": headcount, "status": status, "opened_on": timezone.localdate() - timedelta(days=21)},
             )
             note("job openings", created)
             if not created:
@@ -275,7 +280,7 @@ class Command(BaseCommand):
                 candidate = Candidate.objects.create(
                     opening=opening, first_name=first, last_name=last,
                     email=f"{first}.{last}@demo.example.com".lower(),
-                    applied_on=date.today() - timedelta(days=18 - i * 3),
+                    applied_on=timezone.localdate() - timedelta(days=18 - i * 3),
                 )
                 note("candidates", True)
                 for stage in stages:
@@ -307,7 +312,7 @@ class Command(BaseCommand):
                 continue
             invoice = create_invoice(quote)
             # Back-date it, so the demo has an overdue invoice to show.
-            invoice.issue_date = date.today() - timedelta(days=days_ago)
+            invoice.issue_date = timezone.localdate() - timedelta(days=days_ago)
             invoice.due_date = invoice.issue_date + timedelta(days=30)
             invoice.save()
             note("invoices", True)

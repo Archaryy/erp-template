@@ -1,6 +1,7 @@
-from datetime import date, timedelta
+from datetime import timedelta
 
 from django.db import transaction
+from django.utils import timezone
 
 from .models import Contact, Customer, Invoice, Lead, Opportunity, Payment, Quote
 
@@ -123,7 +124,7 @@ def create_invoice(quote):
         raise InvoiceRefused("This quote already has an invoice.")
     if quote.total <= 0:
         raise InvoiceRefused("This quote's total is zero, so there is nothing to bill.")
-    today = date.today()
+    today = timezone.localdate()
     return Invoice.objects.create(
         customer=quote.customer,
         quote=quote,

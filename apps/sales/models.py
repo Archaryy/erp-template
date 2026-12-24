@@ -1,4 +1,3 @@
-from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
@@ -161,7 +160,7 @@ class Quote(models.Model):
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="quotes")
     opportunity = models.ForeignKey(Opportunity, on_delete=models.SET_NULL, null=True, blank=True, related_name="quotes")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
-    issue_date = models.DateField(default=date.today)
+    issue_date = models.DateField(default=timezone.localdate)
     valid_until = models.DateField(blank=True, null=True)
     tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0, validators=[MinValueValidator(0)], help_text="Percent, e.g 11 for 11%")
     notes = models.TextField(blank=True)
@@ -175,7 +174,7 @@ class Quote(models.Model):
 
     # --- numbering: Q-2026-0001, Q-2026-0002, ... ---
     def _next_number(self):
-        year = timezone.now().year
+        year = timezone.localdate().year
         prefix = f"Q-{year}-"
         last = Quote.objects.filter(number__startswith=prefix).order_by("-number").first()
         sequence = int(last.number.rsplit("-", 1)[1]) + 1 if last else 1
@@ -245,7 +244,7 @@ class Invoice(models.Model):
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="invoices")
     quote = models.OneToOneField(Quote, on_delete=models.PROTECT, related_name="invoice")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.UNPAID)
-    issue_date = models.DateField(default=date.today)
+    issue_date = models.DateField(default=timezone.localdate)
     due_date = models.DateField(null=True, blank=True)
     total = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="invoices")
@@ -266,7 +265,7 @@ class Invoice(models.Model):
 
     # --- numbering: INV-2026-0001, same scheme as quotes ---
     def _next_number(self):
-        year = timezone.now().year
+        year = timezone.localdate().year
         prefix = f"INV-{year}-"
         last = Invoice.objects.filter(number__startswith=prefix).order_by("-number").first()
         sequence = int(last.number.rsplit("-", 1)[1]) + 1 if last else 1
@@ -299,7 +298,7 @@ class Payment(models.Model):
 
     invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="payments")
     amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
-    paid_on = models.DateField(default=date.today)
+    paid_on = models.DateField(default=timezone.localdate)
     method = models.CharField(max_length=20, choices=Method.choices, default=Method.BANK_TRANSFER)
     reference = models.CharField(max_length=100, blank=True)
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")

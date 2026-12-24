@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .forms import (
@@ -222,7 +223,7 @@ def lead_list(request):
             ("first_name", lambda l: l.first_name), ("last_name", lambda l: l.last_name), ("company", lambda l: l.company),
             ("email", lambda l: l.email), ("phone", lambda l: l.phone), ("source", lambda l: l.get_source_display()),
             ("status", lambda l: l.get_status_display()), ("campaign", lambda l: l.campaign.name if l.campaign else ""),
-            ("owner", lambda l: l.owner.username if l.owner else ""), ("created", lambda l: l.created_at.date().isoformat()),
+            ("owner", lambda l: l.owner.username if l.owner else ""), ("created", lambda l: timezone.localdate(l.created_at).isoformat()),
         ], leads)
     page = paginate(request, leads)
     return render(request, "sales/lead_list.html", {

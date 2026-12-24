@@ -25,7 +25,6 @@ class CompanySettingsTests(TestCase):
             "name": "Acme",
             "currency": "IDR",
             "timezone": "Asia/Jakarta",
-            "fiscal_year_start_month": 1,
         })
         self.assertEqual(response.status_code, 302)
         self.assertEqual(CompanyProfile.load().name, "Acme")
@@ -85,7 +84,6 @@ class AuditLogTests(TestCase):
             "name": "Acme",
             "currency": "IDR",
             "timezone": "Asia/Jakarta",
-            "fiscal_year_start_month": 1,
         })
         log = AuditLog.objects.filter(model_name="CompanyProfile", action="updated").first()
         self.assertEqual(log.changes["name"], ["My Company", "Acme"])
@@ -1096,7 +1094,7 @@ class BrandingTests(TestCase):
         self.client.login(username="boss", password="x")
 
     def save(self, logo=None, colour="", **extra):
-        data = {"name": "Acme", "currency": "USD", "timezone": "UTC", "fiscal_year_start_month": 1, "brand_colour": colour,
+        data = {"name": "Acme", "currency": "USD", "timezone": "UTC", "brand_colour": colour,
                 "modules_on": ["hrd", "sales", "marketing"]}
         if logo is not None:
             data["logo"] = logo
@@ -1219,7 +1217,7 @@ class ModuleSwitchTests(TestCase):
 
     def save_settings(self, on):
         return self.client.post(reverse("core:company_settings"), {
-            "name": "Acme", "currency": "USD", "timezone": "UTC", "fiscal_year_start_month": 1,
+            "name": "Acme", "currency": "USD", "timezone": "UTC",
             "brand_colour": "", "modules_on": on,
         })
 
@@ -1360,7 +1358,7 @@ class SetupWizardTests(TestCase):
 
     def test_walking_through_all_steps(self):
         self.client.login(username="boss", password="x")
-        response = self.step(1, {"name": "Kopi Nusantara", "currency": "IDR", "timezone": "Asia/Jakarta", "fiscal_year_start_month": 1})
+        response = self.step(1, {"name": "Kopi Nusantara", "currency": "IDR", "timezone": "Asia/Jakarta"})
         self.assertRedirects(response, f"{reverse('core:setup')}?step=2", fetch_redirect_response=False)
         self.assertRedirects(self.step(2, {"brand_colour": ""}), f"{reverse('core:setup')}?step=3", fetch_redirect_response=False)
         self.assertRedirects(self.step(3, {"modules_on": ["hrd", "sales"]}), f"{reverse('core:setup')}?step=4", fetch_redirect_response=False)
@@ -1376,7 +1374,7 @@ class SetupWizardTests(TestCase):
 
     def test_a_step_with_mistakes_stays_put_and_saves_nothing(self):
         self.client.login(username="boss", password="x")
-        response = self.step(1, {"name": "", "currency": "IDR", "timezone": "UTC", "fiscal_year_start_month": 1})
+        response = self.step(1, {"name": "", "currency": "IDR", "timezone": "UTC"})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Step 1 of 4")
         self.assertEqual(CompanyProfile.load().currency, "USD")
@@ -1387,7 +1385,7 @@ class SetupWizardTests(TestCase):
         company.modules_off, company.brand_colour, company.allow_self_approval = ["marketing"], "#1e3a8a", True
         company.save()
         self.client.login(username="boss", password="x")
-        self.step(1, {"name": "Acme", "currency": "EUR", "timezone": "UTC", "fiscal_year_start_month": 4})
+        self.step(1, {"name": "Acme", "currency": "EUR", "timezone": "UTC"})
         company = CompanyProfile.load()
         self.assertEqual((company.modules_off, company.brand_colour, company.allow_self_approval), (["marketing"], "#1e3a8a", True))
         page = self.step(2)
@@ -1542,3 +1540,118 @@ class LastAdminTests(TestCase):
         self.assertEqual(self.edit(self.ann, role="", active=False).status_code, 302)
         self.ann.refresh_from_db()
         self.assertFalse(self.ann.is_active)
+
+
+import re  # noqa: E402
+from datetime import date, datetime  # noqa: E402
+from datetime import timezone as dt_timezone  # noqa: E402
+from pathlib import Path  # noqa: E402
+from unittest import mock  # noqa: E402
+
+from django.conf import settings as django_settings  # noqa: E402
+from django.core.exceptions import ValidationError  # noqa: E402
+from django.utils import timezone  # noqa: E402
+
+from . import clock  # noqa: E402
+
+
+class CompanyTimezoneTests(TestCase):
+    """The timezone in Company settings decides what "today" is and how times are shown."""
+
+    LATE = datetime(2026, 12, 31, 23, 30, tzinfo=dt_timezone.utc)  # already 06:30 on 1 January in Jakarta
+
+    def setUp(self):
+        self.company = CompanyProfile.load()
+        self.company.timezone, self.company.setup_done = "Asia/Jakarta", True
+        self.company.save()
+        self.boss = User.objects.create_superuser("boss", password="x")
+        self.client.force_login(self.boss)
+
+    def at(self, moment):
+        return mock.patch("django.utils.timezone.now", return_value=moment)
+
+    def settings_form(self, **changes):
+        data = {"name": "Acme", "currency": "IDR", "timezone": "Asia/Jakarta", "modules_on": ["hrd", "sales"]}
+        return self.client.post(reverse("core:company_settings"), {**data, **changes})
+
+    def test_check_in_uses_the_companys_day_and_time(self):
+        from apps.hrd.models import Attendance, Department, Employee, Position
+        dept = Department.objects.create(name="Ops")
+        Employee.objects.create(
+            employee_number="E1", first_name="Boss", last_name="Lee", email="b@example.com", department=dept, user=self.boss,
+            position=Position.objects.create(title="Lead", department=dept), hire_date=date(2020, 1, 1),
+        )
+        with self.at(self.LATE):
+            page = self.client.post(reverse("hrd:attendance_check_in"), follow=True)
+        self.assertContains(page, "Checked in at 06:30.")
+        self.assertEqual(Attendance.objects.get().work_date, date(2027, 1, 1))
+
+    def test_the_timezone_is_put_back_after_each_page(self):
+        with timezone.override("Asia/Tokyo"):  # a zone no other test uses, so a leftover can't hide the mistake
+            self.client.get(reverse("core:dashboard"))
+            self.assertEqual(timezone.get_current_timezone_name(), "Asia/Tokyo")
+
+    def test_only_real_timezones_can_be_saved(self):
+        self.assertContains(self.settings_form(timezone="Mars/Olympus"), "Select a valid choice")
+        with self.assertRaises(ValidationError):  # the model refuses too
+            CompanyProfile(timezone="Mars/Olympus").full_clean()
+        self.assertEqual(self.settings_form(timezone="Europe/London").status_code, 302)
+        self.assertEqual(CompanyProfile.load().timezone, "Europe/London")
+
+    def test_an_unusual_but_real_timezone_in_use_stays_on_the_list(self):
+        names = lambda current: [name for name, _label in clock.choices(current)]
+        self.assertNotIn("EST5EDT", names("UTC"))
+        self.assertIn("EST5EDT", names("EST5EDT"))
+
+    def test_a_broken_stored_timezone_does_not_break_the_pages(self):
+        CompanyProfile.objects.update(timezone="Mars/Olympus")
+        self.assertEqual(self.client.get(reverse("core:dashboard")).status_code, 200)
+
+    def test_a_new_install_starts_with_the_server_setting(self):
+        CompanyProfile.objects.all().delete()
+        with override_settings(TIME_ZONE="Europe/London"):
+            self.assertEqual(CompanyProfile.load().timezone, "Europe/London")
+
+    def test_updating_keeps_the_times_people_already_saw(self):
+        migration = importlib.import_module("apps.core.migrations.0011_company_timezone_works")
+        for stored, after in (("UTC", "Europe/London"), ("Mars/Olympus", "Europe/London"), ("Asia/Jakarta", "Asia/Jakarta")):
+            with self.subTest(stored=stored), override_settings(TIME_ZONE="Europe/London"):
+                CompanyProfile.objects.update(timezone=stored)
+                migration.keep_the_times_people_see(global_apps, None)
+                self.assertEqual(CompanyProfile.load().timezone, after)
+
+    def test_currency_is_three_letters(self):
+        for bad in ("12!", "ID", "R\u00a3p"):
+            self.assertContains(self.settings_form(currency=bad), "Use a 3-letter code", msg_prefix=bad)
+        self.settings_form(currency="eur")
+        self.assertEqual(CompanyProfile.load().currency, "EUR")
+
+    def test_the_unused_fiscal_year_is_not_asked_and_not_lost(self):
+        CompanyProfile.objects.update(fiscal_year_start_month=4)
+        for page in (reverse("core:company_settings"), reverse("core:setup")):
+            self.assertNotContains(self.client.get(page), "iscal")
+        self.settings_form()
+        self.assertEqual(CompanyProfile.load().fiscal_year_start_month, 4)
+
+    def test_sales_and_demo_data_use_the_companys_day_too(self):
+        customer = Customer.objects.create(name="Acme")
+        with self.at(self.LATE):
+            Lead.objects.create(first_name="Ann", last_name="Lee")
+            rows = csv_rows(self.client.get(reverse("sales:lead_list"), {"export": "csv"}))
+            self.assertEqual(rows[1][-1], "2027-01-01")
+            self.client.post(reverse("sales:quote_create"), {
+                "customer": customer.pk, "issue_date": "2027-01-01", "tax_rate": "0", "lines-TOTAL_FORMS": "0", "lines-INITIAL_FORMS": "0",
+            })
+            self.assertTrue(Quote.objects.get().number.startswith("Q-2027-"))
+            call_command("seed_demo", stdout=StringIO())
+        from apps.hrd.models import JobOpening
+        self.assertEqual(JobOpening.objects.first().opened_on, date(2026, 12, 11))  # 21 days before 1 January
+
+    def test_no_code_asks_the_servers_clock_for_today(self):
+        root = Path(django_settings.BASE_DIR) / "apps"
+        guilty = [
+            str(f.relative_to(root)) for f in root.rglob("*.py")
+            if "migrations" not in f.parts and f.name not in ("tests.py", "clock.py")
+            and re.search(r"date\.today|datetime\.now", f.read_text(encoding="utf-8"))
+        ]
+        self.assertEqual(guilty, [], "use timezone.localdate() instead")

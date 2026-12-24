@@ -3,11 +3,12 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import Group, User
 from django.core.files.uploadedfile import UploadedFile
 
-from . import admins, branding, modules
+from . import admins, branding, clock, modules
 from .models import CompanyProfile, TemporaryPassword
 
 
 class CompanyProfileForm(forms.ModelForm):
+    timezone = forms.ChoiceField(help_text=CompanyProfile._meta.get_field("timezone").help_text)
     modules_on = forms.MultipleChoiceField(
         choices=[(key, m.label) for key, m in modules.MODULES.items()],
         widget=forms.CheckboxSelectMultiple, required=False, label="Modules in use",
@@ -16,7 +17,7 @@ class CompanyProfileForm(forms.ModelForm):
 
     class Meta:
         model = CompanyProfile
-        fields = ["name", "currency", "timezone", "fiscal_year_start_month", "allow_self_approval", "modules_on", "logo", "brand_colour"]
+        fields = ["name", "currency", "timezone", "allow_self_approval", "modules_on", "logo", "brand_colour"]
         widgets = {
             "logo": forms.ClearableFileInput(attrs={"accept": ".png,.jpg,.jpeg"}),
             "brand_colour": forms.TextInput(attrs={"placeholder": "#1e3a8a"}),
@@ -35,9 +36,14 @@ class CompanyProfileForm(forms.ModelForm):
             for name in list(self.fields):
                 if name not in only:
                     del self.fields[name]
+        if "timezone" in self.fields:
+            self.fields["timezone"].choices = clock.choices(self.instance.timezone)
         if "modules_on" in self.fields:
             on = modules.switches(self.instance)
             self.fields["modules_on"].initial = [key for key, is_on in on.items() if is_on]
+
+    def clean_currency(self):
+        return self.cleaned_data["currency"].strip().upper()
 
     def clean_modules_on(self):
         on_keys = self.cleaned_data["modules_on"]

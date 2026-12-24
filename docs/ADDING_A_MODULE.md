@@ -21,6 +21,8 @@ Give its `urls.py` an `app_name = "inventory"` and add the module to `MODULES` i
 
 Write models in `models.py`, then `python manage.py makemigrations inventory` and `python manage.py migrate`. Django creates four keys per model automatically (`add_`, `change_`, `delete_`, `view_`). If some people should see only their own records, add a custom key to the model's `Meta.permissions`, for example `("view_all_item", "Can see every item, not only their own")`.
 
+For "today", use `timezone.localdate()` (also as a `DateField` default), never `date.today()`: it follows the company's timezone. A test fails if you forget.
+
 ## 3. The module's access key
 
 In `apps/core/models.py`, add `("access_inventory", "Can open the Inventory module")` to the permissions list, then `makemigrations core` and `migrate`. This key decides whether the dashboard shows the module at all.

@@ -12,7 +12,7 @@ from django.urls import reverse
 from .forms import CompanyProfileForm, UserCreateForm, UserEditForm
 from . import attachments, branding, modules, passwords
 from .models import Attachment, AuditLog, CompanyProfile
-from datetime import date
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 from apps.core.notifications import mark_read
 from apps.core.pagination import keep_filters, paginate
@@ -32,7 +32,7 @@ def dashboard(request):
         # Imported here so the core app doesn't depend on HRD at load time.
         from apps.hrd.models import Employee, LeaveRequest
 
-        today = date.today()
+        today = timezone.localdate()
         context["hrd_stats"] = {
             "employees": Employee.objects.exclude(
                 status__in=[Employee.Status.RESIGNED, Employee.Status.TERMINATED]
@@ -121,7 +121,7 @@ def dashboard(request):
         unpaid = visible_invoices(request.user).filter(
             status__in=[Invoice.Status.UNPAID, Invoice.Status.PARTLY_PAID]
         )
-        overdue = unpaid.filter(due_date__lt=date.today())
+        overdue = unpaid.filter(due_date__lt=timezone.localdate())
         sales = context.setdefault("sales_stats", {})
         sales["invoices"] = {
             "unpaid_count": unpaid.count(),
@@ -135,10 +135,10 @@ def dashboard(request):
         from apps.marketing.models import Campaign, ContentItem
         from apps.sales.models import Lead
 
-        month_start = date.today().replace(day=1)
+        month_start = timezone.localdate().replace(day=1)
         due_soon = ContentItem.objects.filter(
-            publish_date__gte=date.today(),
-            publish_date__lt=date.today() + timedelta(days=7),
+            publish_date__gte=timezone.localdate(),
+            publish_date__lt=timezone.localdate() + timedelta(days=7),
         ).exclude(status=ContentItem.Status.PUBLISHED).order_by("publish_date", "title")
 
         context["marketing_stats"] = {
@@ -149,8 +149,8 @@ def dashboard(request):
             "due_items": list(due_soon[:5]),
             "active_campaigns": Campaign.objects.filter(status=Campaign.Status.ACTIVE).count(),
             "content_this_week": ContentItem.objects.filter(
-                publish_date__gte=date.today(),
-                publish_date__lt=date.today() + timedelta(days=7),
+                publish_date__gte=timezone.localdate(),
+                publish_date__lt=timezone.localdate() + timedelta(days=7),
             ).exclude(status=ContentItem.Status.PUBLISHED).count(),
         }
     return render(request, "core/dashboard.html", context)
@@ -171,7 +171,7 @@ def start(request):
 
 # The setup wizard: one screen per step, each saving part of Company settings.
 SETUP_STEPS = [
-    ("Your company", ["name", "currency", "timezone", "fiscal_year_start_month"]),
+    ("Your company", ["name", "currency", "timezone"]),
     ("Look", ["logo", "brand_colour"]),
     ("Modules", ["modules_on"]),
     ("Ready", []),

@@ -35,7 +35,7 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 **Core**
 - Login, logout, password change (forced at first login when someone else chose the password), a dashboard with a card per module you may open
 - Roles (Django groups) seeded by `seed_roles`, enforced with permission keys
-- User management, company settings (name, currency, logo, top bar colour, which modules are in use); HR can change an employee's role from their page, but never to or from an admin role; an employee who leaves loses their login; the last admin cannot be locked out
+- User management, company settings (name, currency, timezone, logo, top bar colour, which modules are in use); HR can change an employee's role from their page, but never to or from an admin role; an employee who leaves loses their login; the last admin cannot be locked out
 - Notifications: a bell with your unread messages (new leave requests for approvers, leave decisions, new payslips)
 - CSV: download any main list (employees, customers, leads, attendance report); import employees and customers with a preview
 - Attachments: files on records (employee documents, candidate CVs), private and permission-checked
@@ -89,7 +89,7 @@ Settings come from environment variables; the defaults are for local development
 | `DJANGO_SECRET_KEY` | Long random secret. Never commit it. |
 | `DJANGO_DEBUG` | `0` in production |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames |
-| `DJANGO_TIME_ZONE` | Company timezone, e.g. `Asia/Jakarta` (default `UTC`) |
+| `DJANGO_TIME_ZONE` | Timezone a new install starts with, e.g. `Asia/Jakarta` (default `UTC`). After that, the one in Company settings counts. |
 | `DJANGO_MEDIA_ROOT` | Folder for uploaded attachments and the company logo (default `media/` in the project). Back it up with the database. |
 
 PowerShell example: `$env:DJANGO_DEBUG = "0"`.

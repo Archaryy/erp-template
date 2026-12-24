@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .forms import CampaignForm, ContentItemForm
@@ -78,7 +79,7 @@ def capture_regenerate(request, pk):
 @login_required
 @permission_required("marketing.add_campaign", raise_exception=True)
 def campaign_create(request):
-    form = CampaignForm(request.POST or None, initial={"owner": request.user.pk, "start_date": date.today()})
+    form = CampaignForm(request.POST or None, initial={"owner": request.user.pk, "start_date": timezone.localdate()})
     if request.method == "POST" and form.is_valid():
         campaign = form.save()
         messages.success(request, "Campaign created.")
@@ -112,7 +113,7 @@ def month_bounds(text):
         first = date(year, month, 1)
         following = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
     except (ValueError, OverflowError):
-        first = date.today().replace(day=1)
+        first = timezone.localdate().replace(day=1)
         following = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
     return first, following
 
@@ -146,7 +147,7 @@ def content_calendar(request):
 @login_required
 @permission_required("marketing.add_contentitem", raise_exception=True)
 def content_create(request):
-    initial = {"assignee": request.user.pk, "publish_date": date.today()}
+    initial = {"assignee": request.user.pk, "publish_date": timezone.localdate()}
     campaign_id = request.GET.get("campaign", "")
     if campaign_id.isdigit() and Campaign.objects.filter(pk=campaign_id).exists():
         initial["campaign"] = campaign_id

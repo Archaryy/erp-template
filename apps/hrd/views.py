@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
@@ -320,7 +320,7 @@ def my_leave(request):
     if employee:
         used = {}
         approved = employee.leave_requests.filter(
-            status=LeaveRequest.Status.APPROVED, start_date__year=date.today().year
+            status=LeaveRequest.Status.APPROVED, start_date__year=timezone.localdate().year
         )
         for leave in approved:
             used[leave.leave_type_id] = used.get(leave.leave_type_id, 0) + leave.days

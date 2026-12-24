@@ -1,8 +1,7 @@
-from datetime import date
-
 from django import forms
 from django.contrib.auth.models import User
 from django.db.models import Q
+from django.utils import timezone
 from django.forms import inlineformset_factory
 
 from .models import Contact, Customer, Lead, Opportunity, Payment, Product, Quote, QuoteLine
@@ -211,6 +210,6 @@ class PaymentForm(forms.ModelForm):
 
     def clean_paid_on(self):
         paid_on = self.cleaned_data["paid_on"]
-        if paid_on > date.today():
+        if paid_on > timezone.localdate():
             raise forms.ValidationError("This date is in the future.")
         return paid_on

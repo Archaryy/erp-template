@@ -815,12 +815,11 @@ class AttendanceCorrectionTests(AttendanceTestCase):
         self.assertEqual(Attendance.objects.filter(employee=self.bob).count(), 1)
 
     def test_times_are_read_in_the_company_timezone(self):
-        with override_settings(TIME_ZONE="Asia/Jakarta"):
-            timezone.activate("Asia/Jakarta")
-            try:
-                self.edit(check_in="08:00", check_out="16:00")
-            finally:
-                timezone.deactivate()
+        from apps.core.models import CompanyProfile
+        company = CompanyProfile.load()
+        company.timezone = "Asia/Jakarta"
+        company.save()
+        self.edit(check_in="08:00", check_out="16:00")
         self.record.refresh_from_db()
         self.assertEqual(self.record.check_in, datetime(2026, 12, 14, 1, 0, tzinfo=dt_timezone.utc))
 

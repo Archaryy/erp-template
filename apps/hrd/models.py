@@ -1,7 +1,7 @@
 from django.db import models
 from django.conf import settings
-from datetime import date
 from django.core.validators import MinValueValidator
+from django.utils import timezone
 from django.db.models.functions import Lower
 
 class Department(models.Model):
@@ -129,7 +129,7 @@ class LeaveRequest(models.Model):
 
 class Attendance(models.Model):
     employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name="attendance")
-    work_date = models.DateField(default=date.today)
+    work_date = models.DateField(default=timezone.localdate)
     check_in = models.DateTimeField()
     check_out = models.DateTimeField(null=True, blank=True)
     note = models.CharField(max_length=200, blank=True)
@@ -195,7 +195,7 @@ class JobOpening(models.Model):
     headcount = models.PositiveSmallIntegerField(default=1, validators=[MinValueValidator(1)])
     description = models.TextField(blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)
-    opened_on = models.DateField(default=date.today)
+    opened_on = models.DateField(default=timezone.localdate)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -230,7 +230,7 @@ class Candidate(models.Model):
     employee = models.OneToOneField(
         Employee, on_delete=models.SET_NULL, null=True, blank=True, related_name="candidate"
     )
-    applied_on = models.DateField(default=date.today)
+    applied_on = models.DateField(default=timezone.localdate)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

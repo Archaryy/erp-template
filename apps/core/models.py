@@ -4,10 +4,11 @@ import uuid
 
 from django.db import models
 from django.conf import settings
+from django.core.validators import RegexValidator
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 
-from . import branding
+from . import branding, clock
 
 
 class ModuleAccess(models.Model):
@@ -28,8 +29,11 @@ class CompanyProfile(models.Model):
     """One row only: the company using this ERP."""
 
     name = models.CharField(max_length=200, default="My Company")
-    currency = models.CharField(max_length=3, default="USD", help_text="3-letter code, e.g. USD, IDR, EUR")
-    timezone = models.CharField(max_length=50, default="UTC", help_text="e.g. Asia/Jakarta, Europe/London")
+    currency = models.CharField(max_length=3, default="USD", help_text="3-letter code, e.g. USD, IDR, EUR",
+                                validators=[RegexValidator(r"^[A-Z]{3}\Z", "Use a 3-letter code, e.g. USD, IDR, EUR.")])
+    timezone = models.CharField(max_length=50, default=clock.default_timezone, validators=[clock.validate_timezone],
+                                help_text="Decides what \"today\" is and how times are shown, e.g. for attendance.")
+    # Not on any form yet: nothing uses it until there are yearly reports.
     fiscal_year_start_month = models.PositiveSmallIntegerField(
         default=1,
         choices=[(i, calendar.month_name[i]) for i in range(1, 13)],
