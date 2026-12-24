@@ -47,8 +47,10 @@ ROLES = {
     "HR Manager": ["core.access_hrd", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL + PAYSLIP_HR + CANDIDATE_HR,
     "HR Staff": ["core.access_hrd"] + HRD_EDIT + CANDIDATE_HR,
     "Sales Manager": ["core.access_sales", "core.access_marketing"] + SALES_ALL + PRODUCT_ALL + PIPELINE_ALL + QUOTE_ALL + INVOICE_CREATE + INVOICE_SEE_ALL + MKT_VIEW,
-    "Sales Rep": ["core.access_sales", "core.access_marketing"] + SALES_EDIT + PRODUCT_VIEW + INVOICE_CREATE,
-    "Marketing Manager": ["core.access_marketing", "core.access_sales"] + PIPELINE_EDIT + QUOTE_EDIT + MKT_ALL,
+    # No *_SEE_ALL keys for the next two: they work with their own records only.
+    "Sales Rep": ["core.access_sales"] + SALES_EDIT + PRODUCT_VIEW + PIPELINE_EDIT + QUOTE_EDIT + INVOICE_CREATE,
+    # SALES_EDIT: a quote needs a customer, and converting a lead creates a customer and a contact.
+    "Marketing Manager": ["core.access_marketing", "core.access_sales"] + SALES_EDIT + PIPELINE_EDIT + QUOTE_EDIT + MKT_ALL,
     "Marketing Staff": ["core.access_marketing"] + MKT_EDIT,
     "Finance": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW + PIPELINE_VIEW + PIPELINE_SEE_ALL + QUOTE_VIEW + QUOTE_SEE_ALL + INVOICE_FINANCE + MKT_VIEW,
     "Employee": [],

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Role fixes:** Sales Reps can now open and work their own leads, deals and quotes, as the README always said; before, those pages refused them. Marketing Managers can now add their own customers, so they can write quotes and convert leads. Both still see only their own records. The "coming soon" cards are gone from the dashboard. Run `seed_roles` after updating.
+
 ## 0.4.0
 
 - **Setup wizard:** on a brand-new install, the first admin login opens four short steps: company details, look (logo and colour, optional), modules, and a checklist (roles in place, other logins) with a Finish button. "Finish later" is allowed; admins see a reminder on the dashboard and come back to the wizard at their next login until it is finished. An install that already exists is marked as set up when you run `migrate`, so it never sees the wizard.

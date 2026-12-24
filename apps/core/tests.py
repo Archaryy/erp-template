@@ -1416,3 +1416,92 @@ class SetupWizardTests(TestCase):
         migration = importlib.import_module("apps.core.migrations.0010_setup_done")
         migration.existing_installs_are_set_up(global_apps, None)
         self.assertTrue(CompanyProfile.load().setup_done)
+
+from io import StringIO  # noqa: E402
+
+from django.core.management import call_command  # noqa: E402
+
+from apps.sales.models import Customer, Lead, Opportunity, Quote  # noqa: E402
+
+
+class SeededRolePagesTests(TestCase):
+    """The real roles from seed_roles, opening the real pages: each role gets what the README promises, no more."""
+
+    ALL_SALES = {"Super Admin", "Company Admin", "Sales Manager", "Sales Rep", "Marketing Manager", "Finance"}
+    SELLERS = {"Super Admin", "Sales Manager", "Sales Rep", "Marketing Manager"}
+    HR = {"Super Admin", "HR Manager", "HR Staff"}
+    PAGES = {  # page -> the only roles that may open it
+        "sales:customer_list": ALL_SALES,
+        "sales:lead_list": ALL_SALES,
+        "sales:opportunity_board": ALL_SALES,
+        "sales:quote_list": ALL_SALES,
+        "sales:customer_create": SELLERS,
+        "sales:lead_create": SELLERS,
+        "sales:opportunity_create": SELLERS,
+        "sales:quote_create": SELLERS,
+        "sales:product_list": ALL_SALES - {"Marketing Manager"},
+        "sales:product_create": {"Super Admin", "Sales Manager"},
+        "sales:invoice_list": ALL_SALES - {"Marketing Manager"},
+        "marketing:campaign_list": {"Super Admin", "Company Admin", "Sales Manager", "Marketing Manager", "Marketing Staff", "Finance"},
+        "marketing:campaign_create": {"Super Admin", "Marketing Manager", "Marketing Staff"},
+        "hrd:employee_list": HR | {"Company Admin", "Finance"},
+        "hrd:employee_create": HR,
+        "hrd:payslip_list": {"Super Admin", "HR Manager"},
+        "hrd:payslip_create": {"Super Admin", "HR Manager"},
+        "core:user_list": {"Super Admin"},
+        "core:audit_list": {"Super Admin"},
+    }
+
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_roles", stdout=StringIO())
+        cls.people = {}
+        for role in Group.objects.all():
+            cls.people[role.name] = User.objects.create_user(role.name.replace(" ", "").lower(), password="x")
+            cls.people[role.name].groups.add(role)
+
+    def test_each_role_opens_exactly_its_pages(self):
+        for role, person in self.people.items():
+            self.client.force_login(person)
+            for page, allowed in self.PAGES.items():
+                with self.subTest(role=role, page=page):
+                    self.assertEqual(self.client.get(reverse(page)).status_code, 200 if role in allowed else 403)
+
+    def test_no_dashboard_promises_a_module_that_is_not_there(self):
+        for role, person in self.people.items():
+            self.client.force_login(person)
+            with self.subTest(role=role):
+                self.assertNotContains(self.client.get(reverse("core:dashboard")), "coming soon")
+
+    def test_reps_and_marketing_managers_see_only_their_own_records(self):
+        boss = self.people["Super Admin"]
+        customer = Customer.objects.create(name="Not Yours Ltd", owner=boss)
+        others = {
+            "sales:customer_detail": customer,
+            "sales:lead_edit": Lead.objects.create(first_name="Not", last_name="Yours", owner=boss),
+            "sales:opportunity_edit": Opportunity.objects.create(title="Not yours", customer=customer, owner=boss),
+            "sales:quote_detail": Quote.objects.create(customer=customer, owner=boss),
+        }
+        for role in ("Sales Rep", "Marketing Manager"):
+            self.client.force_login(self.people[role])
+            for page, record in others.items():
+                with self.subTest(role=role, page=page):
+                    self.assertEqual(self.client.get(reverse(page, args=[record.pk])).status_code, 404)
+
+    def test_reps_and_marketing_managers_can_take_a_lead_to_a_quote(self):
+        for role in ("Sales Rep", "Marketing Manager"):
+            with self.subTest(role=role):
+                person = self.people[role]
+                self.client.force_login(person)
+                lead = Lead.objects.create(first_name="Ann", last_name="Lee", owner=person)
+                self.client.post(reverse("sales:lead_convert", args=[lead.pk]), {
+                    "new_customer_name": f"{role} Customer", "title": "Deal", "expected_value": "100",
+                })
+                customer = Customer.objects.get(name=f"{role} Customer")
+                self.assertEqual(customer.owner, person)
+                self.client.post(reverse("sales:quote_create"), {
+                    "customer": customer.pk, "issue_date": "2026-12-01", "tax_rate": "0",
+                    "lines-TOTAL_FORMS": "1", "lines-INITIAL_FORMS": "0",
+                    "lines-0-description": "Work", "lines-0-quantity": "1", "lines-0-unit_price": "100",
+                })
+                self.assertEqual(Quote.objects.get(customer=customer).owner, person)

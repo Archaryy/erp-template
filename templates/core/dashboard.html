@@ -26,8 +26,7 @@
     {% endif %}
   </a>
   {% endif %}
-  {% if modules.sales and perms.core.access_sales %}
-  {% if perms.sales.view_customer %}
+  {% if modules.sales and perms.core.access_sales and perms.sales.view_customer %}
   <a href="{% url 'sales:customer_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
     <div class="font-bold mb-2">Sales</div>
     {% if sales_stats %}
@@ -57,12 +56,8 @@
     </div>
     {% endif %}
   </a>
-  {% else %}
-  <div class="bg-white p-6 rounded shadow">Sales (coming soon)</div>
   {% endif %}
-  {% endif %}
-  {% if modules.marketing and perms.core.access_marketing %}
-    {% if perms.marketing.view_campaign %}
+  {% if modules.marketing and perms.core.access_marketing and perms.marketing.view_campaign %}
     <a href="{% url 'marketing:campaign_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
       <div class="font-bold mb-2">Marketing</div>
       {% if marketing_stats %}
@@ -76,9 +71,6 @@
       {% endif %}
       {% endif %}
     </a>
-    {% else %}
-    <div class="bg-white p-6 rounded shadow">Marketing (coming soon)</div>
-    {% endif %}
   {% endif %}
 </div>
 {% if not modules.hrd or not perms.core.access_hrd %}{% if not modules.sales or not perms.core.access_sales %}{% if not modules.marketing or not perms.core.access_marketing %}

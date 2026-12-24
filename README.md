@@ -58,8 +58,8 @@ Every list is paginated and searchable; pages work on a phone (collapsing menu, 
 | HR Manager | Full HRD including payslips, approves leave, creates employee logins |
 | HR Staff | Add and edit HRD records, no access to payslips |
 | Sales Manager | Full Sales, sees every rep's records, reads Marketing |
-| Sales Rep | Own customers, leads, deals and quotes only |
-| Marketing Manager | Full Marketing, works leads and quotes |
+| Sales Rep | Own customers, leads, deals, quotes and invoices only; reads the price list |
+| Marketing Manager | Full Marketing; own customers, leads, deals and quotes in Sales |
 | Marketing Staff | Add and edit campaigns and content |
 | Finance | Sees every module; creates invoices and records payments |
 | Employee | Only their own pages: "My leave", "My attendance", "My payslips" and "My profile" |
