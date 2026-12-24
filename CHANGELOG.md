@@ -9,7 +9,8 @@
 - **Company settings:** the currency must be a 3-letter code. The fiscal year is no longer asked, because nothing uses it yet; a saved value is kept.
 - **Cancel approved leave:** anyone with the leave approver key (HR Manager, Super Admin) can now cancel approved leave under "All leave", with a reason. The days count as unused again and the employee gets a message. Before, approved leave could never be undone.
 - **Leave decisions no longer overwrite each other:** when a request was cancelled or decided a moment earlier, the second person is told so and nothing changes.
-- **Payslips:** net pay can no longer be below zero.
+- **Payslips:** net pay can no longer be below zero. The database now also refuses negative amounts and a month not stored as its 1st day. Run `migrate` after updating.
+- **Pay is hidden in the audit log:** payslip entries show which figures changed, and by whom, as `***`. `migrate` also hides the figures in older entries, for good.
 
 ## 0.4.0
 

@@ -172,7 +172,13 @@ class Payslip(models.Model):
     class Meta:
         ordering = ["-month", "employee__last_name"]
         constraints = [
-            models.UniqueConstraint(fields= ["employee", "month"], name="one_payslip_per_month")
+            models.UniqueConstraint(fields= ["employee", "month"], name="one_payslip_per_month"),
+            # Without this, 1 March and 15 March would count as two different months.
+            models.CheckConstraint(condition=models.Q(month__day=1), name="payslip_month_is_first_day"),
+            models.CheckConstraint(
+                condition=models.Q(base_salary__gte=0, allowances__gte=0, deductions__gte=0),
+                name="payslip_amounts_not_negative",
+            ),
         ]
         permissions = [("view_all_payslips", "Can see everyone's payslips, not only their own")]
 

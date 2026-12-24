@@ -1903,3 +1903,48 @@ class NetPayTests(LoginTestCase):
         self.assertContains(page, "Net pay is below zero.")
         slip.refresh_from_db()
         self.assertEqual(slip.status, "draft")
+
+
+class PayslipPrivacyTests(LoginTestCase):
+    """Pay stays out of the audit log, and the database itself refuses bad rows."""
+
+    def test_audit_log_says_what_changed_but_never_the_pay(self):
+        slip = Payslip.objects.create(
+            employee=self.sam, month=date(2026, 12, 1), base_salary=Decimal("7654.32"),
+            allowances=Decimal("6543.21"), deductions=Decimal("5432.10"), note="Bonus 4321.09",
+        )
+        slip.base_salary = Decimal("8765.43")
+        slip.save()
+        slip.delete()
+        logs = AuditLog.objects.filter(model_name="Payslip").order_by("pk")
+        self.assertEqual([log.action for log in logs], ["created", "updated", "deleted"])
+        self.assertEqual(logs[1].changes, {"base_salary": ["***", "***"]})
+        self.assertEqual(logs[0].changes["month"], [None, "2026-12-01"])  # the rest is still readable
+        text = str([(log.changes, log.object_repr) for log in logs])
+        for figure in ("7654.32", "6543.21", "5432.10", "4321.09", "8765.43"):
+            self.assertNotIn(figure, text)
+
+    def test_updating_hides_pay_in_old_entries_only(self):
+        import importlib
+        from django.apps import apps
+
+        old = AuditLog.objects.create(action="updated", model_name="Payslip", object_id="1", object_repr="Sam 2026-11", changes={
+            "base_salary": ["100.00", "200.00"], "note": ["", "Raise to 200"], "status": ["draft", "published"],
+        })
+        other = AuditLog.objects.create(action="updated", model_name="Attendance", object_id="1", object_repr="Sam", changes={"note": ["", "Late"]})
+        when = old.timestamp
+        importlib.import_module("apps.hrd.migrations.0018_hide_old_pay_in_audit_log").hide_old_pay(apps, None)
+        old.refresh_from_db()
+        other.refresh_from_db()
+        self.assertEqual(old.changes, {
+            "base_salary": ["***", "***"], "note": ["***", "***"], "status": ["draft", "published"],
+        })
+        self.assertEqual(old.timestamp, when)
+        self.assertEqual(other.changes, {"note": ["", "Late"]})
+
+    def test_database_refuses_another_day_and_negative_amounts(self):
+        good = {"employee": self.sam, "month": date(2026, 12, 1), "base_salary": 100}
+        for bad in ({"month": date(2026, 12, 15)}, {"base_salary": -1}, {"allowances": -1}, {"deductions": -1}):
+            with self.subTest(bad=bad), self.assertRaises(IntegrityError), transaction.atomic():
+                Payslip.objects.create(**{**good, **bad})
+        Payslip.objects.create(**good)

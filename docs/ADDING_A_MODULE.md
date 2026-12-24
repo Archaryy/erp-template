@@ -56,7 +56,7 @@ def ready(self):
     audit.register(self.get_model("Item"))
 ```
 
-There is a test that fails if a model is left unregistered.
+There is a test that fails if a model is left unregistered. For private figures, register the model on its own line with `hide={"field"}`: the log then shows that the field changed, but not its value.
 
 To tell someone about an event, call `notify(user, "text", url)` from `apps/core/notifications.py` inside the same transaction as the change. It does nothing when the person has no login.
 

@@ -22,10 +22,11 @@ class HrdConfig(AppConfig):
             self.get_model("LeaveType"),
             self.get_model("LeaveRequest"),
             self.get_model("Attendance"),
-            self.get_model("Payslip"),
             self.get_model("JobOpening"),
             self.get_model("Candidate"),
         )
+        # Pay is private, even from people who may read the audit log.
+        audit.register(self.get_model("Payslip"), hide={"base_salary", "allowances", "deductions", "note"})
         # Files on people: contracts, IDs, CVs. Only HR roles that may edit the record see them,
         # so Finance and Company Admin (who can view employees) do not.
         attachments.allow(

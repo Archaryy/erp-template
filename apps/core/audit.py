@@ -6,6 +6,7 @@ _current_user = ContextVar("current_user", default=None)
 
 IGNORED_FIELDS = {"last_login", "updated_at"}  # change constantly, not interesting
 SECRET_FIELDS = {"password"}                   # never store the value
+_hidden = {}  # model -> its own fields whose value is never stored
 
 
 def set_current_user(user):
@@ -63,7 +64,7 @@ def _after_save(sender, instance, created, **kwargs):
         old = getattr(instance, "_audit_old", None) or {}
         changes = {k: [old.get(k, ""), v] for k, v in new.items() if old.get(k, "") != v}
         action = "updated"
-    for secret in SECRET_FIELDS & changes.keys():
+    for secret in (SECRET_FIELDS | _hidden.get(sender, set())) & changes.keys():
         changes[secret] = ["***", "***"]
     if changes:
         _write(action, instance, changes)
@@ -85,9 +86,10 @@ def _roles_changed(sender, instance, action, reverse, pk_set, **kwargs):
         _write("updated", instance, {"role removed": [names, ""]})
 
 
-def register(*models):
-    """Start logging changes for these models. One line per model, forever."""
+def register(*models, hide=()):
+    """Start logging changes for these models. A change to a field in `hide` is logged as ***."""
     for model in models:
+        _hidden[model] = set(hide)
         name = model.__name__
         pre_save.connect(_before_save, sender=model, dispatch_uid=f"audit_pre_{name}")
         post_save.connect(_after_save, sender=model, dispatch_uid=f"audit_post_{name}")
