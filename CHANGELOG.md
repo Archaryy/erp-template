@@ -7,6 +7,9 @@
 - **No admin lockout:** the last login that can manage users can no longer be disabled or lose its admin role.
 - **The company timezone now works:** the timezone in Company settings decides what "today" is and how times are shown on every page. Before, it was saved but ignored. It is now picked from a list. `DJANGO_TIME_ZONE` is only the starting value for a new install. When you run `migrate`, a company that never picked a timezone keeps the one its pages already used.
 - **Company settings:** the currency must be a 3-letter code. The fiscal year is no longer asked, because nothing uses it yet; a saved value is kept.
+- **Cancel approved leave:** anyone with the leave approver key (HR Manager, Super Admin) can now cancel approved leave under "All leave", with a reason. The days count as unused again and the employee gets a message. Before, approved leave could never be undone.
+- **Leave decisions no longer overwrite each other:** when a request was cancelled or decided a moment earlier, the second person is told so and nothing changes.
+- **Payslips:** net pay can no longer be below zero.
 
 ## 0.4.0
 

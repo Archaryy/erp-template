@@ -7,7 +7,7 @@ from django.utils import timezone
 from apps.core.admins import is_admin
 from apps.core.notifications import notify, withdraw
 
-from .models import Attendance, Candidate, Employee, JobOpening, Payslip
+from .models import Attendance, Candidate, Employee, JobOpening, LeaveRequest, Payslip
 
 
 class AttendanceRefused(Exception):
@@ -46,6 +46,61 @@ def check_out(employee, *, now=None):
 
 
 
+class LeaveRefused(Exception):
+    pass
+
+
+def _locked_leave(pk):
+    """Read the request again, inside the lock: someone may have decided since the page was opened."""
+    return LeaveRequest.objects.select_for_update().get(pk=pk)
+
+
+def _decide(leave, status, *, by, note):
+    leave.status, leave.reviewed_by, leave.reviewed_at, leave.review_note = status, by, timezone.now(), note
+    leave.save()
+    notify(
+        leave.employee.user,
+        f"Your {leave.leave_type.name} from {leave.start_date:%d %b %Y} to {leave.end_date:%d %b %Y} "
+        f"was {leave.get_status_display().lower()}.",
+        reverse("hrd:my_leave"),
+    )
+    return leave
+
+
+@transaction.atomic
+def review_leave(pk, *, approve, by, note=""):
+    """Approve or reject a request that is still waiting."""
+    leave = _locked_leave(pk)
+    if leave.status != LeaveRequest.Status.PENDING:
+        raise LeaveRefused(f"This request can't be reviewed: it is already {leave.get_status_display().lower()}.")
+    status = LeaveRequest.Status.APPROVED if approve else LeaveRequest.Status.REJECTED
+    return _decide(leave, status, by=by, note=note.strip())
+
+
+@transaction.atomic
+def cancel_own_leave(pk):
+    """The person takes back a request nobody has decided on yet."""
+    leave = _locked_leave(pk)
+    if leave.status == LeaveRequest.Status.APPROVED:
+        raise LeaveRefused("This leave is already approved. Ask HR to cancel it.")
+    if leave.status != LeaveRequest.Status.PENDING:
+        raise LeaveRefused(f"This request is already {leave.get_status_display().lower()}.")
+    leave.status = LeaveRequest.Status.CANCELLED
+    leave.save()
+    return leave
+
+
+@transaction.atomic
+def cancel_approved_leave(pk, *, by, reason):
+    """HR takes back approved leave. The days count as unused again; the audit log keeps who approved it."""
+    leave = _locked_leave(pk)
+    if leave.status != LeaveRequest.Status.APPROVED:
+        raise LeaveRefused(f"Only approved leave can be cancelled here. This request is {leave.get_status_display().lower()}.")
+    if not reason.strip():
+        raise LeaveRefused("Say why the leave is being cancelled.")
+    return _decide(leave, LeaveRequest.Status.CANCELLED, by=by, note=reason.strip())
+
+
 class PayslipRefused(Exception):
     pass
 
@@ -64,6 +119,8 @@ def publish_payslip(pk):
         slip = _locked_payslip(pk)
         if slip.status != Payslip.Status.DRAFT:
             raise PayslipRefused("This payslip is already published.")
+        if slip.net < 0:  # a draft from before this rule existed
+            raise PayslipRefused("Net pay is below zero. Correct the figures first.")
         slip.status = Payslip.Status.PUBLISHED
         slip.save(update_fields=["status"])
         # No amount in the message: the figures stay on the payslip itself.

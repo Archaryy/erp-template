@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.utils import timezone
 from django.db.models.functions import Lower
@@ -178,6 +179,11 @@ class Payslip(models.Model):
     @property
     def net(self):
         return self.base_salary + self.allowances - self.deductions
+
+    def clean(self):
+        figures = (self.base_salary, self.allowances, self.deductions)
+        if None not in figures and self.net < 0:  # None: that field already has its own error
+            raise ValidationError({"deductions": "Deductions are more than the salary and allowances together. Net pay cannot be below zero."})
 
     def __str__(self):
         return f"{self.employee.full_name} {self.month:%Y-%m}"

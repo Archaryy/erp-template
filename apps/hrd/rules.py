@@ -18,6 +18,11 @@ def can_review(user, leave):
     return manager is not None and manager.user_id == user.pk  # direct manager
 
 
+def can_cancel_approved(user, leave):
+    """Taking back approved leave is HR's job (the approver key), with the same rule for your own leave."""
+    return user.has_perm("hrd.approve_leaverequest") and can_review(user, leave)
+
+
 def can_see_payslip(user, slip):
     """HR with the payslip key sees every payslip; everyone else only their own, once published."""
     if user.has_perm("hrd.view_all_payslips"):

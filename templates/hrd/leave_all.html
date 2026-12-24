@@ -29,12 +29,26 @@
   </thead>
   <tbody>
     {% for r in leave_requests %}
-    <tr class="border-b last:border-0">
+    <tr class="border-b last:border-0 align-top">
       <td class="p-3 font-medium">{{ r.employee.full_name }}</td>
       <td class="p-3">{{ r.leave_type.name }}</td>
       <td class="p-3 whitespace-nowrap">{{ r.start_date }} &rarr; {{ r.end_date }}</td>
       <td class="p-3">{{ r.days }}</td>
-      <td class="p-3">{{ r.get_status_display }}</td>
+      <td class="p-3">{{ r.get_status_display }}
+        {% if r.review_note %}<div class="text-gray-500">{{ r.review_note }}</div>{% endif %}
+        {% if r.can_cancel %}
+        <details>
+          <summary class="text-red-600 cursor-pointer">Cancel leave</summary>
+          <form method="post" action="{% url 'hrd:leave_cancel_approved' r.pk %}" class="mt-2"
+                data-confirm="Cancel {{ r.employee.full_name }}'s approved leave? They get a message.">
+            {% csrf_token %}
+            <label for="reason-{{ r.pk }}">Reason (the employee sees it):</label>
+            <input type="text" name="reason" id="reason-{{ r.pk }}" maxlength="200" required class="input mb-2">
+            <button class="btn btn-secondary">Cancel leave</button>
+          </form>
+        </details>
+        {% endif %}
+      </td>
     </tr>
     {% empty %}
     {% include "components/_empty_row.html" with cols=5 text="No requests." %}

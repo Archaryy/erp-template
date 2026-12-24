@@ -1793,3 +1793,113 @@ class LeaverLoginTests(LoginTestCase):
         Employee.objects.exclude(pk=hana.pk).update(status="terminated")
         importlib.import_module("apps.hrd.migrations.0015_turn_off_leaver_logins").turn_off_leaver_logins(apps, None)
         self.assertEqual([self.is_on(u) for u in (self.sam_user, boss, self.hr)], [False, True, True])
+
+
+class LeaveDecisionTests(LoginTestCase):
+    """Approved leave can be taken back by HR, and one decision never overwrites another."""
+
+    def setUp(self):
+        super().setUp()
+        self.annual = LeaveType.objects.create(name="Annual", days_per_year=12)
+        self.leave = self.book(self.sam)
+
+    def book(self, employee, status="approved"):
+        year = timezone.localdate().year
+        return LeaveRequest.objects.create(
+            employee=employee, leave_type=self.annual, status=status, start_date=date(year, 3, 2), end_date=date(year, 3, 4),
+        )
+
+    def cancel(self, leave=None, reason="Project moved", client=None):
+        url = reverse("hrd:leave_cancel_approved", args=[(leave or self.leave).pk])
+        return (client or self.client).post(url, {"reason": reason}, follow=True)
+
+    def status(self, leave=None):
+        return LeaveRequest.objects.get(pk=(leave or self.leave).pk).status
+
+    def as_user(self, user):
+        client = self.client_class()
+        client.force_login(user)
+        return client
+
+    def test_hr_cancels_approved_leave_and_the_days_come_back(self):
+        sam = self.as_user(self.sam_user)
+        left = lambda: sam.get(reverse("hrd:my_leave")).context["balances"][0]["left"]
+        self.assertEqual(left(), 9)
+        self.assertContains(self.client.get(reverse("hrd:leave_all")), "Cancel leave")
+        self.assertContains(self.cancel(), "leave is cancelled")
+        self.leave.refresh_from_db()
+        self.assertEqual((self.leave.status, self.leave.review_note, self.leave.reviewed_by), ("cancelled", "Project moved", self.hr))
+        self.assertEqual(left(), 12)
+        self.assertContains(sam.get(reverse("hrd:my_leave")), "Project moved")
+        self.assertIn("was cancelled.", self.sam_user.notifications.get().text)
+
+    def test_a_reason_is_required(self):
+        self.assertContains(self.cancel(reason="  "), "Say why the leave is being cancelled.")
+        self.assertEqual(self.status(), "approved")
+        self.assertFalse(self.sam_user.notifications.exists())
+
+    def test_only_the_approver_key_may_cancel_approved_leave(self):
+        boss_user = User.objects.create_user("mgr", password="x")  # Sam's manager approves, but taking back is HR's job
+        self.sam.manager = self.make_employee("E5", "Mia", user=boss_user)
+        self.sam.save()
+        staff = User.objects.create_user("staff", password="x")
+        staff.groups.add(Group.objects.get(name="HR Staff"))
+        for user in (self.sam_user, boss_user, staff):
+            with self.subTest(user=user.username):
+                self.assertEqual(self.cancel(client=self.as_user(user)).status_code, 403)
+        self.assertNotContains(self.as_user(staff).get(reverse("hrd:leave_all")), "Cancel leave")
+        self.assertEqual(self.client.get(reverse("hrd:leave_cancel_approved", args=[self.leave.pk])).status_code, 405)
+        self.assertEqual(self.status(), "approved")
+
+    def test_hr_cannot_cancel_their_own_unless_the_company_allows_it(self):
+        mine = self.book(self.make_employee("E6", "Hana", user=self.hr))
+        self.assertEqual(self.cancel(mine).status_code, 403)
+        from apps.core.models import CompanyProfile
+        company = CompanyProfile.load()
+        company.allow_self_approval = True
+        company.save()
+        self.cancel(mine)
+        self.assertEqual(self.status(mine), "cancelled")
+
+    def test_only_approved_leave_can_be_cancelled_this_way(self):
+        for status in ("pending", "rejected", "cancelled"):
+            with self.subTest(status=status):
+                LeaveRequest.objects.filter(pk=self.leave.pk).update(status=status)
+                self.assertContains(self.cancel(), "Only approved leave can be cancelled here.")
+                self.assertEqual(self.status(), status)
+
+    def test_the_first_decision_stands(self):
+        sam = self.as_user(self.sam_user)
+        cancel_own = lambda: sam.post(reverse("hrd:leave_cancel", args=[self.leave.pk]), follow=True)
+        review = lambda action: self.client.post(reverse("hrd:leave_review", args=[self.leave.pk]), {"action": action}, follow=True)
+        self.assertContains(cancel_own(), "Ask HR to cancel it.")
+        self.assertContains(review("reject"), "already approved")
+        self.assertEqual(self.status(), "approved")
+        LeaveRequest.objects.filter(pk=self.leave.pk).update(status="pending")
+        self.assertContains(cancel_own(), "Request cancelled.")
+        self.assertContains(review("approve"), "already cancelled")
+        self.assertContains(cancel_own(), "already cancelled")
+        self.assertEqual(self.status(), "cancelled")
+
+
+class NetPayTests(LoginTestCase):
+    """Net pay is never below zero."""
+
+    def post(self, deductions, base="100"):
+        return self.client.post(reverse("hrd:payslip_create"), {
+            "employee": self.sam.pk, "month": "2026-12", "base_salary": base, "allowances": "20", "deductions": deductions, "note": "",
+        })
+
+    def test_deductions_cannot_be_more_than_the_pay(self):
+        self.assertContains(self.post("120.01"), "Net pay cannot be below zero.")
+        self.assertContains(self.post("10", base=""), "This field is required.")  # its own error, not a crash
+        self.assertFalse(Payslip.objects.exists())
+        self.post("120")  # exactly zero is allowed
+        self.assertEqual(Payslip.objects.get().net, 0)
+
+    def test_an_old_draft_below_zero_cannot_be_published(self):
+        slip = Payslip.objects.create(employee=self.sam, month=date(2026, 12, 1), base_salary=100, deductions=500)
+        page = self.client.post(reverse("hrd:payslip_publish", args=[slip.pk]), follow=True)
+        self.assertContains(page, "Net pay is below zero.")
+        slip.refresh_from_db()
+        self.assertEqual(slip.status, "draft")

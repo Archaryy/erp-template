@@ -19,9 +19,10 @@ from .forms import (
 )
 from .models import Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
 from .attendance import day_rows, hours_of, month_bounds, month_rows, month_summary, parse_day, parse_month
-from .rules import can_review, can_see_payslip, leave_approvers
+from .rules import can_cancel_approved, can_review, can_see_payslip, leave_approvers
 from .services import (
-    STAGE_MOVES, AttendanceRefused, CandidateRefused, PayslipRefused, RoleRefused,
+    STAGE_MOVES, AttendanceRefused, CandidateRefused, LeaveRefused, PayslipRefused, RoleRefused,
+    cancel_approved_leave, cancel_own_leave, review_leave,
     check_can_set_role, set_login_role,
     check_can_become_employee, check_in, check_out, create_employee_from,
     delete_payslip, move_candidate, publish_payslip, settle_login, unpublish_payslip,
@@ -362,10 +363,11 @@ def leave_create(request):
 @require_POST
 def leave_cancel(request, pk):
     leave = get_object_or_404(LeaveRequest, pk=pk, employee__user=request.user)
-    if leave.status == LeaveRequest.Status.PENDING:
-        leave.status = LeaveRequest.Status.CANCELLED
-        leave.save()
+    try:
+        cancel_own_leave(leave.pk)
         messages.success(request, "Request cancelled.")
+    except LeaveRefused as problem:
+        messages.error(request, str(problem))
     return redirect("hrd:my_leave")
 
 
@@ -387,25 +389,29 @@ def leave_review(request, pk):
     if not can_review(request.user, leave):
         raise PermissionDenied
     action = request.POST.get("action")
-    if leave.status != LeaveRequest.Status.PENDING or action not in ("approve", "reject"):
+    if action not in ("approve", "reject"):
         messages.error(request, "This request can't be reviewed.")
         return redirect("hrd:leave_approvals")
-    leave.status = (
-        LeaveRequest.Status.APPROVED if action == "approve" else LeaveRequest.Status.REJECTED
-    )
-    leave.reviewed_by = request.user
-    leave.reviewed_at = timezone.now()
-    leave.review_note = request.POST.get("note", "").strip()
-    with transaction.atomic():
-        leave.save()
-        notify(
-            leave.employee.user,
-            f"Your {leave.leave_type.name} from {leave.start_date:%d %b %Y} to {leave.end_date:%d %b %Y} "
-            f"was {leave.get_status_display().lower()}.",
-            reverse("hrd:my_leave"),
-        )
-    messages.success(request, f"Request {leave.get_status_display().lower()}.")
+    try:
+        leave = review_leave(leave.pk, approve=action == "approve", by=request.user, note=request.POST.get("note", ""))
+        messages.success(request, f"Request {leave.get_status_display().lower()}.")
+    except LeaveRefused as problem:
+        messages.error(request, str(problem))
     return redirect("hrd:leave_approvals")
+
+
+@login_required
+@require_POST
+def leave_cancel_approved(request, pk):
+    leave = get_object_or_404(LeaveRequest.objects.select_related("employee__manager"), pk=pk)
+    if not can_cancel_approved(request.user, leave):
+        raise PermissionDenied
+    try:
+        cancel_approved_leave(leave.pk, by=request.user, reason=request.POST.get("reason", ""))
+        messages.success(request, f"{leave.employee.full_name}'s leave is cancelled. The days count as unused again.")
+    except LeaveRefused as problem:
+        messages.error(request, str(problem))
+    return redirect("hrd:leave_all")
 
 
 @login_required
@@ -422,6 +428,8 @@ def leave_all(request):
     if status in LeaveRequest.Status.values:
         leave_requests = leave_requests.filter(status=status)
     page = paginate(request, leave_requests)
+    for leave in page:
+        leave.can_cancel = leave.status == LeaveRequest.Status.APPROVED and can_cancel_approved(request.user, leave)
     return render(request, "hrd/leave_all.html", {
         "leave_requests": page,
         "page": page,

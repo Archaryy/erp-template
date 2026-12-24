@@ -22,6 +22,7 @@ urlpatterns = [
     path("leave/my/", views.my_leave, name="my_leave"),
     path("leave/new/", views.leave_create, name="leave_create"),
     path("leave/<int:pk>/cancel/", views.leave_cancel, name="leave_cancel"),
+    path("leave/<int:pk>/cancel-approved/", views.leave_cancel_approved, name="leave_cancel_approved"),
     path("leave/approvals/", views.leave_approvals, name="leave_approvals"),
     path("leave/<int:pk>/review/", views.leave_review, name="leave_review"),
     path("leave/all/", views.leave_all, name="leave_all"),
