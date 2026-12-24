@@ -1600,8 +1600,8 @@ class CsvExportTests(AttendanceTestCase):
         self.assertIn(["E2", "Bob Lee", "Ops", "0", "0", "0"], rows)
 
 
-class LoginRoleTests(HrdTestCase):
-    """HR changes a login's role from the employee page, and HR-made logins are temporary."""
+class LoginTestCase(HrdTestCase):
+    """Real roles, an HR Manager who is logged in, and Sam, an employee with a login."""
 
     def setUp(self):
         from django.core.management import call_command
@@ -1621,6 +1621,10 @@ class LoginRoleTests(HrdTestCase):
             employee_number=number, first_name=first, last_name="Lee", email=f"{first.lower()}@example.com",
             department=self.dept, position=self.position, hire_date=date(2024, 1, 1), user=user,
         )
+
+
+class LoginRoleTests(LoginTestCase):
+    """HR changes a login's role from the employee page, and HR-made logins are temporary."""
 
     def change_role(self, employee, group_name):
         return self.client.post(
@@ -1704,3 +1708,89 @@ class LoginRoleTests(HrdTestCase):
         self.assertContains(self.client.get(reverse("hrd:leave_approvals")), 'data-confirm="Reject Sam Lee\'s leave?"')
         self.client.login(username="sam", password="x")
         self.assertContains(self.client.get(reverse("hrd:my_leave")), 'data-confirm="Cancel this leave request?"')
+
+
+class LeaverLoginTests(LoginTestCase):
+    """Someone who has left can no longer log in."""
+
+    def save(self, employee, **changes):
+        data = {
+            "employee_number": employee.employee_number, "first_name": employee.first_name, "last_name": employee.last_name,
+            "email": employee.email, "phone": "", "department": self.dept.pk, "position": self.position.pk, "manager": "",
+            "user": employee.user_id or "", "hire_date": "2024-01-01", "status": employee.status,
+        }
+        return self.client.post(reverse("hrd:employee_edit", args=[employee.pk]), {**data, **changes}, follow=True)
+
+    def is_on(self, user):
+        user.refresh_from_db()
+        return user.is_active
+
+    def test_leaving_turns_the_login_off_and_ends_an_open_session(self):
+        for status in ("resigned", "terminated"):
+            with self.subTest(status=status):
+                User.objects.filter(pk=self.sam_user.pk).update(is_active=True)
+                Employee.objects.filter(pk=self.sam.pk).update(status="active")
+                theirs = self.client_class()
+                theirs.login(username="sam", password="x")
+                response = self.save(self.sam, status=status)
+                self.assertContains(response, "The login sam is now off.")
+                self.assertContains(response, "(off)")
+                self.assertFalse(self.is_on(self.sam_user))
+                self.assertFalse(self.client_class().login(username="sam", password="x"))
+                self.assertEqual(theirs.get(reverse("hrd:my_leave")).status_code, 302)  # back to the login page
+        self.assertTrue(AuditLog.objects.filter(
+            model_name="User", object_id=str(self.sam_user.pk), changes__is_active=["True", "False"]).exists())
+
+    def test_other_changes_leave_the_login_on(self):
+        self.save(self.sam, status="on_leave", phone="123")
+        self.assertTrue(self.is_on(self.sam_user))
+
+    def test_an_admins_login_is_left_to_admins(self):
+        self.sam_user.groups.set([Group.objects.get(name="Super Admin")])
+        self.assertContains(self.save(self.sam, status="terminated"), "still ON")
+        self.assertTrue(self.is_on(self.sam_user))
+        self.sam.refresh_from_db()
+        self.assertEqual(self.sam.status, "terminated")  # the HR record itself is saved
+
+    def test_hr_does_not_lock_themselves_out(self):
+        me = self.make_employee("E2", "Hana", user=self.hr)
+        self.assertContains(self.save(me, status="resigned"), "This is your own login")
+        self.assertTrue(self.is_on(self.hr))
+
+    def test_unlinking_the_login_in_the_same_save_is_no_way_around_it(self):
+        self.save(self.sam, status="terminated", user="")
+        self.assertFalse(self.is_on(self.sam_user))
+
+    def test_coming_back_or_a_later_edit_does_not_decide_for_the_admin(self):
+        self.save(self.sam, status="resigned")
+        self.sam.refresh_from_db()
+        self.assertContains(self.save(self.sam, status="active"), "The login sam is still off.")
+        self.assertFalse(self.is_on(self.sam_user))
+        self.save(self.sam, status="resigned")
+        User.objects.filter(pk=self.sam_user.pk).update(is_active=True)  # an admin turned it on, on purpose
+        self.sam.refresh_from_db()
+        self.save(self.sam, phone="123")
+        self.assertTrue(self.is_on(self.sam_user))
+
+    def test_adding_someone_who_already_left(self):
+        old = User.objects.create_user("old", password="x")
+        data = {
+            "employee_number": "E8", "first_name": "Old", "last_name": "Lee", "email": "old@example.com",
+            "department": self.dept.pk, "position": self.position.pk, "hire_date": "2020-01-01", "status": "resigned",
+        }
+        url = reverse("hrd:employee_create")
+        self.assertContains(self.client.post(url, {**data, "create_login": "on"}), "Someone who has left cannot get a login.")
+        self.client.post(url, {**data, "user": old.pk})
+        self.assertEqual(Employee.objects.get(employee_number="E8").user, old)
+        self.assertFalse(self.is_on(old))
+
+    def test_updating_turns_off_logins_of_people_who_left_earlier(self):
+        import importlib
+        from django.apps import apps
+        boss = User.objects.create_user("boss", password="x")
+        boss.groups.add(Group.objects.get(name="Super Admin"))
+        self.make_employee("E4", "Boss", user=boss)
+        hana = self.make_employee("E2", "Hana", user=self.hr)
+        Employee.objects.exclude(pk=hana.pk).update(status="terminated")
+        importlib.import_module("apps.hrd.migrations.0015_turn_off_leaver_logins").turn_off_leaver_logins(apps, None)
+        self.assertEqual([self.is_on(u) for u in (self.sam_user, boss, self.hr)], [False, True, True])

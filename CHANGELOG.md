@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **Role fixes:** Sales Reps can now open and work their own leads, deals and quotes, as the README always said; before, those pages refused them. Marketing Managers can now add their own customers, so they can write quotes and convert leads. Both still see only their own records. The "coming soon" cards are gone from the dashboard. Run `seed_roles` after updating.
+- **People who leave lose their login:** setting an employee to Resigned or Terminated now turns off their login and ends any open session. HR sees a message about it. The login of an admin, or your own, stays on until an admin turns it off on the Users page. Someone who comes back gets their login back only when an admin turns it on. Run `migrate` after updating: it also turns off the logins of people who left earlier (never an admin's).
+- **No admin lockout:** the last login that can manage users can no longer be disabled or lose its admin role.
 
 ## 0.4.0
 

@@ -24,7 +24,7 @@ from .services import (
     STAGE_MOVES, AttendanceRefused, CandidateRefused, PayslipRefused, RoleRefused,
     check_can_set_role, set_login_role,
     check_can_become_employee, check_in, check_out, create_employee_from,
-    delete_payslip, move_candidate, publish_payslip, unpublish_payslip,
+    delete_payslip, move_candidate, publish_payslip, settle_login, unpublish_payslip,
 )
 from apps.core.models import CompanyProfile
 from apps.core import csv_tools
@@ -169,6 +169,11 @@ def employee_role(request, pk):
     return redirect("hrd:employee_detail", pk=employee.pk)
 
 
+def _show_notes(request, notes):
+    for went_well, text in notes:
+        (messages.success if went_well else messages.error)(request, text)
+
+
 @login_required
 @permission_required("hrd.add_employee", raise_exception=True)
 def employee_create(request):
@@ -221,6 +226,7 @@ def employee_create(request):
                 return redirect("hrd:opening_detail", pk=candidate.opening_id)
         else:
             employee = form.save()
+        notes = settle_login(employee, by=request.user)
         if form.created_login:
             username, password = form.created_login
             messages.success(
@@ -231,6 +237,7 @@ def employee_create(request):
             )
         else:
             messages.success(request, "Employee created.")
+        _show_notes(request, notes)
         return redirect("hrd:employee_detail", pk=employee.pk)
     return render(request, "hrd/form.html", {
         "form": form,
@@ -246,8 +253,12 @@ def employee_edit(request, pk):
     employee = get_object_or_404(Employee, pk=pk)
     form = EmployeeForm(request.POST or None, instance=employee)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        with transaction.atomic():
+            before = Employee.objects.select_for_update().get(pk=employee.pk)
+            employee = form.save()
+            notes = settle_login(employee, by=request.user, before=before)
         messages.success(request, "Employee updated.")
+        _show_notes(request, notes)
         return redirect("hrd:employee_detail", pk=employee.pk)
     return render(request, "hrd/form.html", {
         "form": form,

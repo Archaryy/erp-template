@@ -3,7 +3,7 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import Group, User
 from django.core.files.uploadedfile import UploadedFile
 
-from . import branding, modules
+from . import admins, branding, modules
 from .models import CompanyProfile, TemporaryPassword
 
 
@@ -96,6 +96,15 @@ class UserEditForm(forms.ModelForm):
         if self.instance.pk:
             self.fields["role"].initial = self.instance.groups.first()
             self.fields["temporary"].initial = TemporaryPassword.objects.filter(user=self.instance).exists()
+
+    def clean(self):
+        cleaned = super().clean()
+        if admins.would_lock_everyone_out(self.instance, is_active=cleaned.get("is_active"), role=cleaned.get("role")):
+            raise forms.ValidationError(
+                "This is the only login that can manage users, so it must stay active and keep an admin role. "
+                "Make someone else an admin first."
+            )
+        return cleaned
 
     def save(self, commit=True):
         user = super().save(commit=commit)

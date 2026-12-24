@@ -20,7 +20,7 @@
   <div><dt class="text-sm text-gray-500">Position</dt><dd>{{ employee.position.title }}</dd></div>
   <div><dt class="text-sm text-gray-500">Manager</dt><dd>{{ employee.manager.full_name|default:"-" }}</dd></div>
   <div><dt class="text-sm text-gray-500">Hire date</dt><dd>{{ employee.hire_date }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Login account</dt><dd>{{ employee.user.username|default:"-" }}</dd></div>
+  <div><dt class="text-sm text-gray-500">Login account</dt><dd>{{ employee.user.username|default:"-" }}{% if employee.user and not employee.user.is_active %} <span class="text-red-600">(off)</span>{% endif %}</dd></div>
   {% if employee.user %}
   <div><dt class="text-sm text-gray-500">Role</dt><dd>{% for g in employee.user.groups.all %}{{ g.name }}{% empty %}-{% endfor %}</dd></div>
   {% endif %}

@@ -72,6 +72,10 @@ class Employee(models.Model):
     def full_name(self):
         return f"{self.first_name} {self.last_name}"
 
+    @property
+    def has_left(self):
+        return self.status in (self.Status.RESIGNED, self.Status.TERMINATED)
+
     def __str__(self):
         return f"{self.employee_number} {self.full_name}"
     

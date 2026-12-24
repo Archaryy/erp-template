@@ -4,6 +4,7 @@ from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.core.admins import is_admin
 from apps.core.notifications import notify, withdraw
 
 from .models import Attendance, Candidate, Employee, JobOpening, Payslip
@@ -15,7 +16,7 @@ class AttendanceRefused(Exception):
 
 def check_in(employee, *, now=None):
     now = now or timezone.now()
-    if employee.status in (Employee.Status.RESIGNED, Employee.Status.TERMINATED):
+    if employee.has_left:
         raise AttendanceRefused("This employee no longer works here.")
     try:
         # The database allows one row per person per day, so a double click can't make two.
@@ -170,3 +171,32 @@ def set_login_role(employee_pk, role, *, by):
     employee.user.groups.set([role])  # one role per person, as on the Users page
     notify(employee.user, f"Your role is now {role.name}.", reverse("core:dashboard"))
     return employee
+
+
+def _turn_off_login(user, by):
+    """(went well, what to tell HR)."""
+    if user.pk == by.pk:
+        return False, "This is your own login, so it is still on. Ask an admin to turn it off on the Users page."
+    if is_admin(user):
+        return False, f"The login {user.username} can manage users, so it is still ON. Ask an admin to turn it off on the Users page."
+    user.is_active = False  # an open session ends too, at the next click
+    user.save(update_fields=["is_active"])
+    return True, f"The login {user.username} is now off."
+
+
+@transaction.atomic
+def settle_login(employee, *, by, before=None):
+    """Call right after saving an employee; `before` is the record as it was. Someone who leaves
+    loses their login. Someone who comes back does not get it back by itself: an admin decides.
+    Returns a list of (went well, message) to show."""
+    just_left = employee.has_left and not (before and before.has_left)
+    newly_linked = before is None or before.user_id != employee.user_id
+    logins = {}
+    if employee.has_left and (just_left or newly_linked):
+        logins[employee.user_id] = employee.user
+    if just_left and before:
+        logins[before.user_id] = before.user  # unlinking the login in the same save is no way around it
+    notes = [_turn_off_login(user, by) for user in logins.values() if user and user.is_active]
+    if before and before.has_left and not employee.has_left and employee.user and not employee.user.is_active:
+        notes.append((False, f"The login {employee.user.username} is still off. An admin can turn it on again on the Users page."))
+    return notes

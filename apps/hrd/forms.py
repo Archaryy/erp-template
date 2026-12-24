@@ -88,6 +88,8 @@ class EmployeeForm(forms.ModelForm):
             "Only people in manager-level positions are listed (set that on the Positions page)."
         )
 
+        self.fields["status"].help_text = "Resigned and Terminated also turn off this person's login."
+
         # Logins: only those not yet linked to an employee.
         users = User.objects.filter(employee__isnull=True)
         if current.user_id:
@@ -136,6 +138,8 @@ class EmployeeCreateForm(EmployeeForm):
         cleaned = super().clean()
         if cleaned.get("create_login") and cleaned.get("user"):
             self.add_error("user", "Pick an existing login OR tick 'Create a login', not both.")
+        if cleaned.get("create_login") and cleaned.get("status") in (Employee.Status.RESIGNED, Employee.Status.TERMINATED):
+            self.add_error("create_login", "Someone who has left cannot get a login.")
         return cleaned
 
     def _unique_username(self):

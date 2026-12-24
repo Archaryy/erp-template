@@ -1505,3 +1505,40 @@ class SeededRolePagesTests(TestCase):
                     "lines-0-description": "Work", "lines-0-quantity": "1", "lines-0-unit_price": "100",
                 })
                 self.assertEqual(Quote.objects.get(customer=customer).owner, person)
+
+
+class LastAdminTests(TestCase):
+    """Somebody must always be able to manage users."""
+
+    def setUp(self):
+        call_command("seed_roles", stdout=StringIO())
+        self.admin_role = Group.objects.get(name="Super Admin")
+        self.ann = User.objects.create_user("ann", password="x")
+        self.ann.groups.add(self.admin_role)
+        self.client.force_login(self.ann)
+
+    def edit(self, user, role="", active=True):
+        data = {"first_name": "New", "last_name": "", "email": "", "role": role and role.pk}
+        return self.client.post(reverse("core:user_edit", args=[user.pk]), {**data, **({"is_active": "on"} if active else {})})
+
+    def test_the_only_admin_cannot_be_switched_off_or_lose_the_role(self):
+        User.objects.create_superuser("off", password="x", is_active=False)  # cannot log in, so does not count
+        for change in ({"role": self.admin_role, "active": False}, {"role": ""}, {"role": Group.objects.get(name="Employee")}):
+            with self.subTest(change=change):
+                self.assertContains(self.edit(self.ann, **change), "the only login that can manage users")
+                self.ann.refresh_from_db()
+                self.assertTrue(self.ann.is_active)
+                self.assertEqual(self.ann.groups.get(), self.admin_role)
+
+    def test_other_edits_still_work(self):
+        self.assertRedirects(self.edit(self.ann, role=self.admin_role), reverse("core:user_list"))
+        emp = User.objects.create_user("emp", password="x")
+        self.assertRedirects(self.edit(emp, active=False), reverse("core:user_list"))
+        emp.refresh_from_db()
+        self.assertFalse(emp.is_active)
+
+    def test_with_a_second_admin_it_is_allowed(self):
+        User.objects.create_superuser("root", password="x")
+        self.assertEqual(self.edit(self.ann, role="", active=False).status_code, 302)
+        self.ann.refresh_from_db()
+        self.assertFalse(self.ann.is_active)
