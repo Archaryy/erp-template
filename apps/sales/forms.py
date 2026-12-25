@@ -4,7 +4,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.forms import inlineformset_factory
 
-from .models import Contact, Customer, Lead, Opportunity, Payment, Product, Quote, QuoteLine
+from .models import Contact, Customer, Lead, Opportunity, Order, Payment, Product, Quote, QuoteLine
 from .rules import visible_customers, visible_opportunities
 from apps.core import modules
 from apps.marketing.models import Campaign
@@ -213,3 +213,16 @@ class PaymentForm(forms.ModelForm):
         if paid_on > timezone.localdate():
             raise forms.ValidationError("This date is in the future.")
         return paid_on
+
+
+class OrderDateForm(forms.ModelForm):
+    class Meta:
+        model = Order
+        fields = ["expected_date"]
+        widgets = {"expected_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")}
+
+    def clean_expected_date(self):
+        expected = self.cleaned_data["expected_date"]
+        if expected and expected < self.instance.order_date:
+            raise forms.ValidationError("This is before the order date.")
+        return expected

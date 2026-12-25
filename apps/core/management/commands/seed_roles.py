@@ -30,6 +30,10 @@ QUOTE_VIEW = ["sales.view_quote"]
 QUOTE_EDIT = QUOTE_VIEW + ["sales.add_quote", "sales.change_quote"]
 QUOTE_SEE_ALL = ["sales.view_all_quote"]
 QUOTE_ALL = QUOTE_EDIT + ["sales.delete_quote"] + QUOTE_SEE_ALL
+# Orders: nobody gets delete (a wrong one is cancelled and stays on record).
+ORDER_VIEW = ["sales.view_order"]
+ORDER_EDIT = ORDER_VIEW + ["sales.add_order", "sales.change_order"]
+ORDER_SEE_ALL = ["sales.view_all_order"]
 # Invoices: nobody gets delete (billing records are kept). Payments are Finance's job.
 INVOICE_VIEW = ["sales.view_invoice", "sales.view_payment"]
 INVOICE_CREATE = INVOICE_VIEW + ["sales.add_invoice"]
@@ -42,17 +46,17 @@ MKT_EDIT = MKT_VIEW + [f"marketing.{a}_{m}" for m in MKT_MODELS for a in ("add",
 MKT_ALL = MKT_EDIT + [f"marketing.delete_{m}" for m in MKT_MODELS]
 # role name -> list of "app.key"
 ROLES = {
-    "Super Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing", "core.manage_users", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL + PAYSLIP_HR + CANDIDATE_HR + SALES_ALL + PRODUCT_ALL + PIPELINE_ALL + QUOTE_ALL + INVOICE_FINANCE + MKT_ALL,
-    "Company Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW + PIPELINE_VIEW + PIPELINE_SEE_ALL + QUOTE_VIEW + QUOTE_SEE_ALL + INVOICE_VIEW + INVOICE_SEE_ALL + MKT_VIEW,
+    "Super Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing", "core.manage_users", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL + PAYSLIP_HR + CANDIDATE_HR + SALES_ALL + PRODUCT_ALL + PIPELINE_ALL + QUOTE_ALL + ORDER_EDIT + ORDER_SEE_ALL + INVOICE_FINANCE + MKT_ALL,
+    "Company Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW + PIPELINE_VIEW + PIPELINE_SEE_ALL + QUOTE_VIEW + QUOTE_SEE_ALL + ORDER_VIEW + ORDER_SEE_ALL + INVOICE_VIEW + INVOICE_SEE_ALL + MKT_VIEW,
     "HR Manager": ["core.access_hrd", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL + PAYSLIP_HR + CANDIDATE_HR,
     "HR Staff": ["core.access_hrd"] + HRD_EDIT + CANDIDATE_HR,
-    "Sales Manager": ["core.access_sales", "core.access_marketing"] + SALES_ALL + PRODUCT_ALL + PIPELINE_ALL + QUOTE_ALL + INVOICE_CREATE + INVOICE_SEE_ALL + MKT_VIEW,
+    "Sales Manager": ["core.access_sales", "core.access_marketing"] + SALES_ALL + PRODUCT_ALL + PIPELINE_ALL + QUOTE_ALL + ORDER_EDIT + ORDER_SEE_ALL + INVOICE_CREATE + INVOICE_SEE_ALL + MKT_VIEW,
     # No *_SEE_ALL keys for the next two: they work with their own records only.
-    "Sales Rep": ["core.access_sales"] + SALES_EDIT + PRODUCT_VIEW + PIPELINE_EDIT + QUOTE_EDIT + INVOICE_CREATE,
+    "Sales Rep": ["core.access_sales"] + SALES_EDIT + PRODUCT_VIEW + PIPELINE_EDIT + QUOTE_EDIT + ORDER_EDIT + INVOICE_CREATE,
     # SALES_EDIT: a quote needs a customer, and converting a lead creates a customer and a contact.
     "Marketing Manager": ["core.access_marketing", "core.access_sales"] + SALES_EDIT + PIPELINE_EDIT + QUOTE_EDIT + MKT_ALL,
     "Marketing Staff": ["core.access_marketing"] + MKT_EDIT,
-    "Finance": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW + PIPELINE_VIEW + PIPELINE_SEE_ALL + QUOTE_VIEW + QUOTE_SEE_ALL + INVOICE_FINANCE + MKT_VIEW,
+    "Finance": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW + PIPELINE_VIEW + PIPELINE_SEE_ALL + QUOTE_VIEW + QUOTE_SEE_ALL + ORDER_VIEW + ORDER_SEE_ALL + INVOICE_FINANCE + MKT_VIEW,
     "Employee": [],
 }
 

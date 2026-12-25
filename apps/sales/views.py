@@ -10,18 +10,18 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .forms import (
-    PaymentForm,
+    OrderDateForm, PaymentForm,
     ContactForm, CustomerForm, LeadConvertForm, LeadForm, OpportunityForm, ProductForm,
     QuoteForm, QuoteLineFormSet,
 )
-from .models import Contact, Customer, Invoice, Lead, Opportunity, Payment, Product, Quote
+from .models import Contact, Customer, Invoice, Lead, Opportunity, Order, Payment, Product, Quote
 from .rules import (
     QUOTE_ACTIONS, STAGE_MOVES, allowed_quote_targets, allowed_targets,
-    visible_customers, visible_leads, visible_opportunities, visible_invoices, visible_quotes,
+    visible_customers, visible_leads, visible_opportunities, visible_invoices, visible_orders, visible_quotes,
 )
 from .services import (
-    InvoiceRefused, LeadNotConvertible, PaymentRefused, convert_lead, create_invoice,
-    record_payment, reverse_payment, void_invoice,
+    InvoiceRefused, LeadNotConvertible, OrderRefused, PaymentRefused, cancel_order, convert_lead,
+    create_invoice, create_order, record_payment, reverse_payment, set_expected_date, void_invoice,
 )
 from apps.core import csv_tools
 from apps.core.pagination import keep_filters, paginate
@@ -424,7 +424,16 @@ def quote_detail(request, pk):
     invoices = []
     if request.user.has_perm("sales.view_invoice"):
         invoices = visible_invoices(request.user).filter(quote=quote)
+    orders = []
+    if request.user.has_perm("sales.view_order"):
+        orders = visible_orders(request.user).filter(quote=quote)
     return render(request, "sales/quote_detail.html", {
+        "orders": orders,
+        "can_order": (
+            quote.status == Quote.Status.ACCEPTED
+            and request.user.has_perm("sales.add_order")
+            and not quote.orders.exclude(status=Order.Status.CANCELLED).exists()
+        ),
         "invoices": invoices,
         "can_invoice": (
             quote.status == Quote.Status.ACCEPTED
@@ -646,3 +655,90 @@ def payment_reverse(request, pk):
     else:
         messages.success(request, "Payment reversed.")
     return redirect("sales:invoice_detail", pk=payment.invoice_id)
+
+
+# ---- Orders ----------------------------------------------------------------
+
+@login_required
+@permission_required("sales.add_order", raise_exception=True)
+@require_POST
+def order_create(request, pk):
+    quote = get_object_or_404(visible_quotes(request.user), pk=pk)
+    try:
+        order = create_order(quote)
+    except OrderRefused as refused:
+        messages.error(request, str(refused))
+        return redirect("sales:quote_detail", pk=quote.pk)
+    messages.success(request, f"Order {order.number} created.")
+    return redirect("sales:order_detail", pk=order.pk)
+
+
+@login_required
+@permission_required("sales.view_order", raise_exception=True)
+def order_list(request):
+    orders = visible_orders(request.user).select_related("quote__customer", "owner")
+    q = request.GET.get("q", "").strip()
+    status = request.GET.get("status", "")
+    if q:
+        orders = orders.filter(Q(number__icontains=q) | Q(quote__customer__name__icontains=q))
+    if status in Order.Status.values:
+        orders = orders.filter(status=status)
+    page = paginate(request, orders)
+    return render(request, "sales/order_list.html", {
+        "orders": page, "page": page, "filters": keep_filters(request),
+        "statuses": Order.Status.choices, "q": q, "status": status,
+    })
+
+
+def get_order(request, pk):
+    return get_object_or_404(
+        visible_orders(request.user).select_related("quote__customer", "cancelled_by"), pk=pk
+    )
+
+
+def render_order(request, order, date_form=None):
+    can_change = order.status == Order.Status.OPEN and request.user.has_perm("sales.change_order")
+    return render(request, "sales/order_detail.html", {
+        "order": order,
+        "quote": order.quote,  # accepted, so its tax and totals can no longer change
+        "lines": order.lines.all(),
+        "can_change": can_change,
+        "date_form": (date_form or OrderDateForm(instance=order)) if can_change else None,
+    })
+
+
+@login_required
+@permission_required("sales.view_order", raise_exception=True)
+def order_detail(request, pk):
+    return render_order(request, get_order(request, pk))
+
+
+@login_required
+@permission_required("sales.change_order", raise_exception=True)
+@require_POST
+def order_date(request, pk):
+    order = get_order(request, pk)
+    form = OrderDateForm(request.POST, instance=order)
+    if not form.is_valid() and order.status == Order.Status.OPEN:
+        return render_order(request, get_order(request, pk), form)
+    try:
+        set_expected_date(order, form.cleaned_data.get("expected_date"))
+    except OrderRefused as refused:
+        messages.error(request, str(refused))
+    else:
+        messages.success(request, "Expected delivery saved.")
+    return redirect("sales:order_detail", pk=pk)
+
+
+@login_required
+@permission_required("sales.change_order", raise_exception=True)
+@require_POST
+def order_cancel(request, pk):
+    order = get_order(request, pk)
+    try:
+        cancel_order(order, cancelled_by=request.user, reason=request.POST.get("reason", ""))
+    except OrderRefused as refused:
+        messages.error(request, str(refused))
+    else:
+        messages.success(request, f"{order.number} is now cancelled.")
+    return redirect("sales:order_detail", pk=pk)

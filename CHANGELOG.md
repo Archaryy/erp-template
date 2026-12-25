@@ -11,6 +11,7 @@
 - **Leave decisions no longer overwrite each other:** when a request was cancelled or decided a moment earlier, the second person is told so and nothing changes.
 - **Payslips:** net pay can no longer be below zero. The database now also refuses negative amounts and a month not stored as its 1st day. Run `migrate` after updating.
 - **Pay is hidden in the audit log:** payslip entries show which figures changed, and by whom, as `***`. `migrate` also hides the figures in older entries, for good.
+- **Orders:** an accepted quote can become an order (`SO-2026-0001`) with its own lines and an expected delivery date. An order can be cancelled with a reason; it stays on record and the quote can be ordered again. Orders are optional: a quote can still be invoiced directly. Run `migrate` and `seed_roles` after updating.
 - **Invoice a quote again after a void:** voiding an invoice frees its quote, so a corrected invoice can be made. Before, the quote could never be billed again. Invoices now keep their own copy of the lines and tax rate. Run `migrate` after updating; it fills these in for existing invoices.
 
 ## 0.4.0

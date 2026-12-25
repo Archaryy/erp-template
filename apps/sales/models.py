@@ -3,6 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import IntegrityError, models, transaction
+from django.db.models.functions import Length
 from django.utils import timezone
 
 class Customer(models.Model):
@@ -148,35 +149,18 @@ def money(value):
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-class Quote(models.Model):
-    class Status(models.TextChoices):
-        DRAFT = "draft", "Draft"
-        SENT = "sent", "Sent"
-        ACCEPTED = "accepted", "Accepted"
-        REJECTED = "rejected", "Rejected"
-
+class Numbered(models.Model):
+    """A document with a number like Q-2026-0001, given once when it is first saved. Not a table of its own."""
+    PREFIX = ""
     number = models.CharField(max_length=20, unique=True, editable=False)
 
-    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="quotes")
-    opportunity = models.ForeignKey(Opportunity, on_delete=models.SET_NULL, null=True, blank=True, related_name="quotes")
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
-    issue_date = models.DateField(default=timezone.localdate)
-    valid_until = models.DateField(blank=True, null=True)
-    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0, validators=[MinValueValidator(0)], help_text="Percent, e.g 11 for 11%")
-    notes = models.TextField(blank=True)
-    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="quotes")
-    
-    created_at = models.DateTimeField(auto_now_add=True)
-
     class Meta:
-        ordering = ["-created_at", "-id"]
-        permissions = [("view_all_quote", "Can see every quote, not only their own")]
+        abstract = True
 
-    # --- numbering: Q-2026-0001, Q-2026-0002, ... ---
     def _next_number(self):
-        year = timezone.localdate().year
-        prefix = f"Q-{year}-"
-        last = Quote.objects.filter(number__startswith=prefix).order_by("-number").first()
+        prefix = f"{self.PREFIX}-{timezone.localdate().year}-"
+        # Longest first: as text, 9999 would sort above 10000.
+        last = type(self).objects.filter(number__startswith=prefix).order_by(Length("number").desc(), "-number").first()
         sequence = int(last.number.rsplit("-", 1)[1]) + 1 if last else 1
         return f"{prefix}{sequence:04d}"
 
@@ -191,8 +175,36 @@ class Quote(models.Model):
                 with transaction.atomic():
                     return super().save(*args, **kwargs)
             except IntegrityError:
+                # Any other clash (a second invoice for the same quote) fails every time,
+                # so it is raised after the last try.
                 if attempt == 4:
+                    self.number = ""
                     raise
+
+
+class Quote(Numbered):
+    PREFIX = "Q"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        SENT = "sent", "Sent"
+        ACCEPTED = "accepted", "Accepted"
+        REJECTED = "rejected", "Rejected"
+
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="quotes")
+    opportunity = models.ForeignKey(Opportunity, on_delete=models.SET_NULL, null=True, blank=True, related_name="quotes")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
+    issue_date = models.DateField(default=timezone.localdate)
+    valid_until = models.DateField(blank=True, null=True)
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0, validators=[MinValueValidator(0)], help_text="Percent, e.g 11 for 11%")
+    notes = models.TextField(blank=True)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="quotes")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        permissions = [("view_all_quote", "Can see every quote, not only their own")]
 
     # --- money ---
     @property
@@ -238,14 +250,50 @@ class QuoteLine(Line):
     quote = models.ForeignKey(Quote, on_delete=models.CASCADE, related_name="lines")
 
 
-class Invoice(models.Model):
+class Order(Numbered):
+    """What the customer ordered: made from an accepted quote. Optional, a quote can also be invoiced directly."""
+    PREFIX = "SO"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        CANCELLED = "cancelled", "Cancelled"
+
+    quote = models.ForeignKey(Quote, on_delete=models.PROTECT, related_name="orders")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN, editable=False)
+    order_date = models.DateField(default=timezone.localdate)
+    expected_date = models.DateField("expected delivery", null=True, blank=True)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="orders")
+    cancelled_at = models.DateTimeField(null=True, blank=True, editable=False)
+    cancelled_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, editable=False, related_name="+")
+    cancel_reason = models.CharField(max_length=200, blank=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        permissions = [("view_all_order", "Can see every order, not only their own")]
+        constraints = [
+            # Cancelling is final. A cancelled order doesn't count, so its quote can be ordered again.
+            models.UniqueConstraint(fields=["quote"], condition=~models.Q(status="cancelled"), name="one_live_order_per_quote"),
+        ]
+
+    def __str__(self):
+        return f"{self.number} ({self.quote.customer})"
+
+
+class OrderLine(Line):
+    """Copied from the quote when the order is made."""
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="lines")
+
+
+class Invoice(Numbered):
+    PREFIX = "INV"
+
     class Status(models.TextChoices):
         UNPAID = "unpaid", "Unpaid"
         PARTLY_PAID = "partly_paid", "Partly paid"
         PAID = "paid", "Paid"
         VOID = "void", "Void"
 
-    number = models.CharField(max_length=20, unique=True, editable=False)
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="invoices")
     quote = models.ForeignKey(Quote, on_delete=models.PROTECT, related_name="invoices")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.UNPAID)
@@ -281,29 +329,6 @@ class Invoice(models.Model):
     @property
     def balance(self):
         return self.total - self.amount_paid
-
-    # --- numbering: INV-2026-0001, same scheme as quotes ---
-    def _next_number(self):
-        year = timezone.localdate().year
-        prefix = f"INV-{year}-"
-        last = Invoice.objects.filter(number__startswith=prefix).order_by("-number").first()
-        sequence = int(last.number.rsplit("-", 1)[1]) + 1 if last else 1
-        return f"{prefix}{sequence:04d}"
-
-    def save(self, *args, **kwargs):
-        if self.number:
-            return super().save(*args, **kwargs)
-        for attempt in range(5):
-            self.number = self._next_number()
-            try:
-                with transaction.atomic():
-                    return super().save(*args, **kwargs)
-            except IntegrityError:
-                # A clash on the number can be retried. A second invoice for the
-                # same quote fails every time, so it is raised after the last try.
-                if attempt == 4:
-                    self.number = ""
-                    raise
 
     def __str__(self):
         return f"{self.number} ({self.customer})"

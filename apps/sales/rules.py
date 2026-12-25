@@ -1,4 +1,4 @@
-from .models import Customer, Invoice, Lead, Opportunity, Quote
+from .models import Customer, Invoice, Lead, Opportunity, Order, Quote
 
 
 def _owned(model, user, see_all_key):
@@ -22,6 +22,10 @@ def visible_opportunities(user):
 
 def visible_quotes(user):
     return _owned(Quote, user, "sales.view_all_quote")
+
+
+def visible_orders(user):
+    return _owned(Order, user, "sales.view_all_order")
 
 
 def visible_invoices(user):

@@ -43,7 +43,7 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 
 **HRD**: departments, positions (with a "manager level" flag), employees, leave types, leave requests with manager/HR approval (HR can cancel approved leave, with a reason), attendance (check in and out, daily list, monthly report, HR corrections with a reason), payslips (HR drafts and publishes with the month's attendance in view, employees see their own), job openings with candidates and hiring stages, and one button to turn a hire into an employee (candidates are visible to HR only), "My leave", "My attendance" and "My profile" self-service.
 
-**Sales**: customers and contacts, price list, leads, opportunities on a pipeline board (HTMX), quotes with line items and tax, invoices from accepted quotes, and payments (part payments, reversals, overdue totals, void). Reps see only their own records; managers see all.
+**Sales**: customers and contacts, price list, leads, opportunities on a pipeline board (HTMX), quotes with line items and tax, orders and invoices from accepted quotes, and payments (part payments, reversals, overdue totals, void). Reps see only their own records; managers see all.
 
 **Marketing**: campaigns with results, a content calendar, and an optional **public enquiry form** per campaign that creates leads (off by default; signed timestamp, honeypot, per-IP rate limit, unguessable link).
 
@@ -58,7 +58,7 @@ Every list is paginated and searchable; pages work on a phone (collapsing menu, 
 | HR Manager | Full HRD including payslips, approves leave, creates employee logins |
 | HR Staff | Add and edit HRD records, no access to payslips |
 | Sales Manager | Full Sales, sees every rep's records, reads Marketing |
-| Sales Rep | Own customers, leads, deals, quotes and invoices only; reads the price list |
+| Sales Rep | Own customers, leads, deals, quotes, orders and invoices only; reads the price list |
 | Marketing Manager | Full Marketing; own customers, leads, deals and quotes in Sales |
 | Marketing Staff | Add and edit campaigns and content |
 | Finance | Sees every module; creates invoices and records payments |

@@ -1439,6 +1439,7 @@ class SeededRolePagesTests(TestCase):
         "sales:quote_create": SELLERS,
         "sales:product_list": ALL_SALES - {"Marketing Manager"},
         "sales:product_create": {"Super Admin", "Sales Manager"},
+        "sales:order_list": ALL_SALES - {"Marketing Manager"},
         "sales:invoice_list": ALL_SALES - {"Marketing Manager"},
         "marketing:campaign_list": {"Super Admin", "Company Admin", "Sales Manager", "Marketing Manager", "Marketing Staff", "Finance"},
         "marketing:campaign_create": {"Super Admin", "Marketing Manager", "Marketing Staff"},

@@ -21,6 +21,15 @@
     {% if quote.is_editable and perms.sales.change_quote %}
     <a href="{% url 'sales:quote_edit' quote.pk %}" class="btn btn-secondary">Edit</a>
     {% endif %}
+    {% if can_order %}
+    <form method="post" action="{% url 'sales:order_create' quote.pk %}">
+      {% csrf_token %}
+      <button class="btn btn-primary">Create order</button>
+    </form>
+    {% endif %}
+    {% for order in orders %}
+    <a href="{% url 'sales:order_detail' order.pk %}" class="btn btn-secondary">Order {{ order.number }}{% if order.status == "cancelled" %} (cancelled){% endif %}</a>
+    {% endfor %}
     {% if can_invoice %}
     <form method="post" action="{% url 'sales:invoice_create' quote.pk %}">
       {% csrf_token %}

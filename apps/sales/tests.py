@@ -10,7 +10,7 @@ from unittest import mock
 from apps.core.models import AuditLog
 from apps.marketing.models import Campaign
 
-from .models import Invoice, Payment, Contact, Customer, Product, Lead, Opportunity, Quote, QuoteLine
+from .models import Invoice, Payment, Contact, Customer, Product, Lead, Opportunity, Order, Quote, QuoteLine
 from .services import PaymentRefused, convert_lead, record_payment, reverse_payment, void_invoice
 
 REP_KEYS = [
@@ -1166,3 +1166,119 @@ class ConfirmDialogTests(SalesTestCase):
         self.login("rep1")
         page = self.client.get(reverse("sales:opportunity_board"))
         self.assertContains(page, 'hx-confirm="Mark Acme deal as lost?"', count=1)  # not on "Proposal"
+
+
+class OrderTests(SalesTestCase):
+    """An accepted quote becomes an order; a wrong order is cancelled, never deleted."""
+
+    def setUp(self):
+        super().setUp()
+        for user in (self.rep1, self.rep2, self.boss):
+            for key in ("view_order", "add_order", "change_order", "add_invoice", "view_invoice"):
+                user.user_permissions.add(Permission.objects.get(content_type__app_label="sales", codename=key))
+        self.boss.user_permissions.add(Permission.objects.get(codename="view_all_order"))
+
+    def quote(self, status="accepted", lines=1):
+        quote = Quote.objects.create(customer=self.acme, owner=self.rep1, status=status, tax_rate=10)
+        for _ in range(lines):
+            QuoteLine.objects.create(quote=quote, description="Widget", quantity=2, unit_price=Decimal("50.00"))
+        return quote
+
+    def create(self, quote):
+        return self.client.post(reverse("sales:order_create", args=[quote.pk]))
+
+    def act(self, name, order, **data):
+        return self.client.post(reverse(f"sales:{name}", args=[order.pk]), data, follow=True)
+
+    def test_accepted_quote_becomes_an_order_with_its_own_lines(self):
+        quote = self.quote(lines=2)
+        self.login("rep1")
+        response = self.create(quote)
+        order = Order.objects.get()
+        self.assertRedirects(response, reverse("sales:order_detail", args=[order.pk]))
+        self.assertRegex(order.number, r"^SO-\d{4}-0001$")
+        self.assertEqual((order.status, order.owner, order.lines.count()), ("open", self.rep1, 2))
+        line = order.lines.first()
+        self.assertEqual((line.description, line.quantity, line.unit_price), ("Widget", 2, 50))
+        self.assertContains(self.client.get(reverse("sales:order_detail", args=[order.pk])), "220.00")
+        self.assertTrue(AuditLog.objects.filter(model_name="Order", action="created").exists())
+
+    def test_only_accepted_quotes_with_lines_and_only_once(self):
+        self.login("rep1")
+        for quote in (self.quote("draft"), self.quote("sent"), self.quote("rejected"), self.quote(lines=0)):
+            self.create(quote)
+        self.assertEqual(Order.objects.count(), 0)
+        good = self.quote()
+        self.create(good)
+        self.create(good)
+        self.assertEqual(Order.objects.count(), 1)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Order.objects.create(quote=good)
+
+    def test_cancel_needs_a_reason_is_final_and_frees_the_quote(self):
+        quote = self.quote()
+        self.login("rep1")
+        self.create(quote)
+        order = Order.objects.get()
+        self.assertContains(self.act("order_cancel", order, reason="  "), "Say why")
+        self.assertContains(self.act("order_cancel", order, reason="Wrong customer"), "Wrong customer")
+        order.refresh_from_db()
+        self.assertEqual((order.status, order.cancelled_by, order.cancel_reason), ("cancelled", self.rep1, "Wrong customer"))
+        self.assertIsNotNone(order.cancelled_at)
+        self.assertContains(self.act("order_cancel", order, reason="Again"), "already cancelled")
+        for day in ("2099-01-01", "not a date"):
+            self.assertContains(self.act("order_date", order, expected_date=day), "be changed")
+        order.refresh_from_db()
+        self.assertEqual((order.cancel_reason, order.expected_date), ("Wrong customer", None))
+        page = self.client.get(reverse("sales:quote_detail", args=[quote.pk]))
+        self.assertContains(page, f"{order.number} (cancelled)")
+        self.assertContains(page, "Create order")
+        self.assertContains(page, "Create invoice")
+        self.create(quote)
+        self.assertEqual(sorted(Order.objects.values_list("status", flat=True)), ["cancelled", "open"])
+
+    def test_numbers_go_on_past_9999(self):
+        first = Order.objects.create(quote=self.quote())
+        Order.objects.filter(pk=first.pk).update(number=first.number.replace("0001", "9999"))
+        numbers = [Order.objects.create(quote=self.quote()).number[-6:] for _ in range(2)]
+        self.assertEqual(numbers, ["-10000", "-10001"])
+
+    def test_expected_date_is_saved_but_not_before_the_order(self):
+        self.login("rep1")
+        self.create(self.quote())
+        order = Order.objects.get()
+        self.assertContains(self.act("order_date", order, expected_date="2000-01-01"), "before the order date")
+        self.act("order_date", order, expected_date="2099-01-01")
+        order.refresh_from_db()
+        self.assertEqual(order.expected_date, date(2099, 1, 1))
+
+    def test_someone_elses_order_is_not_found_and_keys_are_needed(self):
+        quote = self.quote()
+        self.login("rep2")
+        self.assertEqual(self.create(quote).status_code, 404)
+        self.login("rep1")
+        self.create(quote)
+        order = Order.objects.get()
+        detail = reverse("sales:order_detail", args=[order.pk])
+        self.assertEqual(self.client.get(reverse("sales:order_cancel", args=[order.pk])).status_code, 405)
+        self.login("rep2")
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        self.assertEqual(self.act("order_cancel", order, reason="x").status_code, 404)
+        self.assertEqual(self.act("order_date", order, expected_date="2099-01-01").status_code, 404)
+        self.assertNotContains(self.client.get(reverse("sales:order_list")), order.number)
+        self.login("boss")
+        self.assertContains(self.client.get(reverse("sales:order_list")), order.number)
+        self.make_user("looker", ["view_order", "view_all_order", "view_quote", "view_all_quote"])
+        self.login("looker")
+        self.assertNotContains(self.client.get(detail), "Cancel this order")
+        self.assertEqual(self.act("order_cancel", order, reason="x").status_code, 403)
+        self.assertEqual(self.create(quote).status_code, 403)
+        order.refresh_from_db()
+        self.assertEqual(order.status, "open")
+
+    def test_list_filters_by_status_and_search(self):
+        self.login("rep1")
+        self.create(self.quote())
+        url = reverse("sales:order_list")
+        for query, found in (({"status": "open", "q": "acme"}, 1), ({"status": "cancelled"}, 0), ({"q": "nobody"}, 0)):
+            self.assertEqual(len(self.client.get(url, query).context["orders"]), found, query)

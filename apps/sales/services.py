@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from .models import Contact, Customer, Invoice, InvoiceLine, Lead, Opportunity, Payment, Quote
+from .models import Contact, Customer, Invoice, InvoiceLine, Lead, Opportunity, Order, OrderLine, Payment, Quote
 
 
 class LeadNotConvertible(Exception):
@@ -134,12 +134,16 @@ def create_invoice(quote):
         issue_date=today,
         due_date=today + timedelta(days=PAYMENT_TERMS_DAYS),
     )
-    for line in quote.lines.all():
-        InvoiceLine.objects.create(
-            invoice=invoice, product=line.product, description=line.description,
-            quantity=line.quantity, unit_price=line.unit_price,
-        )
+    _copy_lines(quote, InvoiceLine, invoice=invoice)
     return invoice
+
+
+def _copy_lines(quote, line_model, **parent):
+    for line in quote.lines.all():
+        line_model.objects.create(
+            product=line.product, description=line.description,
+            quantity=line.quantity, unit_price=line.unit_price, **parent,
+        )
 
 
 @transaction.atomic
@@ -153,3 +157,51 @@ def void_invoice(invoice):
     invoice.status = Invoice.Status.VOID
     invoice.save()
     return invoice
+
+
+class OrderRefused(Exception):
+    pass
+
+
+@transaction.atomic
+def create_order(quote):
+    """Turn an accepted quote into an order, once (a cancelled order doesn't count)."""
+    # Lock the quote so a double click can't make two orders.
+    quote = Quote.objects.select_for_update().get(pk=quote.pk)
+    if quote.status != Quote.Status.ACCEPTED:
+        raise OrderRefused("Only an accepted quote can become an order.")
+    if quote.orders.exclude(status=Order.Status.CANCELLED).exists():
+        raise OrderRefused("This quote already has an order.")
+    if not quote.lines.exists():
+        raise OrderRefused("This quote has no lines, so there is nothing to order.")
+    order = Order.objects.create(quote=quote, owner=quote.owner)
+    _copy_lines(quote, OrderLine, order=order)
+    return order
+
+
+@transaction.atomic
+def set_expected_date(order, expected_date):
+    """The one thing about an order that may change, and only while it is open."""
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    if order.status != Order.Status.OPEN:
+        raise OrderRefused(f"This order is {order.get_status_display().lower()}, so it can't be changed.")
+    order.expected_date = expected_date
+    order.save()
+    return order
+
+
+@transaction.atomic
+def cancel_order(order, *, cancelled_by, reason):
+    """Stop an order. Final: a new order can be made from the same quote."""
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    reason = reason.strip()
+    if order.status != Order.Status.OPEN:
+        raise OrderRefused(f"This order is already {order.get_status_display().lower()}.")
+    if not reason:
+        raise OrderRefused("Say why the order is being cancelled.")
+    order.status = Order.Status.CANCELLED
+    order.cancelled_at = timezone.now()
+    order.cancelled_by = cancelled_by
+    order.cancel_reason = reason[:200]
+    order.save()
+    return order

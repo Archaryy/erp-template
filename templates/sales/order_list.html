@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Orders{% endblock %}
+
+{% block content %}
+{% include "sales/_subnav.html" %}
+<h1 class="text-2xl font-bold mb-4">Orders</h1>
+
+{% if not perms.sales.view_all_order %}
+<p class="text-sm text-gray-500 mb-3">Showing your orders only.</p>
+{% endif %}
+
+<form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search number or customer"
+         class="input">
+  <select name="status" class="input">
+    <option value="">All statuses</option>
+    {% for value, label in statuses %}
+    <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button class="btn btn-primary">Filter</button>
+  <a href="{% url 'sales:order_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+</form>
+
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr>
+      <th class="p-3">Number</th>
+      <th class="p-3">Customer</th>
+      <th class="p-3">Ordered</th>
+      <th class="p-3">Expected delivery</th>
+      <th class="p-3">Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for order in orders %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium"><a href="{% url 'sales:order_detail' order.pk %}" class="text-blue-600 hover:underline">{{ order.number }}</a></td>
+      <td class="p-3">{{ order.quote.customer.name }}</td>
+      <td class="p-3">{{ order.order_date }}</td>
+      <td class="p-3">{{ order.expected_date|default:"-" }}</td>
+      <td class="p-3">{{ order.get_status_display }}</td>
+    </tr>
+    {% empty %}
+    {% include "components/_empty_row.html" with cols=5 text="No orders found." %}
+    {% endfor %}
+  </tbody>
+</table></div>
+{% include "components/_pager.html" %}
+{% endblock %}
