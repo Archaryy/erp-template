@@ -215,14 +215,15 @@ class Quote(models.Model):
         return f"{self.number} ({self.customer})"
 
 
-class QuoteLine(models.Model):
-    quote = models.ForeignKey(Quote, on_delete=models.CASCADE, related_name="lines")
+class Line(models.Model):
+    """What every kind of line has in common. Not a table of its own."""
     product = models.ForeignKey(Product, on_delete=models.PROTECT, null=True, blank=True)
     description = models.CharField(max_length=255)
-    quantity = models.DecimalField(max_digits=10, decimal_places=2, default=1, validators=[MinValueValidator(Decimal(0.01))])
+    quantity = models.DecimalField(max_digits=10, decimal_places=2, default=1, validators=[MinValueValidator(Decimal("0.01"))])
     unit_price = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
 
     class Meta:
+        abstract = True
         ordering = ["id"]
 
     @property
@@ -231,6 +232,10 @@ class QuoteLine(models.Model):
 
     def __str__(self):
         return f"{self.quantity} x {self.description}"
+
+
+class QuoteLine(Line):
+    quote = models.ForeignKey(Quote, on_delete=models.CASCADE, related_name="lines")
 
 
 class Invoice(models.Model):
@@ -242,10 +247,11 @@ class Invoice(models.Model):
 
     number = models.CharField(max_length=20, unique=True, editable=False)
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="invoices")
-    quote = models.OneToOneField(Quote, on_delete=models.PROTECT, related_name="invoice")
+    quote = models.ForeignKey(Quote, on_delete=models.PROTECT, related_name="invoices")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.UNPAID)
     issue_date = models.DateField(default=timezone.localdate)
     due_date = models.DateField(null=True, blank=True)
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0, validators=[MinValueValidator(0)])
     total = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="invoices")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -253,6 +259,19 @@ class Invoice(models.Model):
     class Meta:
         ordering = ["-created_at", "-id"]
         permissions = [("view_all_invoice", "Can see every invoice, not only their own")]
+        constraints = [
+            # A void invoice doesn't count, so its quote can be billed again.
+            models.UniqueConstraint(fields=["quote"], condition=~models.Q(status="void"), name="one_live_invoice_per_quote"),
+        ]
+
+    # --- what was billed ---
+    @property
+    def subtotal(self):
+        return sum((line.line_total for line in self.lines.all()), Decimal("0.00"))
+
+    @property
+    def tax_amount(self):
+        return self.total - self.subtotal
 
     # --- money still owed ---
     @property
@@ -288,6 +307,12 @@ class Invoice(models.Model):
 
     def __str__(self):
         return f"{self.number} ({self.customer})"
+
+
+class InvoiceLine(Line):
+    """Copied from the quote when the invoice is made, and never changed afterwards."""
+    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="lines")
+
 
 class Payment(models.Model):
     class Method(models.TextChoices):

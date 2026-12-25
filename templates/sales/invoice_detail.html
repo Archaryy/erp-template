@@ -14,7 +14,7 @@
     {% endif %}
     {% if can_void %}
     <form method="post" action="{% url 'sales:invoice_void' invoice.pk %}"
-          data-confirm="Void {{ invoice.number }}? This cannot be undone, and the quote cannot be invoiced again.">
+          data-confirm="Void {{ invoice.number }}? This cannot be undone. The quote can then be invoiced again.">
       {% csrf_token %}
       <button class="btn btn-secondary">Void</button>
     </form>
@@ -66,8 +66,8 @@
   </table></div>
 
   <dl class="ml-auto w-64 text-sm space-y-1">
-    <div class="flex justify-between"><dt>Subtotal</dt><dd>{{ company.currency }} {{ quote.subtotal|floatformat:"2g" }}</dd></div>
-    <div class="flex justify-between"><dt>Tax ({{ quote.tax_rate|floatformat:"-2" }}%)</dt><dd>{{ company.currency }} {{ quote.tax_amount|floatformat:"2g" }}</dd></div>
+    <div class="flex justify-between"><dt>Subtotal</dt><dd>{{ company.currency }} {{ invoice.subtotal|floatformat:"2g" }}</dd></div>
+    <div class="flex justify-between"><dt>Tax ({{ invoice.tax_rate|floatformat:"-2" }}%)</dt><dd>{{ company.currency }} {{ invoice.tax_amount|floatformat:"2g" }}</dd></div>
     <div class="flex justify-between font-bold border-t pt-1"><dt>Total</dt><dd>{{ company.currency }} {{ invoice.total|floatformat:"2g" }}</dd></div>
     <div class="flex justify-between"><dt>Paid</dt><dd>{{ company.currency }} {{ invoice.amount_paid|floatformat:"2g" }}</dd></div>
     {% if invoice.status != "void" %}

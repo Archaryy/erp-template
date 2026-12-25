@@ -27,9 +27,9 @@
       <button class="btn btn-primary">Create invoice</button>
     </form>
     {% endif %}
-    {% if invoice %}
-    <a href="{% url 'sales:invoice_detail' invoice.pk %}" class="btn btn-secondary">Invoice {{ invoice.number }}</a>
-    {% endif %}
+    {% for invoice in invoices %}
+    <a href="{% url 'sales:invoice_detail' invoice.pk %}" class="btn btn-secondary">Invoice {{ invoice.number }}{% if invoice.status == "void" %} (void){% endif %}</a>
+    {% endfor %}
     <button onclick="window.print()" class="bg-slate-800 text-white px-3 py-2 rounded hover:bg-slate-700">Print / save as PDF</button>
   </div>
 </div>

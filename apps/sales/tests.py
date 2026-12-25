@@ -11,7 +11,7 @@ from apps.core.models import AuditLog
 from apps.marketing.models import Campaign
 
 from .models import Invoice, Payment, Contact, Customer, Product, Lead, Opportunity, Quote, QuoteLine
-from .services import PaymentRefused, convert_lead, record_payment, reverse_payment
+from .services import PaymentRefused, convert_lead, record_payment, reverse_payment, void_invoice
 
 REP_KEYS = [
     "view_customer", "add_customer", "change_customer",
@@ -828,6 +828,46 @@ class InvoiceScreenTests(SalesTestCase):
         self.create(good)
         self.create(good)
         self.assertEqual(Invoice.objects.count(), 1)
+
+    def test_a_voided_invoice_frees_its_quote(self):
+        quote = self.quote()
+        self.login("rep1")
+        self.create(quote)
+        old = Invoice.objects.get()
+        void_invoice(old)
+        page = self.client.get(reverse("sales:quote_detail", args=[quote.pk]))
+        self.assertContains(page, "Create invoice")
+        self.assertContains(page, f"{old.number} (void)")
+        self.create(quote)
+        self.create(quote)  # one live invoice at a time
+        self.assertEqual(sorted(Invoice.objects.values_list("status", flat=True)), ["unpaid", "void"])
+
+    def test_invoice_shows_its_own_lines_and_tax(self):
+        quote = self.quote()
+        self.login("rep1")
+        self.create(quote)
+        quote.lines.update(description="Changed", unit_price=Decimal("999"))
+        Quote.objects.update(tax_rate=50)
+        invoice = Invoice.objects.get()
+        self.assertEqual((invoice.subtotal, invoice.tax_rate, invoice.tax_amount), (Decimal("100.00"), Decimal("10.00"), Decimal("10.00")))
+        page = self.client.get(reverse("sales:invoice_detail", args=[invoice.pk]))
+        self.assertContains(page, "Widget")
+        self.assertContains(page, "Tax (10%)")
+        self.assertNotContains(page, "Changed")
+
+    def test_updating_copies_lines_and_tax_to_existing_invoices(self):
+        import importlib
+        from django.apps import apps
+
+        quote = self.quote()
+        old = Invoice.objects.create(customer=self.acme, quote=quote, total=quote.total)  # as made before this version
+        importlib.import_module("apps.sales.migrations.0011_copy_lines_to_invoices").copy_lines(apps, None)
+        old.refresh_from_db()
+        self.assertEqual([(l.description, l.quantity, l.unit_price) for l in old.lines.all()], [("Widget", 2, 50)])
+        self.assertEqual((old.tax_rate, old.tax_amount), (10, Decimal("10.00")))
+
+    def test_smallest_quantity_is_allowed(self):
+        QuoteLine(quote=self.quote(), description="Pinch", quantity=Decimal("0.01"), unit_price=1).full_clean()
 
     def test_creating_needs_post_the_key_and_your_own_quote(self):
         quote = self.quote()

@@ -20,5 +20,6 @@ class SalesConfig(AppConfig):
             self.get_model("Quote"),
             self.get_model("QuoteLine"),
             self.get_model("Invoice"),
+            self.get_model("InvoiceLine"),
             self.get_model("Payment"),
         )

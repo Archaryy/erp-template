@@ -421,15 +421,15 @@ def quote_detail(request, pk):
         visible_quotes(request.user).select_related("customer", "owner", "opportunity"), pk=pk
     )
     can_change = request.user.has_perm("sales.change_quote")
-    invoice = None
+    invoices = []
     if request.user.has_perm("sales.view_invoice"):
-        invoice = visible_invoices(request.user).filter(quote=quote).first()
+        invoices = visible_invoices(request.user).filter(quote=quote)
     return render(request, "sales/quote_detail.html", {
-        "invoice": invoice,
+        "invoices": invoices,
         "can_invoice": (
             quote.status == Quote.Status.ACCEPTED
             and request.user.has_perm("sales.add_invoice")
-            and not Invoice.objects.filter(quote=quote).exists()
+            and not quote.invoices.exclude(status=Invoice.Status.VOID).exists()
         ),
         "quote": quote,
         "lines": quote.lines.select_related("product"),
@@ -574,9 +574,8 @@ def render_invoice(request, invoice, payment_form=None):
     payments = invoice.payments.select_related("reversal")
     return render(request, "sales/invoice_detail.html", {
         "invoice": invoice,
-        # An accepted quote can no longer be edited, so its lines are the invoice's lines.
         "quote": invoice.quote,
-        "lines": invoice.quote.lines.all(),
+        "lines": invoice.lines.all(),
         "payments": payments,
         "payment_form": payment_form,
         "can_reverse": request.user.has_perm("sales.add_payment"),

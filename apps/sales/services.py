@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from .models import Contact, Customer, Invoice, Lead, Opportunity, Payment, Quote
+from .models import Contact, Customer, Invoice, InvoiceLine, Lead, Opportunity, Payment, Quote
 
 
 class LeadNotConvertible(Exception):
@@ -115,24 +115,31 @@ class InvoiceRefused(Exception):
 
 @transaction.atomic
 def create_invoice(quote):
-    """Bill an accepted quote, once. The total is copied so it never changes afterwards."""
+    """Bill an accepted quote, once (a void invoice doesn't count). Lines and total are copied so they never change."""
     # Lock the quote so a double click can't make two invoices.
     quote = Quote.objects.select_for_update().get(pk=quote.pk)
     if quote.status != Quote.Status.ACCEPTED:
         raise InvoiceRefused("Only an accepted quote can be invoiced.")
-    if Invoice.objects.filter(quote=quote).exists():
+    if quote.invoices.exclude(status=Invoice.Status.VOID).exists():
         raise InvoiceRefused("This quote already has an invoice.")
     if quote.total <= 0:
         raise InvoiceRefused("This quote's total is zero, so there is nothing to bill.")
     today = timezone.localdate()
-    return Invoice.objects.create(
+    invoice = Invoice.objects.create(
         customer=quote.customer,
         quote=quote,
+        tax_rate=quote.tax_rate,
         total=quote.total,
         owner=quote.owner,
         issue_date=today,
         due_date=today + timedelta(days=PAYMENT_TERMS_DAYS),
     )
+    for line in quote.lines.all():
+        InvoiceLine.objects.create(
+            invoice=invoice, product=line.product, description=line.description,
+            quantity=line.quantity, unit_price=line.unit_price,
+        )
+    return invoice
 
 
 @transaction.atomic
