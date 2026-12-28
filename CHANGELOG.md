@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - **Role fixes:** Sales Reps can now open and work their own leads, deals and quotes, as the README always said; before, those pages refused them. Marketing Managers can now add their own customers, so they can write quotes and convert leads. Both still see only their own records. The "coming soon" cards are gone from the dashboard. Run `seed_roles` after updating.
 - **People who leave lose their login:** setting an employee to Resigned or Terminated now turns off their login and ends any open session. HR sees a message about it. The login of an admin, or your own, stays on until an admin turns it off on the Users page. Someone who comes back gets their login back only when an admin turns it on. Run `migrate` after updating: it also turns off the logins of people who left earlier (never an admin's).
@@ -16,6 +16,7 @@
 - **Orders and invoices know about each other:** an order shows the invoice of the same quote and the other way round. Cancelling an order that is already invoiced warns you that the invoice stays open.
 - **Demo data:** `seed_demo` now adds orders: two open, one cancelled.
 - **Small fixes:** odd values in the page address no longer crash a page. Quote and invoice numbers go on past 9999 in one year. A quantity of 0.01 is accepted. The empty "coming soon" page at `/hrd/` is gone.
+- Upgrading from 0.4.0: back up the database, then run `migrate` and `seed_roles` once. `seed_roles` sets the built-in roles back to the list in the file.
 
 ## 0.4.0
 
