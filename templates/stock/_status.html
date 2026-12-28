@@ -1,0 +1,1 @@
+{% if not item.product.is_active %}<span class="text-gray-500">Not on sale</span>{% elif item.level <= 0 %}<span class="text-red-800 font-medium">Out of stock</span>{% elif item.level <= item.minimum %}<span class="badge badge-amber">Low</span>{% else %}OK{% endif %}

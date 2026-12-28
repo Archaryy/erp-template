@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **New module: Stock.** Choose which products are counted and give each a minimum. Every change is an entry: stock in, stock out, or a count with a reason. The level is the sum of the entries and can't go below zero. A mistake is reversed with a second entry, never edited. Managers get a message when a product runs low.
+- **Two new roles:** Stock Manager (everything in Stock) and Stock Staff (stock in and out, no corrections). Company Admin, Finance, Sales Manager and Sales Rep can look.
+- Stock is on after updating; switch it off in Company settings if you don't need it. It needs Sales, because it counts the products of the price list.
+- **Demo data:** `seed_demo` adds four products with stock, and with `--with-logins` a login for each new role.
+- Upgrading from 0.5.0: run `migrate` and `seed_roles` once.
+
 ## 0.5.0
 
 - **Role fixes:** Sales Reps can now open and work their own leads, deals and quotes, as the README always said; before, those pages refused them. Marketing Managers can now add their own customers, so they can write quotes and convert leads. Both still see only their own records. The "coming soon" cards are gone from the dashboard. Run `seed_roles` after updating.

@@ -154,6 +154,14 @@ def dashboard(request):
                 publish_date__lt=timezone.localdate() + timedelta(days=7),
             ).exclude(status=ContentItem.Status.PUBLISHED).count(),
         }
+    if on["stock"] and request.user.has_perm("stock.view_stockitem"):
+        from apps.stock.levels import low, with_levels
+
+        items = with_levels()
+        context["stock_stats"] = {
+            "items": items.count(),
+            "low": low(items).count(),
+        }
     return render(request, "core/dashboard.html", context)
 
 @login_required

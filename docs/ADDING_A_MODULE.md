@@ -1,6 +1,6 @@
 # Adding a module
 
-Every module (HRD, Sales, Marketing) follows the same recipe. Use `apps/marketing` as the smallest worked example. Below, the new module is called **inventory**.
+Every module (HRD, Sales, Marketing, Stock) follows the same recipe. Use `apps/stock` as the smallest worked example. Below, the new module is called **inventory**.
 
 ## 1. Create the app
 
@@ -67,6 +67,8 @@ For a button that is hard to undo (delete, void, reject), add `data-confirm="You
 For a "Download CSV" button, return `csv_tools.export(name, columns, queryset)` from the list view when `?export=csv` is in the address, after the row rules and filters (see `employee_list`). For importing, subclass `csv_tools.Importer` (see `apps/hrd/imports.py`) and register it in `ready()`.
 
 ## 8. Dashboard card
+
+The "There is no module for you here" line at the bottom of `dashboard.html` lists every module too: add yours.
 
 Add a block for the module in `apps/core/views.py` (`dashboard`) guarded by `on["inventory"] and request.user.has_perm("inventory.view_item")`, and a card in `templates/core/dashboard.html` inside `{% if modules.inventory %}`.
 

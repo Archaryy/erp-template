@@ -1,7 +1,5 @@
-from django.contrib.auth.models import Permission, User
-from django.db.models import Q
-
 from apps.core.models import CompanyProfile
+from apps.core.notifications import people_with
 
 
 def can_review(user, leave):
@@ -37,8 +35,4 @@ def leave_approvers(leave):
     manager = leave.employee.manager
     if manager and manager.user and manager.user.is_active:
         return [manager.user]
-    key = Permission.objects.get(content_type__app_label="hrd", codename="approve_leaverequest")
-    return list(
-        User.objects.filter(Q(groups__permissions=key) | Q(user_permissions=key) | Q(is_superuser=True))
-        .filter(is_active=True).exclude(pk=asker).distinct().order_by("username")
-    )
+    return list(people_with("hrd.approve_leaverequest").exclude(pk=asker))

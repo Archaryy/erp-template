@@ -1,12 +1,13 @@
-"""Fill a fresh install with realistic sample HR and billing data, so every screen has something to click.
+"""Fill a fresh install with realistic sample HR, billing and stock data, so every screen has something to click.
 
-    python manage.py seed_demo                 sample people, leave, attendance, payslips, billing
+    python manage.py seed_demo                 sample people, leave, attendance, payslips, billing, stock
     python manage.py seed_demo --with-logins   ...plus a login per key role (development only)
 
 Safe to run again: it looks each row up first and only creates what is missing.
 Demo people use employee numbers DEMO-001, DEMO-002, ... so they never clash with real ones.
 """
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.auth.models import Group, User
@@ -17,8 +18,10 @@ from django.utils import timezone
 from apps.core.clock import company_zone
 from apps.hrd.models import Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
 from apps.hrd.services import move_candidate, publish_payslip
-from apps.sales.models import Customer, Invoice, Order, Quote, QuoteLine
+from apps.sales.models import Customer, Invoice, Order, Product, Quote, QuoteLine
 from apps.sales.services import cancel_order, create_invoice, create_order, record_payment, set_expected_date
+from apps.stock.models import StockItem
+from apps.stock.services import count_stock, move_stock, start_counting
 
 DEMO_PASSWORD = "demo-pass-123"
 DEMO_REASON = "Demo: "  # marks the leave requests this command made
@@ -85,6 +88,8 @@ LOGINS = {
     "DEMO-004": "Marketing Manager",
     "DEMO-011": "Marketing Staff",
     "DEMO-005": "Finance",
+    "DEMO-006": "Stock Manager",
+    "DEMO-014": "Stock Staff",
 }
 
 # (employee number, leave type, start offset in days from today, length in days, status, reason)
@@ -141,9 +146,17 @@ ORDERS = [
     ("New counter", 21, ["Wrong delivery address"]),
 ]
 
+# Products with stock: sku, name, unit, price, minimum, opening stock, then what came in (+) and went out (-).
+STOCK = [
+    ("DEMO-CHAIR", "Office chair", "pcs", 120, 10, 40, [("Delivery 118", 20), ("Branch setup", -15)]),
+    ("DEMO-DESK", "Standing desk", "pcs", 380, 5, 12, [("Branch setup", -8)]),
+    ("DEMO-COFFEE", "Coffee beans", "kg", 18, 8, 25, [("Office pantry", -12.5), ("Delivery 121", 10)]),
+    ("DEMO-LAMP", "Desk lamp", "pcs", 35, 4, 6, [("Showroom", -6)]),
+]
+
 
 class Command(BaseCommand):
-    help = "Create realistic sample HR and billing data (safe to run many times)."
+    help = "Create realistic sample HR, billing and stock data (safe to run many times)."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -239,6 +252,7 @@ class Command(BaseCommand):
         self.seed_payslips(employees, note)
         self.seed_recruitment(positions, note)
         self.seed_billing(employees, note)
+        self.seed_stock(employees, note)
 
         for label, n in counts.items():
             self.stdout.write(f"{label}: {n} new")
@@ -352,6 +366,24 @@ class Command(BaseCommand):
                 for record in model.objects.filter(owner__isnull=True, **lookup):
                     record.owner = rep
                     record.save()
+
+    def seed_stock(self, employees, note):
+        """A few products with some history: fine, low and out of stock."""
+        manager, staff = employees["DEMO-006"].user, employees["DEMO-014"].user
+        for sku, name, unit, price, minimum, opening, moves in STOCK:
+            product, created = Product.objects.get_or_create(
+                sku=sku, defaults={"name": name, "unit": unit, "unit_price": price, "category": "Demo"},
+            )
+            note("products", created)
+            if StockItem.objects.filter(product=product).exists():
+                continue
+            item = start_counting(product, minimum=minimum, opening=opening, recorded_by=manager)
+            note("stock items", True)
+            for reference, quantity in moves:
+                move_stock(item, kind="in" if quantity > 0 else "out", quantity=abs(Decimal(str(quantity))),
+                           recorded_by=staff, reference=reference)
+            if sku == "DEMO-CHAIR":
+                count_stock(item, counted=44, recorded_by=manager, reason="One chair was broken")
 
     def seed_attendance(self, employees, note):
         """Two weeks of check-ins for the working staff, with a few gaps and one forgotten check-out."""

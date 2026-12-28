@@ -19,6 +19,8 @@ MODULES = {
     "sales": Module("Sales", ("sales",)),
     # Enquiries from campaigns become Sales leads, so Marketing needs Sales.
     "marketing": Module("Marketing", ("marketing", "capture"), needs=("sales",)),
+    # Stock counts the products of the Sales price list.
+    "stock": Module("Stock", ("stock",), needs=("sales",)),
 }
 _BY_NAMESPACE = {ns: key for key, module in MODULES.items() for ns in module.namespaces}
 

@@ -23,7 +23,7 @@ On Mac or Linux, activate with `source .venv/bin/activate` and use `python3`.
 ### Try it with demo data
 
 ```powershell
-python manage.py seed_demo                 # 16 employees, leave, attendance, payslips, recruitment, plus sample customers, quotes, orders and invoices
+python manage.py seed_demo                 # 16 employees, leave, attendance, payslips, recruitment, plus sample customers, quotes, orders, invoices and stock
 python manage.py seed_demo --with-logins   # also creates one login per role (development only)
 ```
 
@@ -47,6 +47,8 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 
 **Marketing**: campaigns with results, a content calendar, and an optional **public enquiry form** per campaign that creates leads (off by default; signed timestamp, honeypot, per-IP rate limit, unguessable link).
 
+**Stock**: stock levels for the products you choose, with stock in, stock out and count corrections. The level is always the sum of its entries, never goes below zero, and mistakes are reversed instead of edited. A minimum per product, with a message to stock managers when it runs low.
+
 Every list is paginated and searchable; pages work on a phone (collapsing menu, scrollable tables). Steps that are hard to undo ask "Are you sure?" first.
 
 ## Roles
@@ -57,11 +59,13 @@ Every list is paginated and searchable; pages work on a phone (collapsing menu, 
 | Company Admin | Read-only view of every module |
 | HR Manager | Full HRD including payslips, approves leave, creates employee logins |
 | HR Staff | Add and edit HRD records, no access to payslips |
-| Sales Manager | Full Sales, sees every rep's records, reads Marketing |
-| Sales Rep | Own customers, leads, deals, quotes, orders and invoices only; reads the price list |
+| Sales Manager | Full Sales, sees every rep's records, reads Marketing and Stock |
+| Sales Rep | Own customers, leads, deals, quotes, orders and invoices only; reads the price list and stock levels |
 | Marketing Manager | Full Marketing; own customers, leads, deals and quotes in Sales |
 | Marketing Staff | Add and edit campaigns and content |
 | Finance | Sees every module; creates invoices and records payments |
+| Stock Manager | Full Stock: chooses what is counted, corrects counts, reverses entries |
+| Stock Staff | Stock in and out, no corrections |
 | Employee | Only their own pages: "My leave", "My attendance", "My payslips" and "My profile" |
 
 The exact keys live in `apps/core/management/commands/seed_roles.py`.
@@ -98,7 +102,7 @@ Optional, for the public enquiry form: add `CAPTURE_MAX_PER_HOUR = 5` and `CAPTU
 
 ## Roadmap
 
-Editing roles in the browser; stock, purchasing and basic accounting; Docker/PostgreSQL, API, Indonesian language. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
+Editing roles in the browser; purchasing, order deliveries and basic accounting; Docker/PostgreSQL, API, Indonesian language. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
 
 ## License
 

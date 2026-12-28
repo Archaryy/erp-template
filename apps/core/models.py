@@ -21,6 +21,7 @@ class ModuleAccess(models.Model):
             ("access_hrd", "Can open the HRD module"),
             ("access_sales", "Can open the Sales module"),
             ("access_marketing", "Can open the Marketing module"),
+            ("access_stock", "Can open the Stock module"),
             ("manage_users", "Can manage users and roles"),
         ]
 

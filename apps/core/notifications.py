@@ -3,6 +3,8 @@
     from apps.core.notifications import notify
     notify(employee.user, "Your leave was approved.", reverse("hrd:my_leave"))
 """
+from django.contrib.auth.models import Permission, User
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import Notification
@@ -13,6 +15,15 @@ def notify(user, text, url=""):
     if user is None:
         return None
     return Notification.objects.create(recipient=user, text=text[:200], url=url)
+
+
+def people_with(key):
+    """Everyone who can log in and holds this key ("app.codename"): by role, personally, or as superuser."""
+    app_label, codename = key.split(".")
+    permission = Permission.objects.get(content_type__app_label=app_label, codename=codename)
+    return User.objects.filter(
+        Q(groups__permissions=permission) | Q(user_permissions=permission) | Q(is_superuser=True), is_active=True,
+    ).distinct().order_by("username")
 
 
 def withdraw(user, url):
