@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     'apps.marketing',
     'apps.stock',
     'apps.purchasing',
+    'apps.accounting',
 ]
 
 MIDDLEWARE = [

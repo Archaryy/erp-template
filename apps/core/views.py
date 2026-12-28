@@ -175,6 +175,15 @@ def dashboard(request):
             "waiting": waiting.count(),
             "late": waiting.filter(expected_date__lt=timezone.localdate()).count(),
         }
+    if on["accounting"] and request.user.has_perm("accounting.view_expense"):
+        from apps.accounting.models import Expense, still_owed as expenses_owed
+
+        to_pay = Expense.objects.filter(status__in=Expense.OPEN)
+        context["accounting_stats"] = {
+            "unpaid": to_pay.count(),
+            "owed": expenses_owed(to_pay),
+            "overdue": to_pay.filter(due_date__lt=timezone.localdate()).count(),
+        }
     return render(request, "core/dashboard.html", context)
 
 @login_required
@@ -187,7 +196,7 @@ def start(request):
 
 # The setup wizard: one screen per step, each saving part of Company settings.
 SETUP_STEPS = [
-    ("Your company", ["name", "currency", "timezone"]),
+    ("Your company", ["name", "currency", "timezone", "fiscal_year_start_month"]),
     ("Look", ["logo", "brand_colour"]),
     ("Modules", ["modules_on"]),
     ("Ready", []),

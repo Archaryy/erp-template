@@ -7,7 +7,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from apps.core import csv_tools
+from apps.accounting.models import Expense
+from apps.core import csv_tools, modules
 from apps.core.pagination import keep_filters, paginate
 
 from .forms import PurchaseLineFormSet, PurchaseOrderForm, ReceiveForm, SupplierForm
@@ -89,11 +90,18 @@ def get_order(pk):
 
 def render_order(request, order, receive_form=None):
     can_change = request.user.has_perm("purchasing.change_purchaseorder")
+    accounting = modules.is_on("accounting")
     can_receive = order.is_waiting and request.user.has_perm("purchasing.add_receipt")
     return render(request, "purchasing/order_detail.html", {
         "order": order,
         "lines": order.lines.all(),
         "receipts": order.receipts.select_related("received_by", "undone_by").prefetch_related("lines__line"),
+        "expenses": order.expenses.exclude(status=Expense.Status.VOID)
+        if accounting and request.user.has_perm("accounting.view_expense") else [],
+        "can_bill": (
+            accounting and request.user.has_perm("accounting.add_expense")
+            and order.status not in (PurchaseOrder.Status.DRAFT, PurchaseOrder.Status.CANCELLED)
+        ),
         "can_edit": can_change and order.is_editable,
         "can_close": can_change and (order.is_editable or order.is_waiting),
         "receive_form": (receive_form or ReceiveForm(order=order)) if can_receive else None,

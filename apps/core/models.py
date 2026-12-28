@@ -23,6 +23,7 @@ class ModuleAccess(models.Model):
             ("access_marketing", "Can open the Marketing module"),
             ("access_stock", "Can open the Stock module"),
             ("access_purchasing", "Can open the Purchasing module"),
+            ("access_accounting", "Can open the Accounting module"),
             ("manage_users", "Can manage users and roles"),
         ]
 
@@ -35,7 +36,7 @@ class CompanyProfile(models.Model):
                                 validators=[RegexValidator(r"^[A-Z]{3}\Z", "Use a 3-letter code, e.g. USD, IDR, EUR.")])
     timezone = models.CharField(max_length=50, default=clock.default_timezone, validators=[clock.validate_timezone],
                                 help_text="Decides what \"today\" is and how times are shown, e.g. for attendance.")
-    # Not on any form yet: nothing uses it until there are yearly reports.
+    # Used by the yearly report in Accounting.
     fiscal_year_start_month = models.PositiveSmallIntegerField(
         default=1,
         choices=[(i, calendar.month_name[i]) for i in range(1, 13)],

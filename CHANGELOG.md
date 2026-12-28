@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **New module: Accounting.** One list for supplier bills and other costs (`EXP-2026-0001`), with a category, tax, a due date, attachments and payments. The same invoice number from the same supplier is refused. An expense is never edited: void it with a reason and enter it again. A purchase order has an "Enter the bill" button, and you are warned when the bills add up to more than the order.
+- **Yearly report:** income, expenses and result per month and by category, for a fiscal year. Either what was billed (without tax) or the money that really moved. Prints and downloads as CSV. Salaries are not added by themselves, because Finance may not see pay.
+- **Fiscal year:** the starting month is back in Company settings and the setup wizard, because the report uses it.
+- Accounting is on after updating; it needs Sales. Finance and Super Admin work with it, Company Admin can look.
+- **CSV downloads:** negative numbers are now real numbers in Excel, not text.
 - **Deliveries:** an order can be delivered in one or more parts, each with a printable delivery note (`DN-2026-0001`, no prices). Counted products leave stock. A delivery booked by mistake can be undone, and stock follows. Orders show what is still to deliver and are marked when late; stopping a partly delivered order closes it. Without the Stock module, deliveries work and no stock changes.
 - **Who delivers:** Stock Manager and Stock Staff now see all orders, without prices, and deliver them. Sales Managers can deliver too. The order's owner gets a message.
 - **New module: Purchasing.** Suppliers and purchase orders (`PO-2026-0001`): draft, ordered, partly received, received. "Goods received" books what arrived, in parts if needed, and adds counted products to stock. A delivery booked by mistake can be undone, and stock follows. An order can be cancelled, or closed when the rest will never come, with a reason. Late orders are marked.
@@ -11,7 +16,7 @@
 - **New module: Stock.** Choose which products are counted and give each a minimum. Every change is an entry: stock in, stock out, or a count with a reason. The level is the sum of the entries and can't go below zero. A mistake is reversed with a second entry, never edited. Managers get a message when a product runs low.
 - **Two new roles:** Stock Manager (everything in Stock) and Stock Staff (stock in and out, no corrections). Company Admin, Finance, Sales Manager and Sales Rep can look.
 - Stock is on after updating; switch it off in Company settings if you don't need it. It needs Sales, because it counts the products of the price list.
-- **Demo data:** `seed_demo` adds four products with stock, two suppliers and three purchase orders, a partly delivered order, and with `--with-logins` a login for each new role.
+- **Demo data:** `seed_demo` adds four products with stock, two suppliers and three purchase orders, a partly delivered order and five expenses, and with `--with-logins` a login for each new role.
 - Upgrading from 0.5.0: run `migrate` and `seed_roles` once.
 
 ## 0.5.0

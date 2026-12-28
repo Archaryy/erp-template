@@ -1,0 +1,5 @@
+<div class="flex flex-wrap gap-4 mb-4 text-sm border-b pb-2 print:hidden">
+  {% if perms.accounting.view_expense %}<a href="{% url 'accounting:expense_list' %}" class="text-blue-600 hover:underline">Expenses</a>{% endif %}
+  {% if perms.accounting.view_report %}<a href="{% url 'accounting:report' %}" class="text-blue-600 hover:underline">Report</a>{% endif %}
+  {% if perms.accounting.view_expensecategory %}<a href="{% url 'accounting:category_list' %}" class="text-blue-600 hover:underline">Categories</a>{% endif %}
+</div>

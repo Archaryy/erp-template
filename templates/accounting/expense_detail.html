@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% load attachment_tags %}
+{% block title %}{{ expense.number }}{% endblock %}
+
+{% block content %}
+{% include "accounting/_subnav.html" %}
+<h1 class="text-2xl font-bold mb-4">{{ expense.number }}
+  <span class="badge badge-grey text-sm font-normal align-middle">{{ expense.get_status_display }}</span>
+  {% if expense.is_overdue %}<span class="badge badge-amber text-sm font-normal align-middle">Overdue</span>{% endif %}
+</h1>
+
+<div class="bg-white p-6 rounded shadow max-w-3xl mb-4">
+  <div class="text-lg font-bold mb-2">{{ expense.description }}</div>
+  <dl class="text-sm space-y-1">
+    <div class="flex justify-between"><dt class="text-gray-500">Category</dt><dd>{{ expense.category.name }}</dd></div>
+    {% if expense.supplier %}<div class="flex justify-between"><dt class="text-gray-500">Supplier</dt><dd>{{ expense.supplier.name }}</dd></div>{% endif %}
+    {% if expense.purchase_order %}<div class="flex justify-between"><dt class="text-gray-500">Purchase order</dt><dd>{% if modules.purchasing and perms.purchasing.view_purchaseorder %}<a href="{% url 'purchasing:order_detail' expense.purchase_order_id %}" class="text-blue-600 hover:underline">{{ expense.purchase_order.number }}</a>{% else %}{{ expense.purchase_order.number }}{% endif %}</dd></div>{% endif %}
+    {% if expense.reference %}<div class="flex justify-between"><dt class="text-gray-500">Their invoice number</dt><dd>{{ expense.reference }}</dd></div>{% endif %}
+    <div class="flex justify-between"><dt class="text-gray-500">Date</dt><dd>{{ expense.issue_date }}</dd></div>
+    {% if expense.due_date %}<div class="flex justify-between"><dt class="text-gray-500">Due</dt><dd>{{ expense.due_date }}</dd></div>{% endif %}
+    <div class="flex justify-between"><dt class="text-gray-500">Without tax</dt><dd>{{ company.currency }} {{ expense.net|floatformat:"2g" }}</dd></div>
+    <div class="flex justify-between"><dt class="text-gray-500">Tax</dt><dd>{{ company.currency }} {{ expense.tax|floatformat:"2g" }}</dd></div>
+    <div class="flex justify-between font-bold border-t pt-1"><dt>Total</dt><dd>{{ company.currency }} {{ expense.total|floatformat:"2g" }}</dd></div>
+    {% if expense.status != "void" %}<div class="flex justify-between"><dt>Still to pay</dt><dd>{{ company.currency }} {{ expense.balance|floatformat:"2g" }}</dd></div>{% endif %}
+  </dl>
+  {% if expense.voided_at %}
+  <div class="mt-4 text-sm">
+    <div class="text-gray-500">Void {{ expense.voided_at }}{% if expense.voided_by %} by {{ expense.voided_by.username }}{% endif %}</div>
+    <div>Why: {{ expense.void_reason }}</div>
+  </div>
+  {% endif %}
+
+  {% if payments %}
+  <div class="mt-8 text-sm">
+    <div class="text-gray-500 mb-1">Payments made</div>
+    <ul class="space-y-1">
+      {% for payment in payments %}
+      <li>
+        <div class="flex justify-between gap-3">
+          <span>{{ payment.paid_on }} · {% if payment.reverses_id %}Reversal{% else %}{{ payment.get_method_display }}{% endif %}{% if payment.reference %} · {{ payment.reference }}{% endif %}{% if payment.reversal %} <span class="text-gray-500">(reversed)</span>{% endif %}</span>
+          <span>{{ company.currency }} {{ payment.amount|floatformat:"2g" }}</span>
+        </div>
+        {% if payment.reason %}<div class="text-gray-500 print:hidden">Why: {{ payment.reason }}</div>{% endif %}
+        {% if can_reverse and not payment.reverses_id and not payment.reversal %}
+        <details class="print:hidden">
+          <summary class="text-blue-600 cursor-pointer">Reverse this payment</summary>
+          <form method="post" action="{% url 'accounting:payment_reverse' payment.pk %}" class="max-w-lg mt-2"
+                data-confirm="Reverse this payment? Both entries stay on record.">
+            {% csrf_token %}
+            <p><label for="reason-{{ payment.pk }}">Reason:</label>
+              <input type="text" name="reason" id="reason-{{ payment.pk }}" maxlength="200" required></p>
+            <button class="btn btn-secondary">Reverse</button>
+          </form>
+        </details>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+</div>
+
+{% if payment_form %}
+<form method="post" action="{% url 'accounting:expense_pay' expense.pk %}" class="bg-white p-6 rounded shadow max-w-lg mb-4 print:hidden">
+  {% csrf_token %}
+  <h2 class="font-bold mb-2">Record a payment</h2>
+  {% if payment_form.errors %}<div class="mb-4 p-3 rounded bg-red-100 text-red-800">Not saved. Please fix the errors below.</div>{% endif %}
+  {{ payment_form.as_p }}
+  <button class="btn btn-primary">Record payment</button>
+</form>
+{% endif %}
+
+{% attachments expense %}
+
+{% if can_void %}
+<details class="bg-white p-6 rounded shadow max-w-lg mt-4 print:hidden">
+  <summary class="text-red-600 cursor-pointer">Void this expense</summary>
+  <form method="post" action="{% url 'accounting:expense_void' expense.pk %}" class="mt-2"
+        data-confirm="Void {{ expense.number }}? This cannot be undone. You can enter it again.">
+    {% csrf_token %}
+    <p><label for="void-reason">Reason:</label>
+      <input type="text" name="reason" id="void-reason" maxlength="200" required></p>
+    <button class="btn btn-secondary">Void</button>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

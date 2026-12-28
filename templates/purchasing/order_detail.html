@@ -18,6 +18,10 @@
       <button class="btn btn-primary">Mark as ordered</button>
     </form>
     {% endif %}
+    {% for expense in expenses %}
+    <a href="{% url 'accounting:expense_detail' expense.pk %}" class="btn btn-secondary">Bill {{ expense.number }} ({{ expense.get_status_display|lower }})</a>
+    {% endfor %}
+    {% if can_bill %}<a href="{% url 'accounting:expense_create' %}?order={{ order.pk }}" class="btn btn-secondary">Enter the bill</a>{% endif %}
     <button onclick="window.print()" class="bg-slate-800 text-white px-3 py-2 rounded hover:bg-slate-700">Print / save as PDF</button>
   </div>
 </div>

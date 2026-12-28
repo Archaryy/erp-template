@@ -23,6 +23,8 @@ MODULES = {
     "stock": Module("Stock", ("stock",), needs=("sales",)),
     # Received goods go into Stock.
     "purchasing": Module("Purchasing", ("purchasing",), needs=("sales", "stock")),
+    # The income in the report comes from Sales. Bills from Purchasing are optional.
+    "accounting": Module("Accounting", ("accounting",), needs=("sales",)),
 }
 _BY_NAMESPACE = {ns: key for key, module in MODULES.items() for ns in module.namespaces}
 

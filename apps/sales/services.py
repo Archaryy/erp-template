@@ -6,12 +6,13 @@ from django.utils import timezone
 
 from apps.core import modules
 from apps.core.notifications import notify
+from apps.core.payments import PaymentRefused, record_payment, reverse_payment  # noqa: F401 (invoices use these too)
 from apps.stock.levels import plain
 from apps.stock.models import StockItem, StockMovement
 from apps.stock.services import StockRefused, move_stock, reverse_movement
 
 from .models import (
-    Contact, Customer, Delivery, DeliveryLine, Invoice, InvoiceLine, Lead, Opportunity, Order, OrderLine, Payment, Quote,
+    Contact, Customer, Delivery, DeliveryLine, Invoice, InvoiceLine, Lead, Opportunity, Order, OrderLine, Quote,
 )
 
 
@@ -56,63 +57,6 @@ def convert_lead(lead, *, fallback_owner, customer, new_customer_name,
     lead.status = Lead.Status.CONVERTED
     lead.save()
     return opportunity
-
-
-class PaymentRefused(Exception):
-    pass
-
-
-@transaction.atomic
-def record_payment(invoice, *, amount, recorded_by, paid_on=None, method=Payment.Method.BANK_TRANSFER,
-                   reference=""):
-    """Record money received and move the invoice's status. The only way to add a payment."""
-    # Lock the invoice so two people can't both pay off the same balance.
-    invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
-    if invoice.status == Invoice.Status.VOID:
-        raise PaymentRefused("This invoice is void, so it can't take payments.")
-    if amount <= 0:
-        raise PaymentRefused("A payment must be more than zero.")
-    balance = invoice.balance
-    if amount > balance:
-        raise PaymentRefused(f"That is more than the {balance} still owed.")
-
-    extra = {"paid_on": paid_on} if paid_on else {}
-    payment = Payment.objects.create(
-        invoice=invoice, amount=amount, method=method, reference=reference,
-        recorded_by=recorded_by, **extra,
-    )
-    _set_status(invoice, paid=invoice.total - balance + amount)
-    return payment
-
-
-def _set_status(invoice, *, paid):
-    if paid <= 0:
-        invoice.status = Invoice.Status.UNPAID
-    elif paid >= invoice.total:
-        invoice.status = Invoice.Status.PAID
-    else:
-        invoice.status = Invoice.Status.PARTLY_PAID
-    invoice.save()
-
-
-@transaction.atomic
-def reverse_payment(payment, *, recorded_by, reason):
-    """Cancel a payment entered by mistake, keeping both entries on record."""
-    invoice = Invoice.objects.select_for_update().get(pk=payment.invoice_id)
-    payment = Payment.objects.get(pk=payment.pk)
-    reason = reason.strip()
-    if not reason:
-        raise PaymentRefused("Say why the payment is being reversed.")
-    if payment.reverses_id:
-        raise PaymentRefused("That entry is itself a reversal.")
-    if Payment.objects.filter(reverses=payment).exists():
-        raise PaymentRefused("That payment has already been reversed.")
-    entry = Payment.objects.create(
-        invoice=invoice, amount=-payment.amount, method=payment.method, reference=payment.reference,
-        recorded_by=recorded_by, reverses=payment, reason=reason[:200],
-    )
-    _set_status(invoice, paid=invoice.amount_paid)
-    return entry
 
 
 PAYMENT_TERMS_DAYS = 30

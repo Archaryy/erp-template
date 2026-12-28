@@ -23,7 +23,7 @@ On Mac or Linux, activate with `source .venv/bin/activate` and use `python3`.
 ### Try it with demo data
 
 ```powershell
-python manage.py seed_demo                 # 16 employees, leave, attendance, payslips, recruitment, plus sample customers, quotes, orders, invoices, stock and purchase orders
+python manage.py seed_demo                 # 16 employees, leave, attendance, payslips, recruitment, plus sample customers, quotes, orders, invoices, stock, purchase orders and expenses
 python manage.py seed_demo --with-logins   # also creates one login per role (development only)
 ```
 
@@ -35,7 +35,7 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 **Core**
 - Login, logout, password change (forced at first login when someone else chose the password), a dashboard with a card per module you may open
 - Roles (Django groups) seeded by `seed_roles`, enforced with permission keys
-- User management, company settings (name, currency, timezone, logo, top bar colour, which modules are in use); HR can change an employee's role from their page, but never to or from an admin role; an employee who leaves loses their login; the last admin cannot be locked out
+- User management, company settings (name, currency, timezone, fiscal year, logo, top bar colour, which modules are in use); HR can change an employee's role from their page, but never to or from an admin role; an employee who leaves loses their login; the last admin cannot be locked out
 - Notifications: a bell with your unread messages (new leave requests for approvers, leave decisions, new payslips)
 - CSV: download any main list (employees, customers, leads, attendance report); import employees and customers with a preview
 - Attachments: files on records (employee documents, candidate CVs), private and permission-checked
@@ -51,6 +51,8 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 
 **Purchasing**: suppliers and purchase orders with prices and tax, printable for the supplier. Goods are received in one or more deliveries and go straight into stock; a mistaken delivery can be undone. Late orders stand out.
 
+**Accounting**: supplier bills and other expenses with categories, part payments, reversals and scanned receipts, and a yearly report of income minus expenses per month (billed or cash, any fiscal year). A simple overview, not official bookkeeping: no ledger, no tax rules.
+
 Every list is paginated and searchable; pages work on a phone (collapsing menu, scrollable tables). Steps that are hard to undo ask "Are you sure?" first.
 
 ## Roles
@@ -65,7 +67,7 @@ Every list is paginated and searchable; pages work on a phone (collapsing menu, 
 | Sales Rep | Own customers, leads, deals, quotes, orders and invoices only; reads the price list and stock levels |
 | Marketing Manager | Full Marketing; own customers, leads, deals and quotes in Sales |
 | Marketing Staff | Add and edit campaigns and content |
-| Finance | Sees every module; creates invoices and records payments |
+| Finance | Sees every module; creates invoices, records payments, enters and pays expenses, sees the yearly report |
 | Stock Manager | Full Stock: chooses what is counted, corrects counts, reverses entries; receives purchased goods, delivers orders and can undo both |
 | Stock Staff | Stock in and out, receiving purchased goods and delivering orders (without prices), no corrections |
 | Buyer | Suppliers and purchase orders, but does not receive the goods; reads stock levels |
@@ -105,7 +107,7 @@ Optional, for the public enquiry form: add `CAPTURE_MAX_PER_HOUR = 5` and `CAPTU
 
 ## Roadmap
 
-Editing roles in the browser; basic accounting; Docker/PostgreSQL, API, Indonesian language. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
+Editing roles in the browser; Docker/PostgreSQL, API, Indonesian language. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
 
 ## License
 

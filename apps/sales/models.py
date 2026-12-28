@@ -6,6 +6,8 @@ from django.db import IntegrityError, models, transaction
 from django.db.models.functions import Length
 from django.utils import timezone
 
+from apps.core.payments import Payable, PaymentEntry
+
 class Customer(models.Model):
     class Status(models.TextChoices):
         PROSPECT = "prospect", "Prospect"
@@ -345,7 +347,7 @@ class DeliveryLine(models.Model):
         return f"{self.quantity} x {self.line.description}"
 
 
-class Invoice(Numbered):
+class Invoice(Payable, Numbered):
     PREFIX = "INV"
 
     class Status(models.TextChoices):
@@ -381,15 +383,6 @@ class Invoice(Numbered):
     def tax_amount(self):
         return self.total - self.subtotal
 
-    # --- money still owed ---
-    @property
-    def amount_paid(self):
-        return sum((p.amount for p in self.payments.all()), Decimal("0.00"))
-
-    @property
-    def balance(self):
-        return self.total - self.amount_paid
-
     def __str__(self):
         return f"{self.number} ({self.customer})"
 
@@ -399,26 +392,11 @@ class InvoiceLine(Line):
     invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name="lines")
 
 
-class Payment(models.Model):
-    class Method(models.TextChoices):
-        BANK_TRANSFER="bank_transfer", "Bank transfer"
-        CASH="cash", "Cash"
-        CARD="card", "Card (debit/credit)"
-        E_WALLET="e_wallet", "E-wallet / QRIS"
+class Payment(PaymentEntry):
+    """Money received from a customer. The rules are in apps/core/payments.py."""
+    PARENT = "invoice"
 
     invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="payments")
-    amount = models.DecimalField(max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))])
-    paid_on = models.DateField(default=timezone.localdate)
-    method = models.CharField(max_length=20, choices=Method.choices, default=Method.BANK_TRANSFER)
-    reference = models.CharField(max_length=100, blank=True)
-    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
-    # A mistake is never edited or deleted: a second, negative entry cancels it and says why.
-    reverses = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, editable=False, related_name="reversal")
-    reason = models.CharField(max_length=200, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
 
-    class Meta:
-        ordering = ["paid_on", "id"]
-
-    def __str__(self):
-        return f"{self.amount} for {self.invoice.number}"
+    class Meta(PaymentEntry.Meta):
+        pass

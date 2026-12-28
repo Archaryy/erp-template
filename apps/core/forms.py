@@ -17,7 +17,9 @@ class CompanyProfileForm(forms.ModelForm):
 
     class Meta:
         model = CompanyProfile
-        fields = ["name", "currency", "timezone", "allow_self_approval", "modules_on", "logo", "brand_colour"]
+        fields = ["name", "currency", "timezone", "fiscal_year_start_month", "allow_self_approval", "modules_on", "logo", "brand_colour"]
+        labels = {"fiscal_year_start_month": "Fiscal year starts in"}
+        help_texts = {"fiscal_year_start_month": "Used for the yearly report in Accounting."}
         widgets = {
             "logo": forms.ClearableFileInput(attrs={"accept": ".png,.jpg,.jpeg"}),
             "brand_colour": forms.TextInput(attrs={"placeholder": "#1e3a8a"}),

@@ -93,8 +93,17 @@
     {% endif %}
   </a>
   {% endif %}
+  {% if modules.accounting and perms.core.access_accounting and perms.accounting.view_expense %}
+  <a href="{% url 'accounting:expense_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
+    <div class="font-bold mb-2">Accounting</div>
+    <div class="text-sm text-gray-600">{{ accounting_stats.unpaid }} expense{{ accounting_stats.unpaid|pluralize }} to pay ({{ company.currency }} {{ accounting_stats.owed|floatformat:"0g" }})</div>
+    {% if accounting_stats.overdue %}
+    <div class="text-sm text-red-800 font-medium">{{ accounting_stats.overdue }} overdue</div>
+    {% endif %}
+  </a>
+  {% endif %}
 </div>
-{% if modules.hrd and perms.core.access_hrd or modules.sales and perms.core.access_sales or modules.marketing and perms.core.access_marketing or modules.stock and perms.core.access_stock or modules.purchasing and perms.core.access_purchasing %}{% else %}
+{% if modules.hrd and perms.core.access_hrd or modules.sales and perms.core.access_sales or modules.marketing and perms.core.access_marketing or modules.stock and perms.core.access_stock or modules.purchasing and perms.core.access_purchasing or modules.accounting and perms.core.access_accounting %}{% else %}
 <p class="text-gray-500">There is no module for you here.{% if modules.hrd %} Use <strong>My leave</strong> and <strong>My profile</strong> in the top bar.{% endif %}</p>
 {% endif %}
 {% endblock %}

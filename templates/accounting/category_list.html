@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Expense categories{% endblock %}
+
+{% block content %}
+{% include "accounting/_subnav.html" %}
+<div class="flex items-center justify-between mb-4">
+  <h1 class="text-2xl font-bold">Expense categories</h1>
+  {% if perms.accounting.add_expensecategory %}<a href="{% url 'accounting:category_create' %}" class="btn btn-primary">Add category</a>{% endif %}
+</div>
+
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500"><tr><th class="p-3">Name</th><th class="p-3"></th></tr></thead>
+  <tbody>
+    {% for category in categories %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium">{{ category.name }}{% if not category.is_active %} <span class="badge badge-grey">Not in use</span>{% endif %}</td>
+      <td class="p-3 text-right">{% if perms.accounting.change_expensecategory %}<a href="{% url 'accounting:category_edit' category.pk %}" class="text-blue-600 hover:underline">Edit</a>{% endif %}</td>
+    </tr>
+    {% empty %}
+    {% include "components/_empty_row.html" with cols=2 text="No categories yet." %}
+    {% endfor %}
+  </tbody>
+</table></div>
+{% include "components/_pager.html" %}
+{% endblock %}

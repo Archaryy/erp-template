@@ -8,6 +8,7 @@ Import:   write an Importer (see apps/hrd/imports.py) and register it in apps.py
 import csv
 import io
 from datetime import date
+from decimal import Decimal
 
 from django.http import HttpResponse
 from django.utils import timezone
@@ -19,6 +20,8 @@ FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 
 def safe_cell(value):
+    if isinstance(value, (int, Decimal)):
+        return str(value)  # a real number, like -5.00, can't be a formula
     text = "" if value is None else str(value)
     return "'" + text if text.startswith(FORMULA_START) else text
 

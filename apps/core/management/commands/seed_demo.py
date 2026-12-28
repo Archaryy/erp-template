@@ -1,6 +1,6 @@
-"""Fill a fresh install with realistic sample HR, billing, stock and purchasing data, so every screen has something to click.
+"""Fill a fresh install with realistic sample HR, billing, stock, purchasing and expense data, so every screen has something to click.
 
-    python manage.py seed_demo                 sample people, leave, attendance, payslips, billing, stock, purchasing
+    python manage.py seed_demo                 sample people, leave, attendance, payslips, billing, stock, purchasing, expenses
     python manage.py seed_demo --with-logins   ...plus a login per key role (development only)
 
 Safe to run again: it looks each row up first and only creates what is missing.
@@ -15,6 +15,8 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
+from apps.accounting.models import Expense, ExpenseCategory
+from apps.accounting.services import add_expense
 from apps.core.clock import company_zone
 from apps.hrd.models import Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
 from apps.hrd.services import move_candidate, publish_payslip
@@ -172,7 +174,7 @@ PURCHASES = [
 
 
 class Command(BaseCommand):
-    help = "Create realistic sample HR, billing, stock and purchasing data (safe to run many times)."
+    help = "Create realistic sample HR, billing, stock, purchasing and expense data (safe to run many times)."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -271,6 +273,7 @@ class Command(BaseCommand):
         self.seed_stock(employees, note)
         self.seed_purchasing(employees, note)
         self.seed_delivery(employees, note)
+        self.seed_expenses(employees, note)
 
         for label, n in counts.items():
             self.stdout.write(f"{label}: {n} new")
@@ -448,6 +451,27 @@ class Command(BaseCommand):
         order = set_expected_date(create_order(quote), timezone.localdate() + timedelta(days=3))
         note("orders", True)
         deliver(order, {order.lines.get(product=line.product).pk: Decimal(5)}, delivered_by=staff)
+
+    def seed_expenses(self, employees, note):
+        """Three months of rent, an overdue bill, and the bill for the coffee order."""
+        if Expense.objects.filter(description__startswith=DEMO_REASON).exists():
+            return
+        finance, today = employees["DEMO-005"].user, timezone.localdate()
+
+        def add(what, category, **details):
+            category = ExpenseCategory.objects.get_or_create(name=category)[0]
+            add_expense(created_by=finance, description=DEMO_REASON + what, category=category, **details)
+            note("expenses", True)
+
+        first = today.replace(day=1)
+        for _month in range(3):
+            add(f"Office rent {first:%B}", "Rent", total=Decimal("1200"), issue_date=first, paid=True)
+            first = (first - timedelta(days=1)).replace(day=1)
+        add("Electricity", "Utilities", total=Decimal("199.80"), tax=Decimal("19.80"),
+            issue_date=today - timedelta(days=40), due_date=today - timedelta(days=10))
+        order = PurchaseOrder.objects.get(notes=DEMO_REASON + "Coffee")
+        add("Coffee beans", "Goods for sale", purchase_order=order, reference="RB-778", total=order.total, tax=order.tax_amount,
+            issue_date=today - timedelta(days=2), due_date=today + timedelta(days=28))
 
     def seed_attendance(self, employees, note):
         """Two weeks of check-ins for the working staff, with a few gaps and one forgotten check-out."""
