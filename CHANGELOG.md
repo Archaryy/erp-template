@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 - **Ready for a server:** `python make_env.py` and `docker compose up -d --build` start the whole system with PostgreSQL. With a domain, HTTPS is set up too. See `docs/DEPLOYING.md` for updates and backups. On your own computer nothing changes: SQLite and `runserver`, no new packages.
 - **Safe by default:** with `DJANGO_DEBUG=0` the app uses HTTPS and secure cookies only, and refuses to start with a default or short secret key or without its address. Anyone who already runs it with `DJANGO_DEBUG=0` must install `requirements-server.txt` and run `collectstatic`.
@@ -8,7 +8,7 @@
 - **Fixed on PostgreSQL:** changing an employee's login role crashed.
 - **Enquiry form behind a proxy:** the hourly limit now counts per visitor (`DJANGO_BEHIND_PROXY=1`).
 - **Tests on GitHub** also run on PostgreSQL, and build and start the Docker image.
-- Upgrading from 0.7.0: no migration needed.
+- Upgrading from 0.7.0: no migration and no new role keys. On your own computer there is nothing to do. For a server, see the "Safe by default" line above.
 
 ## 0.7.0
 
