@@ -7,7 +7,7 @@ from django.contrib.auth.models import Permission, User
 from django.db.models import Q
 from django.utils import timezone
 
-from .models import Notification
+from .models import ExtraAccess, Notification
 
 
 def notify(user, text, url=""):
@@ -17,13 +17,19 @@ def notify(user, text, url=""):
     return Notification.objects.create(recipient=user, text=text[:200], url=url)
 
 
-def people_with(key):
-    """Everyone who can log in and holds this key ("app.codename"): by role, personally, or as superuser."""
+def holds(key):
+    """For User.objects.filter(...): who holds this key ("app.codename"), by role, personally, for a while, or as superuser.
+    Follow it with .distinct()."""
+    today = timezone.localdate()
     app_label, codename = key.split(".")
     permission = Permission.objects.get(content_type__app_label=app_label, codename=codename)
-    return User.objects.filter(
-        Q(groups__permissions=permission) | Q(user_permissions=permission) | Q(is_superuser=True), is_active=True,
-    ).distinct().order_by("username")
+    for_a_while = ExtraAccess.objects.filter(permissions=permission, stopped_at=None, starts_on__lte=today, ends_on__gte=today)
+    return Q(groups__permissions=permission) | Q(user_permissions=permission) | Q(is_superuser=True) | Q(pk__in=for_a_while.values("user"))
+
+
+def people_with(key):
+    """Everyone who can log in and holds this key."""
+    return User.objects.filter(holds(key), is_active=True).distinct().order_by("username")
 
 
 def withdraw(user, url):

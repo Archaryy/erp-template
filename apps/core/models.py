@@ -40,6 +40,31 @@ class RoleStandard(models.Model):
         return str(self.role)
 
 
+class ExtraAccess(models.Model):
+    """Something one person may do on top of their role, for a while. It counts by date, so it ends
+    by itself. Never edited: stop it and give a new one, so the history stays true."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="extra_access")
+    permissions = models.ManyToManyField("auth.Permission", related_name="+")
+    reason = models.CharField(max_length=200)
+    starts_on = models.DateField()
+    ends_on = models.DateField(help_text="The last day it counts.")
+    given_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    stopped_at = models.DateTimeField(null=True, blank=True)
+    stopped_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["-ends_on", "-pk"]
+        verbose_name_plural = "extra access"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(ends_on__gte=models.F("starts_on")), name="extra_access_ends_after_it_starts"),
+        ]
+
+    def __str__(self):
+        return f"{self.user}: extra access {self.starts_on} to {self.ends_on}"
+
+
 class CompanyProfile(models.Model):
     """One row only: the company using this ERP."""
 

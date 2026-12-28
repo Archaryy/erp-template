@@ -23,32 +23,9 @@
 <form method="post" class="space-y-4">
   {% csrf_token %}
   <input type="hidden" name="seen" value="{{ seen }}">
-  {% if reasons %}
-  <div class="p-3 rounded bg-amber-100 text-amber-800" role="alert">
-    <div class="font-bold mb-1">Not saved yet. Is this what you want? People with this role will be able to:</div>
-    {% for reason in reasons %}
-    <label class="mt-2 flex items-start gap-2"><input type="checkbox" name="confirm" value="{{ reason }}" class="mt-1"> Yes: {{ reason }}</label>
-    {% endfor %}
-    <button class="btn btn-primary mt-2">Save role</button>
-  </div>
-  {% endif %}
+  {% include "core/_confirm_access.html" with who="People with this role" button="Save role" %}
   <p class="text-sm text-gray-600">Ticking anything in a row also gives "View" for that row. "Own" means records this person is the owner of.</p>
-  {% for section in sections %}
-  <fieldset class="bg-white rounded shadow p-4">
-    <legend class="sr-only">{{ section.label }}</legend>
-    <div class="font-bold mb-2" aria-hidden="true">{{ section.label }}{% if section.off %} <span class="badge badge-grey">switched off in Settings</span>{% endif %}</div>
-    {% for row in section.rows %}
-    <div class="md:flex gap-4 py-2 border-t text-sm" role="group" aria-label="{{ row.label }}">
-      <div class="md:w-44 shrink-0 font-medium">{{ row.label }}{% if row.serious %} <span class="badge badge-amber">Sensitive</span>{% endif %}</div>
-      <div class="flex flex-wrap gap-x-5 gap-y-1">
-        {% for box in row.boxes %}
-        <label class="inline-flex items-center gap-2 font-normal mb-0"><input type="checkbox" name="keys" value="{{ box.key }}"{% if box.on %} checked{% endif %}> {{ box.word }}</label>
-        {% endfor %}
-      </div>
-    </div>
-    {% endfor %}
-  </fieldset>
-  {% endfor %}
+  {% include "core/_role_boxes.html" %}
   <div class="flex gap-3">
     <button class="btn btn-primary">Save role</button>
     <a href="{% url 'core:role_list' %}" class="px-4 py-2 text-gray-600 hover:underline">Cancel</a>

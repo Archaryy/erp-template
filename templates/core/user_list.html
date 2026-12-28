@@ -32,7 +32,7 @@
     <tr class="border-b last:border-0">
       <td class="p-3">{{ u.username }}{% if u.is_superuser %} <span class="badge badge-amber">superuser</span>{% endif %}</td>
       <td class="p-3">{{ u.get_full_name|default:"-" }}</td>
-      <td class="p-3">{% for g in u.groups.all %}{{ g.name }}{% empty %}-{% endfor %}</td>
+      <td class="p-3">{% for g in u.groups.all %}{{ g.name }}{% empty %}-{% endfor %}{% if u.extra_until %} <span class="badge badge-amber">Extra until {{ u.extra_until|date:"j M" }}</span>{% endif %}</td>
       {% if modules.hrd %}<td class="p-3">
         {% if u.employee %}
         <a href="{% url 'hrd:employee_detail' u.employee.pk %}" class="text-blue-600 hover:underline">{{ u.employee.full_name }}</a>

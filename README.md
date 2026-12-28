@@ -35,6 +35,7 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 **Core**
 - Login, logout, password change (forced at first login when someone else chose the password), a dashboard with a card per module you may open
 - Roles (Django groups) seeded by `seed_roles`, enforced with permission keys; admins can change what a role may do and make their own roles in the browser (Users, then Roles)
+- Extra access for one person on top of their role, with a reason and an end date; it stops by itself
 - User management, company settings (name, currency, timezone, fiscal year, logo, top bar colour, which modules are in use); HR can change an employee's role from their page, but never to or from an admin role; an employee who leaves loses their login; the last admin cannot be locked out
 - Notifications: a bell with your unread messages (new leave requests for approvers, leave decisions, new payslips)
 - CSV: download any main list (employees, customers, leads, attendance report); import employees and customers with a preview

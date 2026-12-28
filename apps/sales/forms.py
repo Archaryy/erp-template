@@ -7,6 +7,7 @@ from django.forms import inlineformset_factory
 from .models import Contact, Customer, Lead, Opportunity, Order, Payment, Product, Quote, QuoteLine
 from .rules import visible_customers, visible_opportunities
 from apps.core import modules
+from apps.core.notifications import holds
 from apps.marketing.models import Campaign
 from apps.stock.levels import plain, with_levels
 from apps.stock.models import StockItem
@@ -15,12 +16,7 @@ def owner_choices(current_owner_id=None):
     """People who can own sales records: anyone who can view customers (plus the current owner)."""
     return (
         User.objects.filter(is_active=True)
-        .filter(
-            Q(is_superuser=True)
-            | Q(groups__permissions__codename="view_customer")
-            | Q(user_permissions__codename="view_customer")
-            | Q(pk=current_owner_id)
-        )
+        .filter(holds("sales.view_customer") | Q(pk=current_owner_id))
         .distinct()
         .order_by("username")
     )

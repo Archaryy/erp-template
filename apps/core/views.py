@@ -9,9 +9,9 @@ from django.contrib.contenttypes.models import ContentType
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from .forms import CompanyProfileForm, RoleCreateForm, RoleNameForm, UserCreateForm, UserEditForm
-from . import attachments, branding, modules, passwords, role_keys, roles
-from .models import Attachment, AuditLog, CompanyProfile
+from .forms import CompanyProfileForm, ExtraAccessForm, RoleCreateForm, RoleNameForm, UserCreateForm, UserEditForm
+from . import access, attachments, branding, modules, passwords, role_keys, roles
+from .models import Attachment, AuditLog, CompanyProfile, ExtraAccess
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from apps.core.notifications import mark_read
@@ -266,6 +266,11 @@ def user_list(request):
             | Q(last_name__icontains=q) | Q(email__icontains=q)
         )
     page = paginate(request, users)
+    extra = {}  # user -> the last day of what they may do on top of their role today
+    for user_id, last_day in access.counting_now().filter(user__in=[u.pk for u in page]).values_list("user", "ends_on"):
+        extra[user_id] = max(last_day, extra.get(user_id, last_day))
+    for user in page:
+        user.extra_until = extra.get(user.pk)
     return render(request, "core/user_list.html", {
         "users": page, "page": page, "filters": keep_filters(request), "q": q,
     })
@@ -298,8 +303,77 @@ def user_edit(request, pk):
     return render(
         request,
         "core/user_form.html",
-        {"form": form, "title": f"Edit {user.username}"},
+        {
+            "form": form, "title": f"Edit {user.username}", "person": user,
+            "extra_access": [
+                {
+                    "it": extra, "open": extra.stopped_at is None and extra.ends_on >= timezone.localdate(),
+                    "may": sorted(
+                        role_keys.LABELS[key] for key in
+                        (f"{p.content_type.app_label}.{p.codename}" for p in extra.permissions.all()) if key in role_keys.LABELS
+                    ),
+                }
+                for extra in user.extra_access.select_related("given_by", "stopped_by").prefetch_related("permissions__content_type")[:10]
+            ],
+        },
     )
+
+
+@manage_users_required
+def access_give(request, pk):
+    """Something extra for one person, for a while."""
+    user = get_object_or_404(User, pk=pk)
+    form = ExtraAccessForm(request.POST or None)
+    ticked, reasons = set(request.POST.getlist("keys")), []
+    if request.method == "GET":  # start with the boxes of the role this person stands in for
+        like = Group.objects.filter(pk=whole_number(request.GET.get("role"))).first()
+        ticked = roles.keys_of(like) if like else set()
+    elif form.is_valid():
+        try:
+            access.give(user.pk, ticked, by=request.user, confirmed=request.POST.getlist("confirm"), **form.cleaned_data)
+        except roles.NeedsConfirming as question:
+            reasons = question.reasons
+        except roles.RoleRefused as problem:
+            form.add_error(None, str(problem))
+        else:
+            messages.success(request, f"Extra access given to {user.username}. It stops by itself after the last day.")
+            return redirect("core:user_edit", user.pk)
+    return render(request, "core/access_give.html", {
+        "person": user, "form": form, "reasons": reasons, "roles": Group.objects.order_by("name"),
+        "like": whole_number(request.GET.get("role")),
+        "sections": _sections(ticked, has=User.objects.get(pk=user.pk).get_all_permissions(), without=("admin",)),
+    })
+
+
+@manage_users_required
+@require_POST
+def access_stop(request, pk):
+    extra = get_object_or_404(ExtraAccess, pk=pk)
+    try:
+        access.stop(extra.pk, by=request.user)
+        messages.success(request, f"The extra access of {extra.user.username} has ended.")
+    except roles.RoleRefused as problem:
+        messages.error(request, str(problem))
+    return redirect("core:user_edit", extra.user_id)
+
+
+def _sections(ticked, has=(), without=()):
+    """The boxes of role_keys.ROWS for _role_boxes.html. What is in `has` is shown ticked and fixed."""
+    on = modules.switches()
+    return [
+        {
+            "label": modules.MODULES[module].label if module in modules.MODULES else "Administration",
+            "off": not on.get(module, True),
+            "rows": [
+                {"label": row.label, "serious": bool(row.warning),
+                 "boxes": [{"key": key, "word": word, "on": key in ticked or key in has, "fixed": key in has} for key, word in row.keys]}
+                for row in rows
+            ],
+        }
+        for module, rows in role_keys.ROWS.items() if module not in without
+    ]
+
+
 
 
 @manage_users_required
@@ -347,7 +421,6 @@ def role_edit(request, pk):
             if added:
                 messages.success(request, "Also ticked, because the rest needs it: " + ", ".join(sorted(role_keys.LABELS[key] for key in added)) + ".")
             return redirect("core:role_edit", role.pk)
-    on = modules.switches()
     extra, missing = roles.differs(role, now) if built_in else ((), ())
     people = role.user_set.order_by("username")
     return render(request, "core/role_edit.html", {
@@ -355,18 +428,7 @@ def role_edit(request, pk):
         "extra": sorted(role_keys.LABELS[key] for key in extra), "missing": sorted(role_keys.LABELS[key] for key in missing),
         "people": people[:10], "people_count": people.count(),
         "name_form": None if built_in else RoleNameForm(role=role),
-        "sections": [
-            {
-                "label": modules.MODULES[module].label if module in modules.MODULES else "Administration",
-                "off": not on.get(module, True),
-                "rows": [
-                    {"label": row.label, "serious": bool(row.warning),
-                     "boxes": [{"key": key, "word": word, "on": key in ticked} for key, word in row.keys]}
-                    for row in rows
-                ],
-            }
-            for module, rows in role_keys.ROWS.items()
-        ],
+        "sections": _sections(ticked),
     })
 
 

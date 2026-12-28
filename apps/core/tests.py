@@ -2027,3 +2027,143 @@ class DashboardCardTests(RolesTestCase):
         self.assertContains(self.cards(), "There is no module for you here")
         CompanyProfile.objects.update_or_create(pk=1, defaults={"modules_off": ["marketing"]})
         self.assertContains(self.cards("marketing.view_campaign"), "There is no module for you here")
+
+
+from datetime import timedelta  # noqa: E402
+
+from . import access  # noqa: E402
+from .models import ExtraAccess  # noqa: E402
+from .notifications import people_with  # noqa: E402
+
+
+class ExtraAccessTests(RolesTestCase):
+    def setUp(self):
+        super().setUp()
+        self.today = timezone.localdate()
+        self.ben = self.person(self.role("Employee"))
+
+    def give(self, *keys, person=None, start=0, days=7, **extra):
+        data = {"keys": keys, "reason": "Covers for Sari", "starts_on": self.today + timedelta(days=start),
+                "ends_on": self.today + timedelta(days=days), **extra}
+        return self.client.post(reverse("core:access_give", args=[(person or self.ben).pk]), data, follow=True)
+
+    def may(self, key="sales.view_product", person=None):
+        return User.objects.get(pk=(person or self.ben).pk).has_perm(key)
+
+    def on_day(self, days):
+        return mock.patch("django.utils.timezone.localdate", return_value=self.today + timedelta(days=days))
+
+    def test_it_counts_from_the_first_to_the_last_day_and_no_longer(self):
+        self.give("sales.view_product", start=2, days=4)
+        for day, expected in ((0, False), (1, False), (2, True), (4, True), (5, False)):
+            with self.subTest(day=day), self.on_day(day):
+                self.assertEqual(self.may(), expected)
+                self.assertEqual(self.ben in people_with("sales.view_product"), expected)
+                self.assertEqual(self.ben in people_with("core.access_sales"), expected)
+
+    def test_pages_open_and_the_role_stays_as_it_is(self):
+        self.give("sales.change_product")
+        self.assertEqual(keys_of(self.role("Employee")), set())
+        self.client.force_login(self.ben)
+        self.assertEqual(self.client.get(reverse("sales:product_list")).status_code, 200)  # View came along
+        self.assertEqual(self.client.get(reverse("sales:customer_list")).status_code, 403)
+        self.assertContains(self.client.get(reverse("core:dashboard")), reverse("sales:product_list"))
+        cat = self.person(self.role("Employee"), "cat")
+        self.assertFalse(self.may(person=cat))
+
+    def test_stop_now_ends_it_at_once_and_only_once(self):
+        self.give("sales.view_product")
+        extra = ExtraAccess.objects.get()
+        stop = reverse("core:access_stop", args=[extra.pk])
+        self.assertEqual(self.client.get(stop).status_code, 405)
+        self.client.post(stop)
+        extra.refresh_from_db()
+        self.assertEqual(extra.stopped_by, self.ann)
+        self.assertFalse(self.may())
+        self.assertNotIn(self.ben, people_with("sales.view_product"))
+        self.assertContains(self.client.post(stop, follow=True), "has already ended")
+
+    def test_what_is_refused(self):
+        for problem, call in {
+            "cannot be given for a while": lambda: self.give("core.manage_users", confirm=role_keys.ADMIN),
+            "Tick at least one thing": lambda: self.give(),
+            "cannot start in the past": lambda: self.give("sales.view_product", start=-1),
+            "last day is before the first": lambda: self.give("sales.view_product", start=3, days=2),
+            "A year is the longest": lambda: self.give("sales.view_product", days=366),
+            "This field is required": lambda: self.give("sales.view_product", reason=" "),
+        }.items():
+            with self.subTest(problem=problem):
+                self.assertContains(call(), problem)
+                self.assertFalse(ExtraAccess.objects.exists())
+        self.give("sales.view_product", days=365)
+        self.assertContains(self.give("sales.view_product"), "Tick at least one thing")  # they may already
+
+    def test_a_reason_is_needed_however_it_is_given(self):
+        with self.assertRaisesMessage(roles.RoleRefused, "Say why"):
+            access.give(self.ben.pk, {"sales.view_product"}, reason=" ", starts_on=self.today, ends_on=self.today, by=self.ann)
+
+    def test_what_is_over_cannot_be_stopped(self):
+        self.give("sales.view_product", days=2)
+        extra = ExtraAccess.objects.get()
+        with self.on_day(3), self.assertRaisesMessage(roles.RoleRefused, "already ended"):
+            access.stop(extra.pk, by=self.ann)
+        with self.on_day(2):
+            access.stop(extra.pk, by=self.ann)
+
+    def test_not_for_superusers_or_disabled_logins(self):
+        root = User.objects.create_superuser("root", password="x")
+        self.assertContains(self.give("sales.view_product", person=root), "already do everything")
+        self.give("sales.view_product")
+        User.objects.filter(pk=self.ben.pk).update(is_active=False)
+        self.assertFalse(self.may())
+        self.assertNotIn(self.ben, people_with("sales.view_product"))
+        self.assertContains(self.give("sales.view_quote"), "login is disabled")
+
+    def test_pay_must_be_confirmed(self):
+        page = self.give("hrd.view_all_payslips")
+        self.assertContains(page, "Not saved yet")
+        self.assertContains(page, "Covers for Sari")  # nothing typed is lost
+        self.assertFalse(self.may("hrd.view_all_payslips"))
+        self.give("hrd.view_all_payslips", confirm=role_keys.PAY)
+        self.assertTrue(self.may("hrd.view_all_payslips"))
+
+    def test_boxes_can_start_as_a_role_and_show_what_the_person_has(self):
+        page = self.client.get(reverse("core:access_give", args=[self.ben.pk]), {"role": self.role("Buyer").pk})
+        self.assertContains(page, 'value="purchasing.add_supplier" checked>')
+        self.assertNotContains(page, "core.manage_users")
+        rep = self.person(self.role("Sales Rep"), "rep")
+        page = self.client.get(reverse("core:access_give", args=[rep.pk]))
+        self.assertContains(page, 'value="sales.view_quote" checked disabled>')
+        self.assertContains(page, 'value="purchasing.add_supplier">')
+
+    def test_the_person_is_told_and_admins_see_it(self):
+        self.give("sales.view_product")
+        self.assertTrue(self.ben.notifications.filter(text__startswith="You have extra access until").exists())
+        self.assertContains(self.client.get(reverse("core:user_list")), "Extra until")
+        page = self.client.get(reverse("core:user_edit", args=[self.ben.pk]))
+        self.assertContains(page, "Price list: View")
+        self.assertContains(page, "Stop now")
+        self.client.post(reverse("core:access_stop", args=[ExtraAccess.objects.get().pk]))
+        self.assertTrue(self.ben.notifications.filter(text="Your extra access has ended.").exists())
+        self.assertNotContains(self.client.get(reverse("core:user_list")), "Extra until")
+
+    def test_it_is_in_the_audit_log(self):
+        self.give("sales.view_product")
+        logs = AuditLog.objects.filter(model_name="ExtraAccess", user=self.ann)
+        self.assertTrue(any("Price list: View" in log.changes.get("may now", ["", ""])[1] for log in logs))
+
+    def test_only_admins_give_or_stop_it(self):
+        self.give("sales.view_product")
+        extra = ExtraAccess.objects.get()
+        self.client.force_login(self.person(self.role("HR Manager"), "hr"))
+        self.assertEqual(self.client.get(reverse("core:access_give", args=[self.ben.pk])).status_code, 403)
+        self.assertEqual(self.client.post(reverse("core:access_stop", args=[extra.pk])).status_code, 403)
+
+    def test_dropdowns_offer_the_person_too(self):
+        from apps.marketing.forms import marketing_people
+        from apps.sales.forms import owner_choices
+
+        self.assertNotIn(self.ben, owner_choices())
+        self.give("sales.view_customer", "marketing.view_campaign")
+        self.assertIn(self.ben, owner_choices())
+        self.assertIn(self.ben, marketing_people())

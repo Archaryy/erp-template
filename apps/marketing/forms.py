@@ -2,6 +2,8 @@ from django import forms
 from django.contrib.auth.models import User
 from django.db.models import Q
 
+from apps.core.notifications import holds
+
 from .models import Campaign, ContentItem
 
 
@@ -9,12 +11,7 @@ def marketing_people(current_pk=None):
     """People who can work in Marketing (plus whoever is already chosen)."""
     return (
         User.objects.filter(is_active=True)
-        .filter(
-            Q(is_superuser=True)
-            | Q(groups__permissions__codename="access_marketing")
-            | Q(user_permissions__codename="access_marketing")
-            | Q(pk=current_pk)
-        )
+        .filter(holds("core.access_marketing") | Q(pk=current_pk))
         .distinct()
         .order_by("username")
     )

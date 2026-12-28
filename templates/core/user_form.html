@@ -13,4 +13,32 @@
         <a href="{% url 'core:user_list' %}" class="px-4 py-2 text-gray-600 hover:underline">Cancel</a>
     </div>
 </form>
+{% if person %}
+<div class="mt-6 max-w-3xl">
+  <div class="flex items-center justify-between mb-2">
+    <h2 class="text-lg font-bold">Extra access</h2>
+    {% if person.is_active and not person.is_superuser %}<a href="{% url 'core:access_give' person.pk %}" class="btn btn-secondary btn-sm">Give extra access</a>{% endif %}
+  </div>
+  <div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
+    <thead class="border-b text-gray-500"><tr><th class="p-3">When</th><th class="p-3">May also</th><th class="p-3">Why</th><th class="p-3"></th></tr></thead>
+    <tbody>
+      {% for row in extra_access %}
+      <tr class="border-b last:border-0 align-top">
+        <td class="p-3 whitespace-nowrap">{{ row.it.starts_on|date:"j M Y" }} to {{ row.it.ends_on|date:"j M Y" }}</td>
+        <td class="p-3">{{ row.may|join:", " }}</td>
+        <td class="p-3">{{ row.it.reason }}<div class="text-xs text-gray-500">Given by {{ row.it.given_by|default:"a deleted login" }}</div></td>
+        <td class="p-3 text-right">
+          {% if row.open %}
+          <form method="post" action="{% url 'core:access_stop' row.it.pk %}" data-confirm="Stop this extra access now?">{% csrf_token %}<button class="btn btn-secondary btn-sm whitespace-nowrap">Stop now</button></form>
+          {% elif row.it.stopped_at %}<span class="badge badge-grey whitespace-nowrap">Stopped {{ row.it.stopped_at|date:"j M Y" }}</span>
+          {% else %}<span class="badge badge-grey">Ended</span>{% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      {% include "components/_empty_row.html" with cols=4 text="Nothing on top of the role." %}
+      {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endif %}
 {% endblock content %}

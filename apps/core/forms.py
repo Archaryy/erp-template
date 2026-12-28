@@ -2,6 +2,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import Group, User
 from django.core.files.uploadedfile import UploadedFile
+from django.utils import timezone
 
 from . import admins, branding, clock, modules
 from .management.commands.seed_roles import ROLES
@@ -97,6 +98,14 @@ class RoleCreateForm(RoleNameForm):
         queryset=Group.objects.order_by("name"), required=False, empty_label="(nothing)", label="Start with what this role may do",
         help_text="You can change everything on the next page.",
     )
+
+
+class ExtraAccessForm(forms.Form):
+    """Why and how long. What it allows is ticked in the boxes of the Roles page."""
+
+    reason = forms.CharField(max_length=200, widget=forms.TextInput(attrs={"placeholder": "e.g. covers for Sari during leave"}))
+    starts_on = forms.DateField(label="First day", initial=timezone.localdate, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
+    ends_on = forms.DateField(label="Last day", help_text="After this day it stops by itself.", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
 
 
 class UserCreateForm(UserCreationForm):

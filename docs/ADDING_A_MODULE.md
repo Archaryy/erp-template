@@ -37,6 +37,8 @@ Run `python manage.py seed_roles` (safe to repeat). A typo in a key now stops wi
 
 Then add the module to `ROWS` in `apps/core/role_keys.py`: one `Row` per kind of record, with its keys in plain words and its list page. The first key of a row is the one for seeing the record. These are the boxes on the Roles page, and they decide where the dashboard card leads. List only keys your code checks: a test fails when a key has no box, or a box does nothing. Give a row a `warning` when its keys are sensitive, like pay.
 
+To list the people who hold a key (a dropdown, a message), use `people_with("app.key")` or `holds("app.key")` from `apps/core/notifications.py`, never your own query on groups: they also count extra access that one person has for a while.
+
 ## 5. Row rules
 
 If a role should only see its own records, put the rule in one place, `apps/inventory/rules.py`, as `visible_items(user)`, and use it in **every** view and in the dashboard. See `apps/sales/rules.py`. A record someone else owns must answer **404**, not 403, so its existence is not revealed.
