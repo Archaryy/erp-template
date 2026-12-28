@@ -13,6 +13,8 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -23,7 +25,28 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Real values come from environment variables. The defaults are for local development only.
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-insecure-key-change-me")
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
-ALLOWED_HOSTS = [h for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if h]
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if h.strip()]
+
+if not DEBUG:
+    # A server with a known key is an open door: whoever knows it can forge logins. So better not start at all.
+    if len(SECRET_KEY) < 50 or "change-me" in SECRET_KEY:
+        raise ImproperlyConfigured("Set DJANGO_SECRET_KEY to a random text of at least 50 characters (make_env.py writes one for you).")
+    if not ALLOWED_HOSTS:
+        raise ImproperlyConfigured("Set DJANGO_ALLOWED_HOSTS to the address of this server, e.g. erp.example.com.")
+
+# Only behind a reverse proxy that sets X-Forwarded-Proto and X-Forwarded-For itself (Caddy in compose.yaml does).
+# Without such a proxy, anyone could send these headers and lie about who they are.
+BEHIND_PROXY = os.environ.get("DJANGO_BEHIND_PROXY", "0") == "1"
+if BEHIND_PROXY:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# On a server everything goes over HTTPS. DJANGO_HTTPS=0 is only for trying the server setup on your own computer.
+if not DEBUG and os.environ.get("DJANGO_HTTPS", "1") == "1":
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    # Browsers remember for this long that the site is HTTPS only. Raise it (e.g. 31536000, a year) once HTTPS works well.
+    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "3600"))
 
 
 # Application definition
@@ -90,6 +113,11 @@ DATABASES = {
     }
 }
 
+# A server uses PostgreSQL: DATABASE_URL=postgres://user:password@host:5432/name (needs requirements-server.txt).
+if os.environ.get("DATABASE_URL"):
+    import dj_database_url
+    DATABASES['default'] = dj_database_url.config(conn_max_age=60, conn_health_checks=True)
+
 
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
@@ -134,6 +162,23 @@ USE_TZ = True
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / "static"]  # our own css and htmx live in /static
 
+if not DEBUG:
+    # No separate web server needed for css and js: WhiteNoise serves what "collectstatic" gathered in STATIC_ROOT.
+    # File names contain a fingerprint, so browsers may keep them and still get every new version.
+    STATIC_ROOT = BASE_DIR / "staticfiles"
+    MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    }
+    # Django only prints errors while DEBUG is on. On a server they belong in the log.
+    LOGGING = {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "handlers": {"console": {"class": "logging.StreamHandler"}},
+        "root": {"handlers": ["console"], "level": "WARNING"},
+    }
+
 # Uploaded attachments. Never served directly: the attachment views check permissions first.
 MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", BASE_DIR / "media"))
 ATTACHMENT_MAX_MB = 5
@@ -147,6 +192,23 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+if not DEBUG:
+    # The only mail so far is Django's own password reset. Without a mail server nothing is sent, and nothing
+    # is printed either: a reset link in the log would let whoever reads the log into that account.
+    MAILERS['default'] = {'BACKEND': 'django.core.mail.backends.dummy.EmailBackend'}
+if os.environ.get("DJANGO_EMAIL_HOST"):
+    MAILERS['default'] = {
+        'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+        'OPTIONS': {
+            'host': os.environ["DJANGO_EMAIL_HOST"],
+            'port': int(os.environ.get("DJANGO_EMAIL_PORT") or 587),
+            'username': os.environ.get("DJANGO_EMAIL_USER", ""),
+            'password': os.environ.get("DJANGO_EMAIL_PASSWORD", ""),
+            'use_tls': True,
+            'timeout': 10,
+        },
+    }
+    DEFAULT_FROM_EMAIL = os.environ.get("DJANGO_EMAIL_FROM") or os.environ.get("DJANGO_EMAIL_USER") or "erp@localhost"
 
 # Login behaviour
 LOGIN_REDIRECT_URL = "core:start"  # the dashboard, or the setup wizard for a brand-new install

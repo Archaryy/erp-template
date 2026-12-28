@@ -474,3 +474,22 @@ class CaptureConfirmTests(MarketingTestCase):
         campaign.capture_enabled = False
         campaign.save()
         self.assertNotContains(self.client.get(detail), "Turn off the enquiry form?")
+
+
+class VisitorAddressTests(MarketingTestCase):
+    """The hourly limit counts per visitor, also behind a proxy, and nobody can dodge it with a made-up header."""
+
+    def address(self, forwarded=None):
+        from django.test import RequestFactory
+
+        from .public import visitor_address
+
+        headers = {} if forwarded is None else {"HTTP_X_FORWARDED_FOR": forwarded}
+        return visitor_address(RequestFactory().get("/", REMOTE_ADDR="10.0.0.1", **headers))
+
+    def test_the_header_only_counts_behind_our_proxy(self):
+        self.assertEqual(self.address("203.0.113.5"), "10.0.0.1")
+        with self.settings(BEHIND_PROXY=True):
+            self.assertEqual(self.address("203.0.113.5"), "203.0.113.5")
+            self.assertEqual(self.address("1.1.1.1, 203.0.113.5"), "203.0.113.5")
+            self.assertEqual(self.address(), "10.0.0.1")

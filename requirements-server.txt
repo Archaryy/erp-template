@@ -1,0 +1,6 @@
+# For a server (the Docker image uses this). On your own computer requirements.txt is enough.
+-r requirements.txt
+dj-database-url==3.2.0
+gunicorn==27.0.1
+psycopg[binary]==3.3.11
+whitenoise==6.12.0

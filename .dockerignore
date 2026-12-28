@@ -1,0 +1,13 @@
+# Never copy secrets, data or local tools into the image.
+.git
+.github
+.venv
+.vscode
+.env
+.env.*
+login.txt
+*.sqlite3
+media
+staticfiles
+tools
+**/__pycache__

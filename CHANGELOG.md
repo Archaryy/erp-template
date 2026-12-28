@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Ready for a server:** `python make_env.py` and `docker compose up -d --build` start the whole system with PostgreSQL. With a domain, HTTPS is set up too. See `docs/DEPLOYING.md` for updates and backups. On your own computer nothing changes: SQLite and `runserver`, no new packages.
+- **Safe by default:** with `DJANGO_DEBUG=0` the app uses HTTPS and secure cookies only, and refuses to start with a default or short secret key or without its address. Anyone who already runs it with `DJANGO_DEBUG=0` must install `requirements-server.txt` and run `collectstatic`.
+- **Two people at the same moment:** while someone saves a quote, payslip, lead, deal, job opening, candidate or campaign, a status change by someone else is no longer undone. This matters on PostgreSQL; SQLite handles one change at a time.
+- **Fixed on PostgreSQL:** changing an employee's login role crashed.
+- **Enquiry form behind a proxy:** the hourly limit now counts per visitor (`DJANGO_BEHIND_PROXY=1`).
+- **Tests on GitHub** also run on PostgreSQL, and build and start the Docker image.
+- Upgrading from 0.7.0: no migration needed.
+
 ## 0.7.0
 
 - **Roles in the browser:** admins can now open Users, then Roles, and tick what each role may do, in plain words per module. Changes count from the next click. You can also make your own roles, starting empty or as a copy. Built-in roles keep their name and can't be deleted, but have a "Back to the standard" button.

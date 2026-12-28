@@ -255,8 +255,10 @@ def lead_create(request):
 
 @login_required
 @permission_required("sales.change_lead", raise_exception=True)
+@transaction.atomic
 def lead_edit(request, pk):
-    lead = get_object_or_404(visible_leads(request.user), pk=pk)
+    # Locked while saving, so a change somebody else makes at the same moment is not undone.
+    lead = get_object_or_404(visible_leads(request.user).select_for_update(), pk=pk)
     if lead.status == Lead.Status.CONVERTED:
         messages.error(request, "This lead was already converted. Edit the opportunity instead.")
         return redirect("sales:lead_list")
@@ -351,8 +353,10 @@ def opportunity_create(request):
 
 @login_required
 @permission_required("sales.change_opportunity", raise_exception=True)
+@transaction.atomic
 def opportunity_edit(request, pk):
-    opportunity = get_object_or_404(visible_opportunities(request.user), pk=pk)
+    # Locked while saving, so a change somebody else makes at the same moment is not undone.
+    opportunity = get_object_or_404(visible_opportunities(request.user).select_for_update(), pk=pk)
     form = OpportunityForm(request.POST or None, instance=opportunity, user=request.user,
                            can_assign_owner=request.user.has_perm("sales.view_all_opportunity"))
     if request.method == "POST" and form.is_valid():
@@ -473,8 +477,10 @@ def quote_create(request):
 
 @login_required
 @permission_required("sales.change_quote", raise_exception=True)
+@transaction.atomic
 def quote_edit(request, pk):
-    quote = get_object_or_404(visible_quotes(request.user), pk=pk)
+    # Locked while saving, so nobody can send or accept the quote while its lines are changing.
+    quote = get_object_or_404(visible_quotes(request.user).select_for_update(), pk=pk)
     if not quote.is_editable:
         messages.error(request, "Only draft quotes can be edited. Recall it to draft first.")
         return redirect("sales:quote_detail", pk=quote.pk)
@@ -482,9 +488,8 @@ def quote_edit(request, pk):
                      can_assign_owner=request.user.has_perm("sales.view_all_quote"))
     formset = QuoteLineFormSet(request.POST or None, instance=quote)
     if request.method == "POST" and form.is_valid() and formset.is_valid():
-        with transaction.atomic():
-            form.save()
-            formset.save()
+        form.save()
+        formset.save()
         messages.success(request, "Quote saved.")
         return redirect("sales:quote_detail", pk=quote.pk)
     return render(request, "sales/quote_form.html", {

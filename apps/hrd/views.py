@@ -667,8 +667,10 @@ def payslip_create(request):
 
 @login_required
 @permission_required("hrd.change_payslip", raise_exception=True)
+@transaction.atomic
 def payslip_edit(request, pk):
-    slip = get_object_or_404(Payslip.objects.select_related("employee"), pk=pk)
+    # Locked while saving, so a change somebody else makes at the same moment is not undone.
+    slip = get_object_or_404(Payslip.objects.select_for_update(of=("self",)).select_related("employee"), pk=pk)
     if slip.status != Payslip.Status.DRAFT:
         messages.error(request, "A published payslip cannot be edited. Send it back to draft first.")
         return redirect("hrd:payslip_detail", pk=slip.pk)
@@ -771,8 +773,10 @@ def opening_create(request):
 
 @login_required
 @permission_required("hrd.change_jobopening", raise_exception=True)
+@transaction.atomic
 def opening_edit(request, pk):
-    opening = get_object_or_404(JobOpening.objects.select_related("position"), pk=pk)
+    # Locked while saving, so a change somebody else makes at the same moment is not undone.
+    opening = get_object_or_404(JobOpening.objects.select_for_update(of=("self",)).select_related("position"), pk=pk)
     title = f"Edit opening: {opening.position.title}"
     form = JobOpeningForm(request.POST or None, instance=opening)
     if request.method == "POST" and form.is_valid():
@@ -837,8 +841,10 @@ def candidate_create(request, pk):
 
 @login_required
 @permission_required("hrd.change_candidate", raise_exception=True)
+@transaction.atomic
 def candidate_edit(request, pk):
-    candidate = get_object_or_404(Candidate.objects.select_related("opening"), pk=pk)
+    # Locked while saving, so a change somebody else makes at the same moment is not undone.
+    candidate = get_object_or_404(Candidate.objects.select_for_update(of=("self",)).select_related("opening"), pk=pk)
     return _candidate_form(request, candidate, f"Edit candidate: {candidate.full_name}", "Candidate updated.")
 
 

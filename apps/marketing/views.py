@@ -2,6 +2,7 @@ from datetime import date, timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.db import transaction
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -92,8 +93,10 @@ def campaign_create(request):
 
 @login_required
 @permission_required("marketing.change_campaign", raise_exception=True)
+@transaction.atomic
 def campaign_edit(request, pk):
-    campaign = get_object_or_404(Campaign, pk=pk)
+    # Locked while saving, so a change somebody else makes at the same moment is not undone.
+    campaign = get_object_or_404(Campaign.objects.select_for_update(), pk=pk)
     form = CampaignForm(request.POST or None, instance=campaign)
     if request.method == "POST" and form.is_valid():
         form.save()

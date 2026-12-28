@@ -75,10 +75,19 @@ def stamp_problem(value):
     return None
 
 
+def visitor_address(request):
+    """The visitor's address. Behind our own proxy that is the last one in X-Forwarded-For: the proxy wrote it,
+    everything before it comes from the visitor and can be made up."""
+    if settings.BEHIND_PROXY:
+        last = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip()
+        if last:
+            return last
+    return request.META.get("REMOTE_ADDR", "unknown")
+
+
 def over_rate_limit(request):
     """Count every POST from this address; True once it passes the hourly limit."""
-    ip = request.META.get("REMOTE_ADDR", "unknown")
-    key = f"capture-rate:{ip}"
+    key = f"capture-rate:{visitor_address(request)}"
     cache.add(key, 0, 3600)
     return cache.incr(key) > max_per_hour()
 

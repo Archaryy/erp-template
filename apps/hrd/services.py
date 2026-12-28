@@ -221,7 +221,7 @@ def check_can_set_role(employee, by):
 
 @transaction.atomic
 def set_login_role(employee_pk, role, *, by):
-    employee = Employee.objects.select_for_update().select_related("user").get(pk=employee_pk)
+    employee = Employee.objects.select_for_update(of=("self",)).select_related("user").get(pk=employee_pk)
     check_can_set_role(employee, by)
     if not roles_hr_can_give().filter(pk=role.pk).exists():
         raise RoleRefused("HR cannot give that role.")

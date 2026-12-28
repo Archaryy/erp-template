@@ -18,3 +18,37 @@ jobs:
       - run: python manage.py check
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py test
+
+  # The same tests on the database a server uses. It finds what SQLite forgives.
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: erp
+          POSTGRES_PASSWORD: erp
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U erp" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://erp:erp@localhost:5432/erp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-server.txt
+      - run: python manage.py test
+
+  # Build the image, start everything and open the login page.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 make_env.py
+      - run: docker compose up -d --build --wait --wait-timeout 180
+      - run: docker compose exec -T -e DJANGO_HTTPS=1 -e DJANGO_EMAIL_HOST=mail.example.com web python manage.py check --deploy
+      - run: curl --fail --silent --show-error http://localhost:8000/accounts/login/ | grep -q csrfmiddlewaretoken
+      - if: failure()
+        run: docker compose logs

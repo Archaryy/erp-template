@@ -92,6 +92,15 @@ The built stylesheet `static/css/app.css` is committed, so you only need Tailwin
 .\tools\tailwindcss.exe -c tailwind.config.js -i static_src\input.css -o static\css\app.css --minify
 ```
 
+## Run it on a server
+
+```powershell
+python make_env.py              # writes .env with fresh secrets
+docker compose up -d --build    # PostgreSQL + the app on http://localhost:8000
+```
+
+With a domain (`python make_env.py erp.example.com`) it also sets up HTTPS. Updates, backups and settings: [docs/DEPLOYING.md](docs/DEPLOYING.md).
+
 ## Configuration
 
 Settings come from environment variables; the defaults are for local development only. See `.env.example`.
@@ -102,15 +111,18 @@ Settings come from environment variables; the defaults are for local development
 | `DJANGO_DEBUG` | `0` in production |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames |
 | `DJANGO_TIME_ZONE` | Timezone a new install starts with, e.g. `Asia/Jakarta` (default `UTC`). After that, the one in Company settings counts. |
+| `DATABASE_URL` | PostgreSQL address. Without it: SQLite |
+| `DJANGO_HTTPS`, `DJANGO_BEHIND_PROXY`, `DJANGO_HSTS_SECONDS` | HTTPS on a server, see `.env.example` |
+| `DJANGO_EMAIL_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM` | Mail server for password resets |
 | `DJANGO_MEDIA_ROOT` | Folder for uploaded attachments and the company logo (default `media/` in the project). Back it up with the database. |
 
 PowerShell example: `$env:DJANGO_DEBUG = "0"`.
 
-Optional, for the public enquiry form: add `CAPTURE_MAX_PER_HOUR = 5` and `CAPTURE_MIN_SECONDS = 3` to `config/settings.py` to change the limits (those are the defaults). Behind a reverse proxy the rate limit sees the proxy's address, so configure the proxy's forwarded address handling before relying on it.
+Optional, for the public enquiry form: add `CAPTURE_MAX_PER_HOUR = 5` and `CAPTURE_MIN_SECONDS = 3` to `config/settings.py` to change the limits (those are the defaults). Behind a reverse proxy, set `DJANGO_BEHIND_PROXY=1` so the limit counts per visitor.
 
 ## Roadmap
 
-Editing roles in the browser; Docker/PostgreSQL, API, Indonesian language. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
+API, Indonesian language. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
 
 ## License
 

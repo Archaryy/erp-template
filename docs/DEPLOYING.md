@@ -1,0 +1,82 @@
+# Running it on a server
+
+On your own computer nothing changes: `python manage.py runserver` with SQLite, as in the README. This page is for a server, or for trying the server setup at home.
+
+You need [Docker](https://www.docker.com/products/docker-desktop/). It runs three parts: the database (PostgreSQL), the app, and with a domain also Caddy, which takes care of HTTPS.
+
+## Try it on your own computer
+
+```powershell
+python make_env.py
+docker compose up -d --build
+docker compose exec web python manage.py createsuperuser
+```
+
+Open http://localhost:8000. If that port is taken, add `PORT=8010` to `.env`, run `docker compose up -d` and use 8010.
+
+This is a new, empty system. It does not see your `db.sqlite3`. For sample data: `docker compose exec web python manage.py seed_demo`.
+
+Stop it with `docker compose down`; the data stays. `docker compose down -v` also **deletes all data**.
+
+## On a server with a domain
+
+1. Point the domain (for example `erp.example.com`) to the server's address, and open ports 80 and 443.
+2. On the server, get the code and run:
+
+```bash
+python3 make_env.py erp.example.com
+docker compose up -d --build
+docker compose exec web python manage.py createsuperuser
+```
+
+Caddy gets the HTTPS certificate by itself and renews it. Make the superuser right away and choose a strong password: the site is public from the moment it runs.
+
+When HTTPS has worked well for some days, add `DJANGO_HSTS_SECONDS=31536000` to `.env`: browsers then refuse plain HTTP for a year.
+
+## Update
+
+Make a backup first (below), then:
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Every start runs `migrate` and `seed_roles` by itself. Changes made on the Roles page are kept.
+
+## Backup
+
+Three things belong together: the database, the uploads and `.env`.
+
+```bash
+docker compose exec db pg_dump -U erp -Fc -f /tmp/erp.dump erp
+docker compose cp db:/tmp/erp.dump erp.dump
+docker compose cp web:/data/media media-backup
+```
+
+Keep them, and a copy of `.env`, on another computer. To put a database back (this **replaces** what is there now):
+
+```bash
+docker compose stop web
+docker compose cp erp.dump db:/tmp/erp.dump
+docker compose exec db pg_restore -U erp -d erp --clean --if-exists /tmp/erp.dump
+docker compose start web
+```
+
+Try a restore once before you need it.
+
+## Settings
+
+`make_env.py` writes `.env` once and never overwrites it. **Keep the passwords in it:** the database keeps its first password, so a new one locks the app out. After a change in `.env`, run `docker compose up -d`.
+
+The app refuses to start on a server with a missing, short or default secret key, or without its address. All settings are in `.env.example`.
+
+## When something is wrong
+
+- `docker compose ps` shows what runs, `docker compose logs web` shows errors.
+- "Bad Request (400)": the address in the browser is not in `DJANGO_ALLOWED_HOSTS`.
+- You keep landing on `https://` and it doesn't open: `DJANGO_HTTPS=1` without a domain. Set it to `0` at home.
+
+## Without Docker
+
+Install `requirements-server.txt`, set the variables from `.env.example`, run `collectstatic`, `migrate` and `seed_roles`, and start `gunicorn config.wsgi` behind a proxy with HTTPS. Set `DJANGO_BEHIND_PROXY=1` only when that proxy sets `X-Forwarded-Proto` and `X-Forwarded-For` itself. Never let the web server publish the media folder: the app checks who may see a file.

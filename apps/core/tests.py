@@ -2167,3 +2167,157 @@ class ExtraAccessTests(RolesTestCase):
         self.give("sales.view_customer", "marketing.view_campaign")
         self.assertIn(self.ben, owner_choices())
         self.assertIn(self.ben, marketing_people())
+
+
+# ---------------------------------------------------------------------------
+# On a server
+# ---------------------------------------------------------------------------
+
+import json  # noqa: E402
+import os  # noqa: E402
+import subprocess  # noqa: E402
+import sys  # noqa: E402
+import tempfile  # noqa: E402
+import threading  # noqa: E402
+
+import make_env  # noqa: E402
+from django.db import connection, transaction  # noqa: E402
+from django.test import TransactionTestCase, skipUnlessDBFeature  # noqa: E402
+
+from apps.hrd.models import Candidate, Department, Employee, JobOpening, Payslip, Position  # noqa: E402
+from apps.marketing.models import Campaign  # noqa: E402
+from apps.sales.models import QuoteLine  # noqa: E402
+
+
+class ServerSettingsTests(TestCase):
+    """settings.py reads the environment once, at the start, so each check starts a fresh Python."""
+
+    GOOD = {"DJANGO_DEBUG": "0", "DJANGO_SECRET_KEY": "k" * 60, "DJANGO_ALLOWED_HOSTS": "erp.example.com"}
+
+    def load(self, **environment):
+        names = ["DEBUG", "SECURE_SSL_REDIRECT", "SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE", "SECURE_HSTS_SECONDS", "SECURE_PROXY_SSL_HEADER", "ALLOWED_HOSTS"]
+        code = f"import json, config.settings as s; print(json.dumps({{n: getattr(s, n, None) for n in {names}}}))"
+        clean = {k: v for k, v in os.environ.items() if not k.startswith("DJANGO_") and k != "DATABASE_URL"}
+        return subprocess.run([sys.executable, "-c", code], env={**clean, **environment}, cwd=django_settings.BASE_DIR, capture_output=True, text=True)
+
+    def test_a_server_does_not_start_with_a_known_key_or_without_its_address(self):
+        for change, words in (
+            ({"DJANGO_SECRET_KEY": ""}, "DJANGO_SECRET_KEY"),
+            ({"DJANGO_SECRET_KEY": "dev-only-insecure-key-change-me" * 2}, "DJANGO_SECRET_KEY"),
+            ({"DJANGO_SECRET_KEY": "short"}, "DJANGO_SECRET_KEY"),
+            ({"DJANGO_ALLOWED_HOSTS": " , "}, "DJANGO_ALLOWED_HOSTS"),
+        ):
+            with self.subTest(change=change):
+                result = self.load(**{**self.GOOD, **change})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"ImproperlyConfigured: Set {words}", result.stderr)
+
+    def test_a_server_uses_https_unless_told_otherwise(self):
+        secure = json.loads(self.load(**self.GOOD).stdout)
+        self.assertEqual([secure[n] for n in ("DEBUG", "SECURE_SSL_REDIRECT", "SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE")], [False, True, True, True])
+        self.assertGreater(secure["SECURE_HSTS_SECONDS"], 0)
+        self.assertIsNone(secure["SECURE_PROXY_SSL_HEADER"])  # without a proxy, visitors could fake this header
+        self.assertIsNotNone(json.loads(self.load(**self.GOOD, DJANGO_BEHIND_PROXY="1").stdout)["SECURE_PROXY_SSL_HEADER"])
+        self.assertIsNone(json.loads(self.load(**self.GOOD, DJANGO_HTTPS="0").stdout)["SECURE_SSL_REDIRECT"])
+
+    def test_reset_links_never_end_up_in_the_log(self):
+        code = "import config.settings as s; print(s.MAILERS['default']['BACKEND'].split('.')[-2], s.MAILERS['default'].get('OPTIONS', {}).get('host'))"
+        for extra, expected in (({}, "dummy None"), ({"DJANGO_EMAIL_HOST": "mail.example.com"}, "smtp mail.example.com")):
+            result = subprocess.run([sys.executable, "-c", code], env={**os.environ, **self.GOOD, **extra}, cwd=django_settings.BASE_DIR, capture_output=True, text=True)
+            self.assertEqual(result.stdout.strip(), expected)
+
+    def test_your_own_computer_needs_no_settings(self):
+        local = json.loads(self.load().stdout)
+        self.assertTrue(local["DEBUG"])
+        self.assertIsNone(local["SECURE_SSL_REDIRECT"])
+
+
+class MakeEnvTests(TestCase):
+    def write(self, *arguments):
+        with tempfile.TemporaryDirectory() as folder:
+            env = Path(folder) / ".env"
+            with mock.patch("builtins.print"):
+                self.assertEqual(make_env.main(arguments, env), 0)
+                first = env.read_text()
+                self.assertIn("already there", make_env.main(["other.example.com"], env))
+            self.assertEqual(env.read_text(), first)  # the database keeps its first password, so never a new one
+        return dict(line.split("=", 1) for line in first.splitlines() if not line.startswith("#"))
+
+    def test_every_env_has_its_own_secrets_and_is_never_overwritten(self):
+        one, two = self.write(), self.write()
+        for name in ("DJANGO_SECRET_KEY", "POSTGRES_PASSWORD"):
+            self.assertNotEqual(one[name], two[name])
+        self.assertGreaterEqual(len(one["DJANGO_SECRET_KEY"]), 50)
+        self.assertEqual((one["DJANGO_HTTPS"], "COMPOSE_PROFILES" in one), ("0", False))
+
+    def test_with_a_domain_it_is_https_behind_the_proxy(self):
+        env = self.write("ERP.example.com")
+        self.assertEqual((env["DJANGO_ALLOWED_HOSTS"], env["DOMAIN"]), ("erp.example.com",) * 2)
+        self.assertEqual((env["DJANGO_HTTPS"], env["DJANGO_BEHIND_PROXY"], env["COMPOSE_PROFILES"]), ("1", "1", "https"))
+
+    def test_not_a_domain(self):
+        for wrong in ("https://erp.example.com", "localhost", "a.b\nDJANGO_DEBUG=1"):
+            self.assertIn("is not a domain", make_env.main([wrong], Path("never-written")))
+        self.assertFalse(Path("never-written").exists())
+
+
+@skipUnlessDBFeature("has_select_for_update")
+class TwoPeopleAtOnceTests(TransactionTestCase):
+    """Someone saves an edit page while someone else changes the status of the same record.
+    SQLite has no row locks, so this only runs on PostgreSQL (GitHub Actions does that)."""
+
+    def setUp(self):
+        User.objects.create_superuser("root", password="x")
+        self.client.login(username="root", password="x")
+
+    def as_posted(self, page):
+        """What the browser would send back when you press Save without changing anything."""
+        forms = [page.context["form"]]
+        if "formset" in page.context:
+            forms += [page.context["formset"].management_form, *page.context["formset"].forms]
+        values = {box.html_name: box.value() for form in forms for box in form}
+        return {name: value for name, value in values.items() if value is not None and value is not False}
+
+    def check(self, page, record, field, value):
+        url = reverse(page, args=[record.pk])
+        data = self.as_posted(self.client.get(url))
+        answers = []
+
+        def save_the_page():
+            try:
+                answers.append(self.client.post(url, data).status_code)
+            finally:
+                connection.close()
+
+        other = threading.Thread(target=save_the_page)
+        with transaction.atomic():
+            mine = type(record).objects.select_for_update().get(pk=record.pk)
+            other.start()
+            other.join(0.7)
+            self.assertTrue(other.is_alive(), "The edit page did not wait for the lock.")
+            setattr(mine, field, value)
+            mine.save(update_fields=[field])
+        other.join(10)
+        self.assertEqual(answers, [302])  # saved or refused, but not an error page
+        record.refresh_from_db()
+        self.assertEqual(getattr(record, field), value)
+
+    def test_sales_pages(self):
+        customer = Customer.objects.create(name="Acme")
+        quote = Quote.objects.create(customer=customer)
+        QuoteLine.objects.create(quote=quote, description="Work", quantity=1, unit_price=100)
+        self.check("sales:quote_edit", quote, "status", "sent")
+        self.check("sales:lead_edit", Lead.objects.create(first_name="Ann", last_name="Lee"), "status", "converted")
+        self.check("sales:opportunity_edit", Opportunity.objects.create(title="Deal", customer=customer), "stage", "won")
+
+    def test_a_link_that_was_switched_off_stays_off(self):
+        campaign = Campaign.objects.create(name="Spring", start_date=date(2026, 3, 1))
+        self.check("marketing:campaign_edit", campaign, "capture_token", "a-brand-new-link")
+
+    def test_hr_pages(self):
+        position = Position.objects.create(title="Clerk", department=Department.objects.create(name="Office"))
+        ann = Employee.objects.create(employee_number="E1", first_name="Ann", last_name="Lee", email="ann@example.com", hire_date=date(2026, 1, 1),
+                                      department=position.department, position=position)
+        self.check("hrd:payslip_edit", Payslip.objects.create(employee=ann, month=date(2026, 11, 1), base_salary=1000), "status", "published")
+        candidate = Candidate.objects.create(opening=JobOpening.objects.create(position=position), first_name="Bo", last_name="Li", email="bo@example.com")
+        self.check("hrd:candidate_edit", candidate, "stage", "interview")
