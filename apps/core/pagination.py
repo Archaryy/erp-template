@@ -1,7 +1,4 @@
-"""Paging for every list page: one place, so every list behaves the same.
-
-YOUR TURN: replace the two TODO blocks below. Cheat sheet at the bottom.
-"""
+"""Paging for every list page: one place, so every list behaves the same."""
 from django.core.paginator import Paginator
 
 PAGE_SIZE = 25
@@ -17,7 +14,7 @@ def paginate(request, queryset, per_page=PAGE_SIZE):
     """
     paginator = Paginator(queryset, per_page)
     number = request.GET.get("page")
-    return paginator.get_page(number)                # turn it back into text like q=acme&status=new
+    return paginator.get_page(number)
 
 
 def keep_filters(request):
@@ -28,4 +25,4 @@ def keep_filters(request):
     """
     params = request.GET.copy()
     params.pop("page", None)
-    return params.urlencode()
+    return params.urlencode()  # back into text like q=acme&status=new

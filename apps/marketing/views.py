@@ -12,6 +12,7 @@ from .forms import CampaignForm, ContentItemForm
 from .models import Campaign, Channel, ContentItem, generate_token
 from .results import campaign_results
 from apps.core.pagination import keep_filters, paginate
+from apps.core.params import whole_number
 
 @login_required
 @permission_required("marketing.view_campaign", raise_exception=True)
@@ -149,7 +150,7 @@ def content_calendar(request):
 def content_create(request):
     initial = {"assignee": request.user.pk, "publish_date": timezone.localdate()}
     campaign_id = request.GET.get("campaign", "")
-    if campaign_id.isdigit() and Campaign.objects.filter(pk=campaign_id).exists():
+    if whole_number(campaign_id) and Campaign.objects.filter(pk=campaign_id).exists():
         initial["campaign"] = campaign_id
     form = ContentItemForm(request.POST or None, initial=initial)
     if request.method == "POST" and form.is_valid():

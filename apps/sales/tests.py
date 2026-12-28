@@ -11,7 +11,9 @@ from apps.core.models import AuditLog
 from apps.marketing.models import Campaign
 
 from .models import Invoice, Payment, Contact, Customer, Product, Lead, Opportunity, Order, Quote, QuoteLine
-from .services import PaymentRefused, convert_lead, record_payment, reverse_payment, void_invoice
+from .services import (
+    PaymentRefused, cancel_order, convert_lead, create_invoice, create_order, record_payment, reverse_payment, void_invoice,
+)
 
 REP_KEYS = [
     "view_customer", "add_customer", "change_customer",
@@ -1168,9 +1170,7 @@ class ConfirmDialogTests(SalesTestCase):
         self.assertContains(page, 'hx-confirm="Mark Acme deal as lost?"', count=1)  # not on "Proposal"
 
 
-class OrderTests(SalesTestCase):
-    """An accepted quote becomes an order; a wrong order is cancelled, never deleted."""
-
+class OrderTestCase(SalesTestCase):
     def setUp(self):
         super().setUp()
         for user in (self.rep1, self.rep2, self.boss):
@@ -1189,6 +1189,10 @@ class OrderTests(SalesTestCase):
 
     def act(self, name, order, **data):
         return self.client.post(reverse(f"sales:{name}", args=[order.pk]), data, follow=True)
+
+
+class OrderTests(OrderTestCase):
+    """An accepted quote becomes an order; a wrong order is cancelled, never deleted."""
 
     def test_accepted_quote_becomes_an_order_with_its_own_lines(self):
         quote = self.quote(lines=2)
@@ -1282,3 +1286,50 @@ class OrderTests(SalesTestCase):
         url = reverse("sales:order_list")
         for query, found in (({"status": "open", "q": "acme"}, 1), ({"status": "cancelled"}, 0), ({"q": "nobody"}, 0)):
             self.assertEqual(len(self.client.get(url, query).context["orders"]), found, query)
+
+
+class OrderAndInvoiceTests(OrderTestCase):
+    """An order and an invoice of the same quote point at each other."""
+
+    WARNING = "Cancelling the order does not cancel the invoice."
+
+    def setUp(self):
+        super().setUp()
+        self.order, self.invoice = create_order(self.quote()), None
+        self.page = reverse("sales:order_detail", args=[self.order.pk])
+        self.login("rep1")
+
+    def bill(self):
+        self.invoice = create_invoice(self.order.quote)
+        return self.invoice
+
+    def test_cancelling_an_invoiced_order_warns_and_leaves_the_invoice(self):
+        create_invoice(self.quote())  # another quote's invoice is no reason to warn
+        self.assertNotContains(self.client.get(self.page), self.WARNING)
+        invoice = self.bill()
+        page = self.client.get(self.page)
+        self.assertContains(page, self.WARNING)
+        self.assertContains(page, f"Invoice {invoice.number} stays open")  # in the "are you sure?" question
+        self.assertContains(page, reverse("sales:invoice_detail", args=[invoice.pk]))
+        self.assertContains(self.act("order_cancel", self.order, reason="Stop"), f"Invoice {invoice.number} was not cancelled with it.")
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, "unpaid")
+
+    def test_a_void_invoice_gives_no_warning(self):
+        void_invoice(self.bill())
+        self.assertNotContains(self.client.get(self.page), self.WARNING)
+        self.assertNotContains(self.act("order_cancel", self.order, reason="Stop"), "was not cancelled with it")
+
+    def test_each_side_shows_only_what_you_may_see(self):
+        invoice = self.bill()
+        bill = reverse("sales:invoice_detail", args=[invoice.pk])
+        self.assertContains(self.client.get(bill), f"Order {self.order.number}")
+        self.make_user("orders", ["view_order", "view_all_order", "view_all_invoice"])  # "see all" without "view" opens nothing
+        self.login("orders")
+        self.assertNotContains(self.client.get(self.page), invoice.number)
+        self.make_user("bills", ["view_invoice", "view_all_invoice", "view_all_order"])
+        self.login("bills")
+        self.assertNotContains(self.client.get(bill), self.order.number)
+        self.login("rep1")
+        cancel_order(self.order, cancelled_by=self.rep1, reason="Stop")
+        self.assertNotContains(self.client.get(bill), self.order.number)

@@ -13,6 +13,9 @@
 - **Pay is hidden in the audit log:** payslip entries show which figures changed, and by whom, as `***`. `migrate` also hides the figures in older entries, for good.
 - **Orders:** an accepted quote can become an order (`SO-2026-0001`) with its own lines and an expected delivery date. An order can be cancelled with a reason; it stays on record and the quote can be ordered again. Orders are optional: a quote can still be invoiced directly. Run `migrate` and `seed_roles` after updating.
 - **Invoice a quote again after a void:** voiding an invoice frees its quote, so a corrected invoice can be made. Before, the quote could never be billed again. Invoices now keep their own copy of the lines and tax rate. Run `migrate` after updating; it fills these in for existing invoices.
+- **Orders and invoices know about each other:** an order shows the invoice of the same quote and the other way round. Cancelling an order that is already invoiced warns you that the invoice stays open.
+- **Demo data:** `seed_demo` now adds orders: two open, one cancelled.
+- **Small fixes:** odd values in the page address no longer crash a page. Quote and invoice numbers go on past 9999 in one year. A quantity of 0.01 is accepted. The empty "coming soon" page at `/hrd/` is gone.
 
 ## 0.4.0
 

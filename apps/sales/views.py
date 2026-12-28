@@ -25,6 +25,7 @@ from .services import (
 )
 from apps.core import csv_tools
 from apps.core.pagination import keep_filters, paginate
+from apps.core.params import whole_number
 
 def can_assign_owner(user):
     return user.has_perm("sales.view_all_customer")
@@ -117,7 +118,7 @@ def contact_create(request):
     initial = {}
     cancel_url = reverse("sales:customer_list")
     customer_id = request.GET.get("customer", "")
-    if customer_id.isdigit() and visible_customers(request.user).filter(pk=customer_id).exists():
+    if whole_number(customer_id) and visible_customers(request.user).filter(pk=customer_id).exists():
         initial["customer"] = customer_id
         cancel_url = reverse("sales:customer_detail", args=[customer_id])
     form = ContactForm(request.POST or None, initial=initial, user=request.user)
@@ -452,7 +453,7 @@ def quote_create(request):
     assign = request.user.has_perm("sales.view_all_quote")
     initial = {"owner": request.user.pk}
     customer_id = request.GET.get("customer", "")
-    if customer_id.isdigit() and visible_customers(request.user).filter(pk=customer_id).exists():
+    if whole_number(customer_id) and visible_customers(request.user).filter(pk=customer_id).exists():
         initial["customer"] = customer_id
     form = QuoteForm(request.POST or None, user=request.user, can_assign_owner=assign, initial=initial)
     formset = QuoteLineFormSet(request.POST or None, instance=Quote())
@@ -581,8 +582,12 @@ def render_invoice(request, invoice, payment_form=None):
     else:
         payment_form = None
     payments = invoice.payments.select_related("reversal")
+    orders = Order.objects.none()
+    if request.user.has_perm("sales.view_order"):
+        orders = visible_orders(request.user).filter(quote=invoice.quote_id).exclude(status=Order.Status.CANCELLED)
     return render(request, "sales/invoice_detail.html", {
         "invoice": invoice,
+        "orders": orders,
         "quote": invoice.quote,
         "lines": invoice.lines.all(),
         "payments": payments,
@@ -696,12 +701,20 @@ def get_order(request, pk):
     )
 
 
+def live_invoices(user, order):
+    """What was billed for the same quote and still counts, as far as this person may see invoices."""
+    if not user.has_perm("sales.view_invoice"):
+        return Invoice.objects.none()
+    return visible_invoices(user).filter(quote=order.quote_id).exclude(status=Invoice.Status.VOID)
+
+
 def render_order(request, order, date_form=None):
     can_change = order.status == Order.Status.OPEN and request.user.has_perm("sales.change_order")
     return render(request, "sales/order_detail.html", {
         "order": order,
         "quote": order.quote,  # accepted, so its tax and totals can no longer change
         "lines": order.lines.all(),
+        "invoices": live_invoices(request.user, order),
         "can_change": can_change,
         "date_form": (date_form or OrderDateForm(instance=order)) if can_change else None,
     })
@@ -741,4 +754,6 @@ def order_cancel(request, pk):
         messages.error(request, str(refused))
     else:
         messages.success(request, f"{order.number} is now cancelled.")
+        for invoice in live_invoices(request.user, order):
+            messages.error(request, f"Invoice {invoice.number} was not cancelled with it. If the customer should not pay, have it voided too.")
     return redirect("sales:order_detail", pk=pk)

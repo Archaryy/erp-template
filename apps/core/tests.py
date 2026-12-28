@@ -1656,3 +1656,50 @@ class CompanyTimezoneTests(TestCase):
             and re.search(r"date\.today|datetime\.now", f.read_text(encoding="utf-8"))
         ]
         self.assertEqual(guilty, [], "use timezone.localdate() instead")
+
+
+class OddAddressTests(TestCase):
+    """Whatever someone types in the address, no page crashes."""
+
+    ODD = ["\u00b2", "\u0663", "9" * 30, "-1", "0", "abc", ""]  # a small 2, an Arabic 3, far too long, ...
+
+    def test_no_page_crashes_on_an_odd_number(self):
+        self.client.force_login(User.objects.create_superuser("boss", password="x"))
+        for page, name in (
+            ("core:setup", "step"), ("hrd:employee_list", "department"), ("hrd:attendance_day", "department"),
+            ("hrd:attendance_month", "department"), ("hrd:position_options", "department"), ("hrd:employee_create", "user"),
+            ("hrd:employee_create", "candidate"), ("hrd:payslip_attendance", "employee"), ("marketing:content_create", "campaign"),
+            ("sales:contact_create", "customer"), ("sales:quote_create", "customer"),
+        ):
+            for odd in self.ODD:
+                with self.subTest(page=page, name=name, odd=odd):
+                    response = self.client.get(reverse(page), {name: odd, "month": "2026-12"})
+                    self.assertEqual(response.status_code, 404 if name == "candidate" else 200)
+        for odd in self.ODD:
+            with self.subTest(form=odd):
+                self.assertEqual(self.client.post(reverse("hrd:employee_create"), {"department": odd}).status_code, 200)
+
+    def test_whole_number_is_the_only_reader(self):
+        from .params import whole_number
+        self.assertEqual([whole_number(t) for t in ("7", 7, "007", "9" * 18)], [7, 7, 7, int("9" * 18)])
+        self.assertEqual({whole_number(t) for t in ("\u00b2", "\u0663", "9" * 19, "-1", "1.5", " ", "", None)}, {None})
+        root = Path(django_settings.BASE_DIR) / "apps"
+        guilty = [str(f.relative_to(root)) for f in root.rglob("*.py")
+                  if f.name not in ("tests.py", "params.py") and ".isdigit()" in f.read_text(encoding="utf-8")]
+        self.assertEqual(guilty, [], "use whole_number() instead")
+
+    def test_there_is_no_empty_hrd_page(self):
+        self.client.force_login(User.objects.create_superuser("boss", password="x"))
+        self.assertEqual(self.client.get("/hrd/").status_code, 404)
+
+
+class DemoOrderTests(TestCase):
+    def test_demo_orders_are_added_once_and_get_the_rep_later(self):
+        from apps.sales.models import Order
+        call_command("seed_demo", stdout=StringIO())
+        self.assertEqual(sorted(Order.objects.values_list("status", flat=True)), ["cancelled", "open", "open"])
+        self.assertTrue(all(o.expected_date > timezone.localdate() for o in Order.objects.filter(status="open")))
+        with override_settings(DEBUG=True):
+            call_command("seed_demo", "--with-logins", stdout=StringIO())
+        self.assertEqual(Order.objects.count(), 3)
+        self.assertEqual(set(Order.objects.values_list("owner__username", flat=True)), {"rina.wulandari"})

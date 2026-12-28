@@ -12,6 +12,9 @@
     {% if perms.sales.view_quote %}
     <a href="{% url 'sales:quote_detail' quote.pk %}" class="btn btn-secondary">Quote {{ quote.number }}</a>
     {% endif %}
+    {% for order in orders %}
+    <a href="{% url 'sales:order_detail' order.pk %}" class="btn btn-secondary">Order {{ order.number }}</a>
+    {% endfor %}
     {% if can_void %}
     <form method="post" action="{% url 'sales:invoice_void' invoice.pk %}"
           data-confirm="Void {{ invoice.number }}? This cannot be undone. The quote can then be invoiced again.">

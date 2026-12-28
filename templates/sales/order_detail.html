@@ -12,6 +12,9 @@
     {% if perms.sales.view_quote %}
     <a href="{% url 'sales:quote_detail' quote.pk %}" class="btn btn-secondary">Quote {{ quote.number }}</a>
     {% endif %}
+    {% for invoice in invoices %}
+    <a href="{% url 'sales:invoice_detail' invoice.pk %}" class="btn btn-secondary">Invoice {{ invoice.number }}</a>
+    {% endfor %}
     <button onclick="window.print()" class="bg-slate-800 text-white px-3 py-2 rounded hover:bg-slate-700">Print / save as PDF</button>
   </div>
 </div>
@@ -83,8 +86,11 @@
 <details class="bg-white p-6 rounded shadow max-w-lg mt-4 print:hidden">
   <summary class="text-red-600 cursor-pointer">Cancel this order</summary>
   <form method="post" action="{% url 'sales:order_cancel' order.pk %}" class="mt-2"
-        data-confirm="Cancel {{ order.number }}? This cannot be undone. You can make a new order from the quote.">
+        data-confirm="Cancel {{ order.number }}?{% for invoice in invoices %} Invoice {{ invoice.number }} stays open and is not cancelled with it.{% endfor %} This cannot be undone. You can make a new order from the quote.">
     {% csrf_token %}
+    {% for invoice in invoices %}
+    <p class="mb-4 p-3 rounded bg-amber-100 text-amber-800">This quote already has invoice {{ invoice.number }} ({{ invoice.get_status_display|lower }}). Cancelling the order does not cancel the invoice.</p>
+    {% endfor %}
     <p><label for="reason">Reason:</label>
       <input type="text" name="reason" id="reason" maxlength="200" required></p>
     <button class="btn btn-secondary">Cancel order</button>

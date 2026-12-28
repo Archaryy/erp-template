@@ -16,6 +16,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from apps.core.notifications import mark_read
 from apps.core.pagination import keep_filters, paginate
+from apps.core.params import whole_number
 
 def manage_users_required(view):
     """Reusable lock: logged in AND holding the manage_users key."""
@@ -156,12 +157,6 @@ def dashboard(request):
     return render(request, "core/dashboard.html", context)
 
 @login_required
-@permission_required("core.access_hrd", raise_exception=True)
-def hrd_home(request):
-    return render(request, "core/placeholder.html", {"title": "HRD"})
-
-
-@login_required
 def start(request):
     """Where the login page sends you. An admin of a brand-new install goes to the setup wizard first."""
     if request.user.has_perm("core.manage_users") and not CompanyProfile.load().setup_done:
@@ -180,8 +175,9 @@ SETUP_STEPS = [
 
 @manage_users_required
 def setup(request):
-    step = request.GET.get("step", "1")
-    step = int(step) if step.isdigit() and 1 <= int(step) <= len(SETUP_STEPS) else 1
+    step = whole_number(request.GET.get("step")) or 1
+    if step > len(SETUP_STEPS):
+        step = 1
     title, fields = SETUP_STEPS[step - 1]
     company = CompanyProfile.load()
     if not fields:  # the last step: a checklist and the Finish button

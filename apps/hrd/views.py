@@ -31,6 +31,7 @@ from apps.core.models import CompanyProfile
 from apps.core import csv_tools
 from apps.core.notifications import notify
 from apps.core.pagination import keep_filters, paginate
+from apps.core.params import whole_number
 
 @login_required
 @permission_required("hrd.view_department", raise_exception=True)
@@ -109,7 +110,7 @@ def employee_list(request):
             | Q(employee_number__icontains=q)
             | Q(email__icontains=q)
         )
-    if dept.isdigit():
+    if whole_number(dept):
         employees = employees.filter(department_id=dept)
     if status in Employee.Status.values:
         employees = employees.filter(status=status)
@@ -181,7 +182,7 @@ def employee_create(request):
     # Coming from the Users list ("Create employee record"): prefill from that login.
     initial = {}
     user_id = request.GET.get("user", "")
-    if user_id.isdigit():
+    if whole_number(user_id):
         linked_user = User.objects.filter(pk=user_id, employee__isnull=True).first()
         if linked_user:
             initial = {
@@ -196,7 +197,7 @@ def employee_create(request):
         if not request.user.has_perm("hrd.change_candidate"):
             raise PermissionDenied
         candidate_id = request.GET["candidate"]
-        if not candidate_id.isdigit():
+        if not whole_number(candidate_id):
             raise Http404
         candidate = get_object_or_404(Candidate.objects.select_related("opening__position"), pk=candidate_id)
         try:
@@ -446,7 +447,7 @@ def position_options(request):
     if not (user.has_perm("hrd.add_employee") or user.has_perm("hrd.change_employee")):
         raise PermissionDenied
     dept = request.GET.get("department", "")
-    if dept.isdigit():
+    if whole_number(dept):
         positions = Position.objects.filter(department_id=dept, is_active=True)
     else:
         positions = Position.objects.none()
@@ -630,7 +631,7 @@ def payslip_list(request):
 def _payslip_attendance(employee_id, month):
     """What the attendance box beside the payslip form shows. Information only: it never changes the figures."""
     employee = None
-    if str(employee_id or "").isdigit():
+    if whole_number(employee_id):
         employee = Employee.objects.filter(pk=employee_id).first()
     if employee is None or month is None:
         return {"employee": None}

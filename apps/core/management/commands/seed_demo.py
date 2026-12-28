@@ -17,8 +17,8 @@ from django.utils import timezone
 from apps.core.clock import company_zone
 from apps.hrd.models import Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
 from apps.hrd.services import move_candidate, publish_payslip
-from apps.sales.models import Customer, Invoice, Quote, QuoteLine
-from apps.sales.services import create_invoice, record_payment
+from apps.sales.models import Customer, Invoice, Order, Quote, QuoteLine
+from apps.sales.services import cancel_order, create_invoice, create_order, record_payment, set_expected_date
 
 DEMO_PASSWORD = "demo-pass-123"
 DEMO_REASON = "Demo: "  # marks the leave requests this command made
@@ -132,6 +132,13 @@ QUOTES = [
     ("Training", "CV Demo Sejahtera", "accepted", "Staff training day", 3, 300, 5, 0),
     ("Extra licences", "CV Demo Sejahtera", "sent", "Additional users", 20, 15, None, 0),
     ("Cafe rollout", "Demo Kopi Group", "draft", "Branch setup", 4, 250, None, 0),
+    ("New counter", "CV Demo Sejahtera", "accepted", "Counter installation", 2, 800, None, 0),
+]
+
+# Orders: quote key, days until the expected delivery, reasons of earlier orders that were cancelled.
+ORDERS = [
+    ("Training", 7, []),
+    ("New counter", 21, ["Wrong delivery address"]),
 ]
 
 
@@ -323,12 +330,23 @@ class Command(BaseCommand):
                 )
                 note("payments", True)
 
+        for key, days, cancelled in ORDERS:
+            quote = Quote.objects.get(notes=DEMO_REASON + key)
+            if quote.status != Quote.Status.ACCEPTED or quote.orders.exists():
+                continue
+            for reason in cancelled:
+                cancel_order(create_order(quote), cancelled_by=rep, reason=reason)
+                note("orders", True)
+            set_expected_date(create_order(quote), timezone.localdate() + timedelta(days=days))
+            note("orders", True)
+
         # A login added on a later run takes over the unowned demo records.
         if rep:
             names = [name for name, _industry, _status in CUSTOMERS]
             for model, lookup in (
                 (Customer, {"name__in": names}),
                 (Quote, {"notes__startswith": DEMO_REASON}),
+                (Order, {"quote__notes__startswith": DEMO_REASON}),
                 (Invoice, {"quote__notes__startswith": DEMO_REASON}),
             ):
                 for record in model.objects.filter(owner__isnull=True, **lookup):

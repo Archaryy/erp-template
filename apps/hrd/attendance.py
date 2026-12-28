@@ -4,6 +4,8 @@ from datetime import date, timedelta
 
 from django.db.models import Count, DurationField, ExpressionWrapper, F, Q, Sum
 
+from apps.core.params import whole_number
+
 from .models import Attendance, Employee, LeaveRequest
 
 LEFT = [Employee.Status.RESIGNED, Employee.Status.TERMINATED]
@@ -46,7 +48,7 @@ def people_for(day_start, day_end, q="", department=""):
         people = people.filter(
             Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(employee_number__icontains=q)
         )
-    if department.isdigit():
+    if whole_number(department):
         people = people.filter(department_id=department)
     return people
 

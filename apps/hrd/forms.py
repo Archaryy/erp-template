@@ -10,6 +10,7 @@ from django.urls import reverse_lazy
 from django.utils import timezone
 
 from apps.core import passwords
+from apps.core.params import whole_number
 
 from .models import (
     Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position,
@@ -64,7 +65,7 @@ class EmployeeForm(forms.ModelForm):
             or self.initial.get("department")
             or current.department_id
         )
-        if str(dept_id).isdigit():
+        if whole_number(dept_id):
             self.fields["position"].queryset = active_or_current(
                 Position.objects.filter(department_id=dept_id), current.position_id
             )
