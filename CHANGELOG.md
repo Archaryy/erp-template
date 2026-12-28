@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 - **New module: Accounting.** One list for supplier bills and other costs (`EXP-2026-0001`), with a category, tax, a due date, attachments and payments. The same invoice number from the same supplier is refused. An expense is never edited: void it with a reason and enter it again. A purchase order has an "Enter the bill" button, and you are warned when the bills add up to more than the order.
 - **Yearly report:** income, expenses and result per month and by category, for a fiscal year. Either what was billed (without tax) or the money that really moved. Prints and downloads as CSV. Salaries are not added by themselves, because Finance may not see pay.
@@ -17,7 +17,7 @@
 - **Two new roles:** Stock Manager (everything in Stock) and Stock Staff (stock in and out, no corrections). Company Admin, Finance, Sales Manager and Sales Rep can look.
 - Stock is on after updating; switch it off in Company settings if you don't need it. It needs Sales, because it counts the products of the price list.
 - **Demo data:** `seed_demo` adds four products with stock, two suppliers and three purchase orders, a partly delivered order and five expenses, and with `--with-logins` a login for each new role.
-- Upgrading from 0.5.0: run `migrate` and `seed_roles` once.
+- Upgrading from 0.5.0: back up the database, then run `migrate` and `seed_roles` once.
 
 ## 0.5.0
 
