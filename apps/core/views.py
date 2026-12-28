@@ -162,6 +162,14 @@ def dashboard(request):
             "items": items.count(),
             "low": low(items).count(),
         }
+    if on["purchasing"] and request.user.has_perm("purchasing.view_purchaseorder"):
+        from apps.purchasing.models import PurchaseOrder
+
+        waiting = PurchaseOrder.objects.filter(status__in=PurchaseOrder.WAITING)
+        context["purchasing_stats"] = {
+            "waiting": waiting.count(),
+            "late": waiting.filter(expected_date__lt=timezone.localdate()).count(),
+        }
     return render(request, "core/dashboard.html", context)
 
 @login_required

@@ -81,8 +81,17 @@
     {% endif %}
   </a>
   {% endif %}
+  {% if modules.purchasing and perms.core.access_purchasing and perms.purchasing.view_purchaseorder %}
+  <a href="{% url 'purchasing:order_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
+    <div class="font-bold mb-2">Purchasing</div>
+    <div class="text-sm text-gray-600">{{ purchasing_stats.waiting }} order{{ purchasing_stats.waiting|pluralize }} on the way</div>
+    {% if purchasing_stats.late %}
+    <div class="text-sm text-red-800 font-medium">{{ purchasing_stats.late }} late</div>
+    {% endif %}
+  </a>
+  {% endif %}
 </div>
-{% if modules.hrd and perms.core.access_hrd or modules.sales and perms.core.access_sales or modules.marketing and perms.core.access_marketing or modules.stock and perms.core.access_stock %}{% else %}
+{% if modules.hrd and perms.core.access_hrd or modules.sales and perms.core.access_sales or modules.marketing and perms.core.access_marketing or modules.stock and perms.core.access_stock or modules.purchasing and perms.core.access_purchasing %}{% else %}
 <p class="text-gray-500">There is no module for you here.{% if modules.hrd %} Use <strong>My leave</strong> and <strong>My profile</strong> in the top bar.{% endif %}</p>
 {% endif %}
 {% endblock %}

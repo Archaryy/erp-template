@@ -38,14 +38,15 @@ def stop_counting(item):
 
 
 @transaction.atomic
-def move_stock(item, *, kind, quantity, recorded_by, reference=""):
-    """Goods came in or went out."""
+def move_stock(item, *, kind, quantity, recorded_by, reference="", document=""):
+    """Goods came in or went out. `document` is the number of the order that caused it, if any."""
     item = _lock(item)
     if kind not in (Kind.IN, Kind.OUT):
         raise StockRefused("Choose stock in or stock out.")
     if quantity <= 0:
         raise StockRefused("The quantity must be more than zero.")
-    return _add(item, kind, quantity if kind == Kind.IN else -quantity, recorded_by=recorded_by, reference=reference[:100])
+    return _add(item, kind, quantity if kind == Kind.IN else -quantity, recorded_by=recorded_by,
+                reference=reference[:100], document=document)
 
 
 @transaction.atomic
@@ -64,8 +65,9 @@ def count_stock(item, *, counted, recorded_by, reason):
 
 
 @transaction.atomic
-def reverse_movement(movement, *, recorded_by, reason):
-    """Undo an entry made by mistake, keeping both on record."""
+def reverse_movement(movement, *, recorded_by, reason, document=""):
+    """Undo an entry made by mistake, keeping both on record. An entry made by a document is only
+    undone by that document (it passes its own number), so the two never disagree."""
     item = _lock(movement.item)
     movement = StockMovement.objects.get(pk=movement.pk)
     reason = reason.strip()
@@ -73,6 +75,8 @@ def reverse_movement(movement, *, recorded_by, reason):
         raise StockRefused("Say why the entry is being reversed.")
     if movement.reverses_id:
         raise StockRefused("That entry is itself a reversal.")
+    if movement.document != document:
+        raise StockRefused(f"This entry belongs to {movement.document}, so undo it there.")
     if StockMovement.objects.filter(reverses=movement).exists():
         raise StockRefused("That entry has already been reversed.")
     # A count sets the level to what is really there, mistakes included. Undoing an older
@@ -80,7 +84,7 @@ def reverse_movement(movement, *, recorded_by, reason):
     if item.movements.filter(kind=Kind.COUNT, pk__gt=movement.pk, reverses__isnull=True, reversal__isnull=True).exists():
         raise StockRefused("The stock was counted after this entry, so the level is already right. Count again if it is not.")
     return _add(item, movement.kind, -movement.quantity, recorded_by=recorded_by, reason=reason[:200],
-                reference=movement.reference, reverses=movement)
+                reference=movement.reference, document=movement.document, reverses=movement)
 
 
 def _lock(item):

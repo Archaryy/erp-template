@@ -23,7 +23,7 @@ On Mac or Linux, activate with `source .venv/bin/activate` and use `python3`.
 ### Try it with demo data
 
 ```powershell
-python manage.py seed_demo                 # 16 employees, leave, attendance, payslips, recruitment, plus sample customers, quotes, orders, invoices and stock
+python manage.py seed_demo                 # 16 employees, leave, attendance, payslips, recruitment, plus sample customers, quotes, orders, invoices, stock and purchase orders
 python manage.py seed_demo --with-logins   # also creates one login per role (development only)
 ```
 
@@ -49,6 +49,8 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 
 **Stock**: stock levels for the products you choose, with stock in, stock out and count corrections. The level is always the sum of its entries, never goes below zero, and mistakes are reversed instead of edited. A minimum per product, with a message to stock managers when it runs low.
 
+**Purchasing**: suppliers and purchase orders with prices and tax, printable for the supplier. Goods are received in one or more deliveries and go straight into stock; a mistaken delivery can be undone. Late orders stand out.
+
 Every list is paginated and searchable; pages work on a phone (collapsing menu, scrollable tables). Steps that are hard to undo ask "Are you sure?" first.
 
 ## Roles
@@ -64,8 +66,9 @@ Every list is paginated and searchable; pages work on a phone (collapsing menu, 
 | Marketing Manager | Full Marketing; own customers, leads, deals and quotes in Sales |
 | Marketing Staff | Add and edit campaigns and content |
 | Finance | Sees every module; creates invoices and records payments |
-| Stock Manager | Full Stock: chooses what is counted, corrects counts, reverses entries |
-| Stock Staff | Stock in and out, no corrections |
+| Stock Manager | Full Stock: chooses what is counted, corrects counts, reverses entries; receives purchased goods and can undo a delivery |
+| Stock Staff | Stock in and out and receiving purchased goods, no corrections |
+| Buyer | Suppliers and purchase orders, but does not receive the goods; reads stock levels |
 | Employee | Only their own pages: "My leave", "My attendance", "My payslips" and "My profile" |
 
 The exact keys live in `apps/core/management/commands/seed_roles.py`.
@@ -102,7 +105,7 @@ Optional, for the public enquiry form: add `CAPTURE_MAX_PER_HOUR = 5` and `CAPTU
 
 ## Roadmap
 
-Editing roles in the browser; purchasing, order deliveries and basic accounting; Docker/PostgreSQL, API, Indonesian language. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
+Editing roles in the browser; order deliveries and basic accounting; Docker/PostgreSQL, API, Indonesian language. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
 
 ## License
 

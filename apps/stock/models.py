@@ -42,6 +42,8 @@ class StockMovement(models.Model):
     quantity = models.DecimalField(max_digits=12, decimal_places=2)  # what it adds to the level, so stock out is negative
     reference = models.CharField(max_length=100, blank=True)
     reason = models.CharField(max_length=200, blank=True)
+    # E.g. PO-2026-0001: made by that document, so it can only be undone there.
+    document = models.CharField(max_length=20, blank=True, editable=False)
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     reverses = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, editable=False, related_name="reversal")
     created_at = models.DateTimeField(auto_now_add=True)

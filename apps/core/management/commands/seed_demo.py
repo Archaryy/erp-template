@@ -1,6 +1,6 @@
-"""Fill a fresh install with realistic sample HR, billing and stock data, so every screen has something to click.
+"""Fill a fresh install with realistic sample HR, billing, stock and purchasing data, so every screen has something to click.
 
-    python manage.py seed_demo                 sample people, leave, attendance, payslips, billing, stock
+    python manage.py seed_demo                 sample people, leave, attendance, payslips, billing, stock, purchasing
     python manage.py seed_demo --with-logins   ...plus a login per key role (development only)
 
 Safe to run again: it looks each row up first and only creates what is missing.
@@ -18,6 +18,8 @@ from django.utils import timezone
 from apps.core.clock import company_zone
 from apps.hrd.models import Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
 from apps.hrd.services import move_candidate, publish_payslip
+from apps.purchasing.models import PurchaseLine, PurchaseOrder, Supplier
+from apps.purchasing.services import place_order, receive_goods
 from apps.sales.models import Customer, Invoice, Order, Product, Quote, QuoteLine
 from apps.sales.services import cancel_order, create_invoice, create_order, record_payment, set_expected_date
 from apps.stock.models import StockItem
@@ -90,6 +92,7 @@ LOGINS = {
     "DEMO-005": "Finance",
     "DEMO-006": "Stock Manager",
     "DEMO-014": "Stock Staff",
+    "DEMO-015": "Buyer",
 }
 
 # (employee number, leave type, start offset in days from today, length in days, status, reason)
@@ -154,9 +157,22 @@ STOCK = [
     ("DEMO-LAMP", "Desk lamp", "pcs", 35, 4, 6, [("Showroom", -6)]),
 ]
 
+SUPPLIERS = [  # name, contact, email
+    ("Demo Office Supply", "Sari Dewanti", "orders@office.example.com"),
+    ("Demo Roastery", "Joko Susilo", "hello@roastery.example.com"),
+]
+
+# (key, supplier, days ago ordered, days until expected, lines, received of the first line)
+# "days ago ordered" is None for a draft. A line is (sku or None, description, quantity, price we pay).
+PURCHASES = [
+    ("Lamps", "Demo Office Supply", 10, -3, [("DEMO-LAMP", "Desk lamp", 20, 21)], 0),  # late
+    ("Coffee", "Demo Roastery", 4, 5, [("DEMO-COFFEE", "Coffee beans", 20, 11)], 8),
+    ("Desks", "Demo Office Supply", None, 14, [("DEMO-DESK", "Standing desk", 10, 240), (None, "Assembly", 1, 150)], 0),
+]
+
 
 class Command(BaseCommand):
-    help = "Create realistic sample HR, billing and stock data (safe to run many times)."
+    help = "Create realistic sample HR, billing, stock and purchasing data (safe to run many times)."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -253,6 +269,7 @@ class Command(BaseCommand):
         self.seed_recruitment(positions, note)
         self.seed_billing(employees, note)
         self.seed_stock(employees, note)
+        self.seed_purchasing(employees, note)
 
         for label, n in counts.items():
             self.stdout.write(f"{label}: {n} new")
@@ -384,6 +401,35 @@ class Command(BaseCommand):
                            recorded_by=staff, reference=reference)
             if sku == "DEMO-CHAIR":
                 count_stock(item, counted=44, recorded_by=manager, reason="One chair was broken")
+
+    def seed_purchasing(self, employees, note):
+        """A late order, one that partly arrived, and a draft."""
+        buyer, staff = employees["DEMO-015"].user, employees["DEMO-014"].user
+        suppliers = {}
+        for name, contact, email in SUPPLIERS:
+            suppliers[name], created = Supplier.objects.get_or_create(name=name, defaults={"contact_name": contact, "email": email})
+            note("suppliers", created)
+        for key, supplier, days_ago, expected, lines, received in PURCHASES:
+            order, created = PurchaseOrder.objects.get_or_create(
+                notes=DEMO_REASON + key,
+                defaults={"supplier": suppliers[supplier], "tax_rate": 11, "created_by": buyer,
+                          "expected_date": timezone.localdate() + timedelta(days=expected)},
+            )
+            note("purchase orders", created)
+            if not created:
+                continue
+            made = [
+                PurchaseLine.objects.create(order=order, product=Product.objects.filter(sku=sku).first() if sku else None,
+                                            description=description, quantity=quantity, unit_price=price)
+                for sku, description, quantity, price in lines
+            ]
+            if days_ago is None:
+                continue
+            order = place_order(order)
+            order.order_date = timezone.localdate() - timedelta(days=days_ago)
+            order.save()
+            if received:
+                receive_goods(order, {made[0].pk: Decimal(received)}, received_by=staff, reference="Delivery 130")
 
     def seed_attendance(self, employees, note):
         """Two weeks of check-ins for the working staff, with a few gaps and one forgotten check-out."""

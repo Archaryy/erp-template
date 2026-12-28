@@ -35,7 +35,7 @@
       <td class="p-3 font-medium">{% if perms.stock.view_stockitem %}<a href="{% url 'stock:item_detail' m.item_id %}" class="text-blue-600 hover:underline">{{ m.item.product.name }}</a>{% else %}{{ m.item.product.name }}{% endif %}</td>
       <td class="p-3">{% if m.reverses_id %}Reversal{% else %}{{ m.get_kind_display }}{% endif %}{% if m.reversal %} <span class="text-gray-500">(reversed)</span>{% endif %}</td>
       <td class="p-3 text-right whitespace-nowrap font-medium">{% if m.quantity > 0 %}+{% endif %}{{ m.quantity|floatformat:"-2g" }}</td>
-      <td class="p-3">{{ m.reference }}{% if m.reason %}<div class="text-gray-500">Why: {{ m.reason }}</div>{% endif %}</td>
+      <td class="p-3">{% if m.document %}{{ m.document }}{% if m.reference %} · {% endif %}{% endif %}{{ m.reference }}{% if m.reason %}<div class="text-gray-500">Why: {{ m.reason }}</div>{% endif %}</td>
       <td class="p-3">{{ m.recorded_by|default:"-" }}</td>
     </tr>
     {% empty %}

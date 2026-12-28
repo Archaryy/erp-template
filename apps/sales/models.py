@@ -182,7 +182,22 @@ class Numbered(models.Model):
                     raise
 
 
-class Quote(Numbered):
+class Totals:
+    """Subtotal, tax and total of a document with lines and a tax rate. Shared by quotes and purchase orders."""
+    @property
+    def subtotal(self):
+        return sum((line.line_total for line in self.lines.all()), Decimal("0.00"))
+
+    @property
+    def tax_amount(self):
+        return money(self.subtotal * self.tax_rate / 100)
+
+    @property
+    def total(self):
+        return self.subtotal + self.tax_amount
+
+
+class Quote(Totals, Numbered):
     PREFIX = "Q"
 
     class Status(models.TextChoices):
@@ -205,19 +220,6 @@ class Quote(Numbered):
     class Meta:
         ordering = ["-created_at", "-id"]
         permissions = [("view_all_quote", "Can see every quote, not only their own")]
-
-    # --- money ---
-    @property
-    def subtotal(self):
-        return sum((line.line_total for line in self.lines.all()), Decimal("0.00"))
-
-    @property
-    def tax_amount(self):
-        return money(self.subtotal * self.tax_rate / 100)
-
-    @property
-    def total(self):
-        return self.subtotal + self.tax_amount
 
     @property
     def is_editable(self):

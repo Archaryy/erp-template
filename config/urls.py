@@ -12,6 +12,7 @@ urlpatterns = [
     path("sales/", include("apps.sales.urls")),
     path("marketing/", include("apps.marketing.urls")),
     path("stock/", include("apps.stock.urls")),
+    path("purchasing/", include("apps.purchasing.urls")),
     path("capture/", include("apps.marketing.public_urls")),  # PUBLIC, no login
     path("", include("apps.core.urls")),
 ]

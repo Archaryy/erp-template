@@ -124,6 +124,14 @@ class CountAndReverseTests(StockTestCase):
         reverse_movement(entry, recorded_by=self.manager, reason="Now it is fine")
         self.assertEqual(level_of(self.item), 20)
 
+    def test_an_entry_made_by_a_document_is_only_undone_there(self):
+        entry = self.move("in", 10, document="PO-1")
+        self.client.force_login(self.manager)
+        self.assertContains(self.post("movement_reverse", entry, reason="x"), "belongs to PO-1")
+        with self.refused("belongs to"):
+            reverse_movement(entry, recorded_by=self.manager, reason="x", document="PO-2")
+        self.assertEqual(reverse_movement(entry, recorded_by=self.manager, reason="x", document="PO-1").document, "PO-1")
+
     def test_counting_starts_once_and_stops_only_without_history(self):
         with self.refused("already counted"):
             start_counting(self.chair)
@@ -214,7 +222,7 @@ class SeededStockTests(TestCase):
     def test_demo_stock_is_added_once(self):
         call_command("seed_demo", stdout=StringIO())
         levels = {i.product.sku: i.level for i in with_levels().select_related("product")}
-        self.assertEqual(levels, {"DEMO-CHAIR": 44, "DEMO-DESK": 4, "DEMO-COFFEE": Decimal("22.5"), "DEMO-LAMP": 0})
+        self.assertEqual(levels, {"DEMO-CHAIR": 44, "DEMO-DESK": 4, "DEMO-COFFEE": Decimal("30.5"), "DEMO-LAMP": 0})
         n = StockMovement.objects.count()
         call_command("seed_demo", stdout=StringIO())
         self.assertEqual(StockMovement.objects.count(), n)

@@ -342,7 +342,7 @@ class EveryPagedListIsOrderedTests(TestCase):
         names = [
             "sales:customer_list", "sales:product_list", "sales:lead_list", "sales:quote_list",
             "marketing:campaign_list", "hrd:employee_list", "hrd:leave_all", "hrd:opening_list",
-            "stock:item_list", "stock:movement_list", "core:user_list", "core:audit_list", "core:notification_list",
+            "stock:item_list", "stock:movement_list", "purchasing:order_list", "purchasing:supplier_list", "core:user_list", "core:audit_list", "core:notification_list",
         ]
         for name in names:
             with self.subTest(page=name), warnings.catch_warnings():
@@ -496,13 +496,13 @@ class SeedDemoTests(TestCase):
     def test_logins_work_and_are_not_duplicated(self):
         output = run_seed_demo("--with-logins")
         self.assertIn("demo-pass-123", output)
-        self.assertEqual(User.objects.count(), 9)
+        self.assertEqual(User.objects.count(), 10)
         self.assertTrue(self.client.login(username="siti.rahma", password="demo-pass-123"))
         self.assertEqual(self.client.get(reverse("hrd:employee_list")).status_code, 200)
         hr_manager = User.objects.get(username="siti.rahma")
         self.assertEqual(hr_manager.employee.employee_number, "DEMO-002")
         run_seed_demo("--with-logins")
-        self.assertEqual(User.objects.count(), 9)
+        self.assertEqual(User.objects.count(), 10)
 
 
 # ---------------------------------------------------------------------------
@@ -1095,7 +1095,7 @@ class BrandingTests(TestCase):
 
     def save(self, logo=None, colour="", **extra):
         data = {"name": "Acme", "currency": "USD", "timezone": "UTC", "brand_colour": colour,
-                "modules_on": ["hrd", "sales", "marketing", "stock"]}
+                "modules_on": ["hrd", "sales", "marketing", "stock", "purchasing"]}
         if logo is not None:
             data["logo"] = logo
         data.update(extra)
@@ -1225,21 +1225,21 @@ class ModuleSwitchTests(TestCase):
         return self.client.get(url).status_code
 
     def test_all_modules_are_on_until_someone_turns_one_off(self):
-        self.assertEqual(modules.switches(), {"hrd": True, "sales": True, "marketing": True, "stock": True})
+        self.assertEqual(modules.switches(), {"hrd": True, "sales": True, "marketing": True, "stock": True, "purchasing": True})
         page = self.client.get(reverse("core:company_settings"))
-        for key in ("hrd", "sales", "marketing", "stock"):
+        for key in ("hrd", "sales", "marketing", "stock", "purchasing"):
             self.assertContains(page, f'value="{key}" id="id_modules_on_', html=False)
-        self.assertEqual(page.content.decode().count('name="modules_on"'), 4)
-        self.assertEqual(page.content.decode().count(" checked"), 4)  # all of them ticked
+        self.assertEqual(page.content.decode().count('name="modules_on"'), 5)
+        self.assertEqual(page.content.decode().count(" checked"), 5)  # all of them ticked
 
     def test_turning_marketing_off_and_back_on(self):
         campaign = Campaign.objects.create(name="Spring", status="active", start_date=date(2026, 3, 1))
-        self.assertEqual(self.save_settings(["hrd", "sales", "stock"]).status_code, 302)
+        self.assertEqual(self.save_settings(["hrd", "sales", "stock", "purchasing"]).status_code, 302)
         self.assertEqual(CompanyProfile.load().modules_off, ["marketing"])
         self.assertTrue(AuditLog.objects.filter(model_name="CompanyProfile", changes__has_key="modules_off").exists())
         self.assertEqual(self.status(reverse("marketing:campaign_list")), 404)
         self.assertEqual(self.status(reverse("marketing:campaign_detail", args=[campaign.pk])), 404)
-        self.save_settings(["hrd", "sales", "marketing", "stock"])
+        self.save_settings(["hrd", "sales", "marketing", "stock", "purchasing"])
         self.assertContains(self.client.get(reverse("marketing:campaign_detail", args=[campaign.pk])), "Spring")  # data kept
 
     def test_marketing_cannot_run_without_sales(self):
@@ -1251,6 +1251,10 @@ class ModuleSwitchTests(TestCase):
         self.assertContains(self.save_settings(["hrd", "stock"]), "Stock needs Sales")
         self.assertEqual(CompanyProfile.load().modules_off, [])
 
+    def test_purchasing_cannot_run_without_stock(self):
+        self.assertContains(self.save_settings(["hrd", "sales", "purchasing"]), "Purchasing needs Stock")
+        self.assertEqual(CompanyProfile.load().modules_off, [])
+
     def test_core_works_with_every_module_off(self):
         self.assertEqual(self.save_settings([]).status_code, 302)
         for name in ("core:dashboard", "core:user_list", "core:company_settings", "core:audit_list", "core:notification_list"):
@@ -1258,10 +1262,10 @@ class ModuleSwitchTests(TestCase):
         self.assertContains(self.client.get(reverse("core:dashboard")), "There is no module for you here.")
 
     def test_every_page_of_an_off_module_is_404_even_for_a_superuser(self):
-        self.turn_off("hrd", "sales", "marketing", "stock")
+        self.turn_off("hrd", "sales", "marketing", "stock", "purchasing")
         for name in ("hrd:employee_list", "hrd:my_leave", "hrd:payslip_list", "sales:customer_list",
                      "sales:opportunity_board", "sales:invoice_list", "marketing:campaign_list",
-                     "stock:item_list", "stock:movement_list"):
+                     "stock:item_list", "stock:movement_list", "purchasing:order_list"):
             self.assertEqual(self.status(reverse(name)), 404, name)
 
     def test_public_enquiry_form_closes_with_marketing(self):
@@ -1278,7 +1282,8 @@ class ModuleSwitchTests(TestCase):
         self.assertContains(dashboard, reverse("hrd:my_leave"))
         self.assertContains(dashboard, reverse("sales:customer_list"))
         self.assertContains(dashboard, reverse("stock:item_list"))
-        self.turn_off("hrd", "marketing", "stock")
+        self.assertContains(dashboard, reverse("purchasing:order_list"))
+        self.turn_off("hrd", "marketing", "stock", "purchasing")
         dashboard = self.client.get(reverse("core:dashboard"))
         self.assertNotContains(dashboard, reverse("hrd:my_leave"))  # top bar
         self.assertNotContains(dashboard, reverse("hrd:employee_list"))  # card
@@ -1287,6 +1292,8 @@ class ModuleSwitchTests(TestCase):
         self.assertNotContains(dashboard, reverse("stock:item_list"))
         self.assertNotIn("hrd_stats", dashboard.context)
         self.assertNotIn("stock_stats", dashboard.context)
+        self.assertNotContains(dashboard, reverse("purchasing:order_list"))
+        self.assertNotIn("purchasing_stats", dashboard.context)
         self.assertNotContains(self.client.get(reverse("core:user_list")), "<th class=\"p-3\">Employee</th>", html=False)
 
     def test_imports_and_files_of_an_off_module_are_404(self):
@@ -1369,7 +1376,7 @@ class SetupWizardTests(TestCase):
         response = self.step(1, {"name": "Kopi Nusantara", "currency": "IDR", "timezone": "Asia/Jakarta"})
         self.assertRedirects(response, f"{reverse('core:setup')}?step=2", fetch_redirect_response=False)
         self.assertRedirects(self.step(2, {"brand_colour": ""}), f"{reverse('core:setup')}?step=3", fetch_redirect_response=False)
-        self.assertRedirects(self.step(3, {"modules_on": ["hrd", "sales", "stock"]}), f"{reverse('core:setup')}?step=4", fetch_redirect_response=False)
+        self.assertRedirects(self.step(3, {"modules_on": ["hrd", "sales", "stock", "purchasing"]}), f"{reverse('core:setup')}?step=4", fetch_redirect_response=False)
         last = self.step(4)
         self.assertContains(last, "No roles yet.")  # this test database has no roles
         self.assertContains(last, "Only you can log in so far.")
@@ -1455,9 +1462,12 @@ class SeededRolePagesTests(TestCase):
         "hrd:employee_create": HR,
         "hrd:payslip_list": {"Super Admin", "HR Manager"},
         "hrd:payslip_create": {"Super Admin", "HR Manager"},
-        "stock:item_list": ALL_SALES - {"Marketing Manager"} | {"Stock Manager", "Stock Staff"},
-        "stock:movement_list": ALL_SALES - {"Marketing Manager"} | {"Stock Manager", "Stock Staff"},
+        "stock:item_list": ALL_SALES - {"Marketing Manager"} | {"Stock Manager", "Stock Staff", "Buyer"},
+        "stock:movement_list": ALL_SALES - {"Marketing Manager"} | {"Stock Manager", "Stock Staff", "Buyer"},
         "stock:item_create": {"Super Admin", "Stock Manager"},
+        "purchasing:order_list": {"Super Admin", "Company Admin", "Finance", "Stock Manager", "Stock Staff", "Buyer"},
+        "purchasing:order_create": {"Super Admin", "Buyer"},
+        "purchasing:supplier_create": {"Super Admin", "Buyer"},
         "core:user_list": {"Super Admin"},
         "core:audit_list": {"Super Admin"},
     }

@@ -1,6 +1,6 @@
 # Adding a module
 
-Every module (HRD, Sales, Marketing, Stock) follows the same recipe. Use `apps/stock` as the smallest worked example. Below, the new module is called **inventory**.
+Every module (HRD, Sales, Marketing, Stock, Purchasing) follows the same recipe. Use `apps/stock` as the smallest worked example. Below, the new module is called **inventory**.
 
 ## 1. Create the app
 

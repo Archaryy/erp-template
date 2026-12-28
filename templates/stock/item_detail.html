@@ -64,9 +64,9 @@
       <td class="p-3 whitespace-nowrap">{{ m.created_at|date:"j M Y H:i" }}</td>
       <td class="p-3">{% if m.reverses_id %}Reversal{% else %}{{ m.get_kind_display }}{% endif %}{% if m.reversal %} <span class="text-gray-500">(reversed)</span>{% endif %}</td>
       <td class="p-3 text-right whitespace-nowrap font-medium">{% if m.quantity > 0 %}+{% endif %}{{ m.quantity|floatformat:"-2g" }}</td>
-      <td class="p-3">{{ m.reference }}
+      <td class="p-3">{% if m.document %}{{ m.document }}{% if m.reference %} · {% endif %}{% endif %}{{ m.reference }}
         {% if m.reason %}<div class="text-gray-500">Why: {{ m.reason }}</div>{% endif %}
-        {% if perms.stock.correct_stock and not m.reverses_id and not m.reversal %}
+        {% if perms.stock.correct_stock and not m.document and not m.reverses_id and not m.reversal %}
         <details class="print:hidden">
           <summary class="text-blue-600 cursor-pointer">Reverse</summary>
           <form method="post" action="{% url 'stock:movement_reverse' m.pk %}" class="mt-2"

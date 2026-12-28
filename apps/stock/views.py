@@ -152,6 +152,7 @@ def movement_list(request):
     if q:
         movements = movements.filter(
             Q(item__product__name__icontains=q) | Q(item__product__sku__icontains=q) | Q(reference__icontains=q)
+            | Q(document__icontains=q)
         )
     if kind in StockMovement.Kind.values:
         movements = movements.filter(kind=kind)

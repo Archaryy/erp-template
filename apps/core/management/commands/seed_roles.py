@@ -48,10 +48,15 @@ MKT_ALL = MKT_EDIT + [f"marketing.delete_{m}" for m in MKT_MODELS]
 STOCK_VIEW = ["core.access_stock", "stock.view_stockitem", "stock.view_stockmovement"]
 STOCK_MOVE = STOCK_VIEW + ["stock.add_stockmovement"]
 STOCK_ALL = STOCK_MOVE + ["stock.add_stockitem", "stock.change_stockitem", "stock.delete_stockitem", "stock.correct_stock"]
+# Purchasing: who orders goods is not who confirms that they arrived.
+PUR_VIEW = ["core.access_purchasing", "purchasing.view_supplier", "purchasing.view_purchaseorder", "purchasing.view_receipt"]
+PUR_ORDER = PUR_VIEW + [f"purchasing.{a}_{m}" for m in ("supplier", "purchaseorder") for a in ("add", "change")]
+PUR_RECEIVE = PUR_VIEW + ["purchasing.add_receipt"]
+PUR_UNDO = ["purchasing.undo_receipt"]
 # role name -> list of "app.key"
 ROLES = {
-    "Super Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing", "core.manage_users", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL + PAYSLIP_HR + CANDIDATE_HR + SALES_ALL + PRODUCT_ALL + PIPELINE_ALL + QUOTE_ALL + ORDER_EDIT + ORDER_SEE_ALL + INVOICE_FINANCE + MKT_ALL + STOCK_ALL,
-    "Company Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW + PIPELINE_VIEW + PIPELINE_SEE_ALL + QUOTE_VIEW + QUOTE_SEE_ALL + ORDER_VIEW + ORDER_SEE_ALL + INVOICE_VIEW + INVOICE_SEE_ALL + MKT_VIEW + STOCK_VIEW,
+    "Super Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing", "core.manage_users", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL + PAYSLIP_HR + CANDIDATE_HR + SALES_ALL + PRODUCT_ALL + PIPELINE_ALL + QUOTE_ALL + ORDER_EDIT + ORDER_SEE_ALL + INVOICE_FINANCE + MKT_ALL + STOCK_ALL + PUR_ORDER + PUR_RECEIVE + PUR_UNDO,
+    "Company Admin": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW + PIPELINE_VIEW + PIPELINE_SEE_ALL + QUOTE_VIEW + QUOTE_SEE_ALL + ORDER_VIEW + ORDER_SEE_ALL + INVOICE_VIEW + INVOICE_SEE_ALL + MKT_VIEW + STOCK_VIEW + PUR_VIEW,
     "HR Manager": ["core.access_hrd", "hrd.approve_leaverequest", "hrd.create_employee_login"] + HRD_ALL + PAYSLIP_HR + CANDIDATE_HR,
     "HR Staff": ["core.access_hrd"] + HRD_EDIT + CANDIDATE_HR,
     "Sales Manager": ["core.access_sales", "core.access_marketing"] + SALES_ALL + PRODUCT_ALL + PIPELINE_ALL + QUOTE_ALL + ORDER_EDIT + ORDER_SEE_ALL + INVOICE_CREATE + INVOICE_SEE_ALL + MKT_VIEW + STOCK_VIEW,
@@ -60,10 +65,11 @@ ROLES = {
     # SALES_EDIT: a quote needs a customer, and converting a lead creates a customer and a contact.
     "Marketing Manager": ["core.access_marketing", "core.access_sales"] + SALES_EDIT + PIPELINE_EDIT + QUOTE_EDIT + MKT_ALL,
     "Marketing Staff": ["core.access_marketing"] + MKT_EDIT,
-    "Finance": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW + PIPELINE_VIEW + PIPELINE_SEE_ALL + QUOTE_VIEW + QUOTE_SEE_ALL + ORDER_VIEW + ORDER_SEE_ALL + INVOICE_FINANCE + MKT_VIEW + STOCK_VIEW,
+    "Finance": ["core.access_hrd", "core.access_sales", "core.access_marketing"] + HRD_VIEW + SALES_VIEW + ["sales.view_all_customer"] + PRODUCT_VIEW + PIPELINE_VIEW + PIPELINE_SEE_ALL + QUOTE_VIEW + QUOTE_SEE_ALL + ORDER_VIEW + ORDER_SEE_ALL + INVOICE_FINANCE + MKT_VIEW + STOCK_VIEW + PUR_VIEW,
     # Whoever corrects the count is not the one who moves the goods all day.
-    "Stock Manager": STOCK_ALL,
-    "Stock Staff": STOCK_MOVE,
+    "Stock Manager": STOCK_ALL + PUR_RECEIVE + PUR_UNDO,
+    "Stock Staff": STOCK_MOVE + PUR_RECEIVE,
+    "Buyer": PUR_ORDER + STOCK_VIEW,
     "Employee": [],
 }
 
