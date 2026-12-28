@@ -34,7 +34,7 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 
 **Core**
 - Login, logout, password change (forced at first login when someone else chose the password), a dashboard with a card per module you may open
-- Roles (Django groups) seeded by `seed_roles`, enforced with permission keys
+- Roles (Django groups) seeded by `seed_roles`, enforced with permission keys; admins can change what a role may do and make their own roles in the browser (Users, then Roles)
 - User management, company settings (name, currency, timezone, fiscal year, logo, top bar colour, which modules are in use); HR can change an employee's role from their page, but never to or from an admin role; an employee who leaves loses their login; the last admin cannot be locked out
 - Notifications: a bell with your unread messages (new leave requests for approvers, leave decisions, new payslips)
 - CSV: download any main list (employees, customers, leads, attendance report); import employees and customers with a preview
@@ -73,7 +73,9 @@ Every list is paginated and searchable; pages work on a phone (collapsing menu, 
 | Buyer | Suppliers and purchase orders, but does not receive the goods; reads stock levels |
 | Employee | Only their own pages: "My leave", "My attendance", "My payslips" and "My profile" |
 
-The exact keys live in `apps/core/management/commands/seed_roles.py`.
+This is the standard. Admins can change it per role, or add roles, under Users > Roles. `seed_roles` keeps those changes and only passes on what is new in the template; `seed_roles --reset` puts the built-in roles back.
+
+The standard lives in `apps/core/management/commands/seed_roles.py`, the boxes on the Roles page in `apps/core/role_keys.py`.
 
 ## Run the tests
 

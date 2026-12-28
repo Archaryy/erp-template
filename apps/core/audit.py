@@ -86,6 +86,21 @@ def _roles_changed(sender, instance, action, reverse, pk_set, **kwargs):
         _write("updated", instance, {"role removed": [names, ""]})
 
 
+def _keys_changed(sender, instance, action, reverse, pk_set, **kwargs):
+    """What a role (or one person) may do has changed."""
+    if reverse or action not in ("post_add", "post_remove") or not pk_set:
+        return
+    from django.contrib.auth.models import Permission
+
+    from .role_keys import LABELS
+
+    names = "; ".join(sorted(
+        LABELS.get(f"{p.content_type.app_label}.{p.codename}", p.name)
+        for p in Permission.objects.filter(pk__in=pk_set).select_related("content_type")
+    ))
+    _write("updated", instance, {"may now": ["", names]} if action == "post_add" else {"may no longer": [names, ""]})
+
+
 def register(*models, hide=()):
     """Start logging changes for these models. A change to a field in `hide` is logged as ***."""
     for model in models:
@@ -94,6 +109,11 @@ def register(*models, hide=()):
         pre_save.connect(_before_save, sender=model, dispatch_uid=f"audit_pre_{name}")
         post_save.connect(_after_save, sender=model, dispatch_uid=f"audit_post_{name}")
         post_delete.connect(_after_delete, sender=model, dispatch_uid=f"audit_del_{name}")
+
+
+def register_keys(*through_models):
+    for through in through_models:
+        m2m_changed.connect(_keys_changed, sender=through, dispatch_uid=f"audit_keys_{through.__name__}")
 
 
 def register_user_roles(user_model):

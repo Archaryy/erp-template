@@ -1,5 +1,8 @@
 from django.contrib.auth.models import Group, Permission
 from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
+
+from apps.core.models import RoleStandard
 
 HRD_MODELS = ["department", "position", "employee", "leavetype", "leaverequest", "attendance", "jobopening"]  # add every new HRD model here
 # view_all_attendance: HR-side lists of everyone. Employees see their own through "My attendance".
@@ -35,7 +38,7 @@ ORDER_VIEW = ["sales.view_order"]
 ORDER_EDIT = ORDER_VIEW + ["sales.add_order", "sales.change_order"]
 ORDER_SEE_ALL = ["sales.view_all_order"]
 # Deliveries: the warehouse, or a sales manager where there is none. Whoever delivers sees every order, without prices.
-DELIVER = ORDER_VIEW + ORDER_SEE_ALL + ["sales.add_delivery"]
+DELIVER = ["core.access_sales"] + ORDER_VIEW + ORDER_SEE_ALL + ["sales.add_delivery"]
 DELIVERY_UNDO = ["sales.undo_delivery"]
 # Invoices: nobody gets delete (billing records are kept). Payments are Finance's job.
 INVOICE_VIEW = ["sales.view_invoice", "sales.view_payment"]
@@ -83,27 +86,44 @@ ROLES = {
 }
 
 
-class Command(BaseCommand):
-    help = "Create the default roles (safe to run many times)."
+def keys_of(role):
+    """{"sales.view_customer", ...}: what this role may do now."""
+    return {f"{app}.{codename}" for app, codename in role.permissions.values_list("content_type__app_label", "codename")}
 
+
+def find_key(key, role_name):
+    app_label, codename = key.split(".")
+    try:
+        return Permission.objects.get(content_type__app_label=app_label, codename=codename)
+    except Permission.DoesNotExist:
+        raise CommandError(
+            f'Role "{role_name}" lists the key "{key}", but no such permission exists. '
+            "Check the spelling, or run `python manage.py migrate` first "
+            "(new models create their keys when migrated)."
+        )
+
+
+class Command(BaseCommand):
+    help = "Create the built-in roles and give them new keys (safe to run many times). Changes made on the Roles page are kept."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--reset", action="store_true", help="Put every built-in role back to the list in this file.")
+
+    @transaction.atomic
     def handle(self, *args, **options):
         for role_name, keys in ROLES.items():
-            group, created = Group.objects.get_or_create(name=role_name)
-            perms = []
-            for key in keys:
-                app_label, codename = key.split(".")
-                try:
-                    perms.append(
-                        Permission.objects.get(
-                            content_type__app_label=app_label, codename=codename
-                        )
-                    )
-                except Permission.DoesNotExist:
-                    raise CommandError(
-                        f'Role "{role_name}" lists the key "{key}", but no such permission exists. '
-                        "Check the spelling, or run `python manage.py migrate` first "
-                        "(new models create their keys when migrated)."
-                    )
-            group.permissions.set(perms)
-            status = "created" if created else "updated"
-            self.stdout.write(f"{role_name}: {status} ({len(perms)} keys)")
+            role, created = Group.objects.get_or_create(name=role_name)
+            standard = RoleStandard.objects.filter(role=role).first()
+            if standard and standard.own:
+                self.stdout.write(f"{role_name}: skipped, this is a role you made yourself. Rename it to get the built-in one.")
+                continue
+            listed = set(keys)
+            wanted = listed
+            if standard and not options["reset"]:
+                # Only what changed in this file since last time. The rest stays as it was set on the Roles page.
+                before, now = set(standard.keys), keys_of(role)
+                wanted = (now - (before - listed)) | (listed - before)
+            role.permissions.set([find_key(key, role_name) for key in wanted])
+            RoleStandard.objects.update_or_create(role=role, defaults={"keys": sorted(listed)})
+            status = "created" if created else "updated" if wanted == listed else "updated, your changes kept"
+            self.stdout.write(f"{role_name}: {status} ({len(wanted)} keys)")

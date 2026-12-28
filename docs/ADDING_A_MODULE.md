@@ -33,7 +33,9 @@ In `apps/core/management/commands/seed_roles.py`:
 - define `INVENTORY_VIEW`, `INVENTORY_EDIT`, `INVENTORY_ALL` the way the other modules do,
 - add them (and `core.access_inventory`) to the roles that should have them.
 
-Run `python manage.py seed_roles` (safe to repeat). A typo in a key now stops with a message naming the key.
+Run `python manage.py seed_roles` (safe to repeat). A typo in a key now stops with a message naming the key. It adds what is new in your lists and keeps what admins changed on the Roles page; `--reset` puts everything back.
+
+Then add the module to `ROWS` in `apps/core/role_keys.py`: one `Row` per kind of record, with its keys in plain words and its list page. The first key of a row is the one for seeing the record. These are the boxes on the Roles page, and they decide where the dashboard card leads. List only keys your code checks: a test fails when a key has no box, or a box does nothing. Give a row a `warning` when its keys are sensitive, like pay.
 
 ## 5. Row rules
 
@@ -68,9 +70,7 @@ For a "Download CSV" button, return `csv_tools.export(name, columns, queryset)` 
 
 ## 8. Dashboard card
 
-The "There is no module for you here" line at the bottom of `dashboard.html` lists every module too: add yours.
-
-Add a block for the module in `apps/core/views.py` (`dashboard`) guarded by `on["inventory"] and request.user.has_perm("inventory.view_item")`, and a card in `templates/core/dashboard.html` inside `{% if modules.inventory %}`.
+Add a block for the module in `apps/core/views.py` (`dashboard`) guarded by `on["inventory"] and request.user.has_perm("inventory.view_item")`, and a card in `templates/core/dashboard.html` inside `{% if cards.inventory %}` that links to `{% url cards.inventory %}`. Show figures only when they are there: with roles made in the browser, someone may open one page of a module and not another.
 
 ## 9. Tests
 
@@ -86,7 +86,7 @@ Extend `apps/core/management/commands/seed_demo.py` so a new clone has something
 - [ ] An entry in `MODULES` (`apps/core/modules.py`)
 - [ ] Models + migration
 - [ ] `access_inventory` key
-- [ ] Roles in `seed_roles.py`
+- [ ] Roles in `seed_roles.py`, boxes in `role_keys.py`
 - [ ] Row rules in `rules.py`, used everywhere
 - [ ] Every view has a permission check
 - [ ] `audit.register(...)`

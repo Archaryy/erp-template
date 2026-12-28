@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Roles in the browser:** admins can now open Users, then Roles, and tick what each role may do, in plain words per module. Changes count from the next click. You can also make your own roles, starting empty or as a copy. Built-in roles keep their name and can't be deleted, but have a "Back to the standard" button.
+- **Safety on that page:** giving a role access to pay or to user management must be confirmed. You can't take away your own right to manage users, so nobody gets locked out. A role someone else changed a moment earlier is not overwritten. Every change is in the audit log.
+- **`seed_roles` keeps your changes:** it now only passes on what is new in the template. Until now it put every built-in role back to the list in the file. `python manage.py seed_roles --reset` still does that. Changes made on the Django admin site before this version are put back one last time.
+- **Dashboard cards** lead to the first page of a module that a role may open. Stock Manager and Stock Staff get a Sales card that leads to the orders they deliver.
+- Upgrading from 0.6.0: run `migrate` and `seed_roles` once.
+
 ## 0.6.0
 
 - **New module: Accounting.** One list for supplier bills and other costs (`EXP-2026-0001`), with a category, tax, a due date, attachments and payments. The same invoice number from the same supplier is refused. An expense is never edited: void it with a reason and enter it again. A purchase order has an "Enter the bill" button, and you are warned when the bills add up to more than the order.

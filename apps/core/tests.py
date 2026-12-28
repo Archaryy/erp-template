@@ -1741,3 +1741,289 @@ class DemoOrderTests(TestCase):
             call_command("seed_demo", "--with-logins", stdout=StringIO())
         self.assertEqual(Order.objects.count(), 4)
         self.assertEqual(set(Order.objects.values_list("owner__username", flat=True)), {"rina.wulandari"})
+
+
+# ---------------------------------------------------------------------------
+# Roles page
+# ---------------------------------------------------------------------------
+
+from django.contrib.auth.models import Permission  # noqa: E402
+
+from . import modules, role_keys, roles  # noqa: E402
+from .management.commands.seed_roles import ROLES, keys_of  # noqa: E402
+from .models import RoleStandard  # noqa: E402
+
+
+class RoleKeysTests(TestCase):
+    """The boxes on the Roles page are exactly the keys that do something."""
+
+    def test_every_key_the_code_asks_for_has_a_box_and_every_box_does_something(self):
+        names = "|".join(["core", *modules.MODULES])
+        pattern = re.compile(rf"\b(?:{names})\.(?:view|add|change|delete|manage|approve|create|undo|correct)_\w+")
+        used = set()
+        for folder in ("apps", "templates"):
+            for path in (django_settings.BASE_DIR / folder).rglob("*"):
+                if path.suffix in (".py", ".html") and "migrations" not in path.parts and path.name not in ("tests.py", "seed_roles.py", "role_keys.py"):
+                    used |= set(pattern.findall(path.read_text(encoding="utf-8")))
+        self.assertEqual(used - role_keys.KEYS, set(), "Add these to ROWS in apps/core/role_keys.py")
+        self.assertEqual(role_keys.KEYS - used, set(), "These boxes do nothing")
+
+    def test_every_box_is_a_real_key_and_every_module_has_a_section(self):
+        real = {f"{p.content_type.app_label}.{p.codename}" for p in Permission.objects.select_related("content_type")}
+        self.assertEqual((role_keys.KEYS | set(role_keys.ACCESS_KEYS)) - real, set())
+        self.assertEqual(set(role_keys.ROWS), set(modules.MODULES) | {"admin"})
+
+    def test_saving_a_built_in_role_untouched_changes_nothing(self):
+        for name, keys in ROLES.items():
+            with self.subTest(role=name):
+                self.assertEqual(role_keys.complete(set(keys) & role_keys.KEYS) - set(keys), set())
+
+    def test_a_key_brings_what_it_needs(self):
+        self.assertEqual(role_keys.complete({"sales.add_invoice"}),
+                         {"sales.add_invoice", "sales.view_invoice", "sales.view_quote", "core.access_sales"})
+        self.assertEqual(role_keys.complete({"hrd.change_candidate"}),
+                         {"hrd.change_candidate", "hrd.view_candidate", "hrd.view_jobopening", "core.access_hrd"})
+        self.assertEqual(role_keys.complete({"core.manage_users"}), {"core.manage_users"})
+        self.assertEqual(role_keys.complete(set()), set())
+
+
+class RolesTestCase(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        call_command("seed_roles", stdout=StringIO())
+        cls.ann = User.objects.create_user("ann", password="x")
+        cls.ann.groups.add(Group.objects.get(name="Super Admin"))
+
+    def setUp(self):
+        self.client.force_login(self.ann)
+
+    def role(self, name):
+        return Group.objects.get(name=name)
+
+    def boxes(self, role):
+        return keys_of(role) & role_keys.KEYS
+
+    def save(self, role, keys, **extra):
+        data = {"keys": sorted(keys), "seen": roles.version(keys_of(role)), **extra}
+        return self.client.post(reverse("core:role_edit", args=[role.pk]), data, follow=True)
+
+    def person(self, role, name="ben"):
+        user = User.objects.create_user(name, password="x")
+        user.groups.add(role)
+        return user
+
+
+class RoleEditorTests(RolesTestCase):
+    def test_a_change_counts_at_the_next_click(self):
+        rep = self.role("Sales Rep")
+        ben = self.person(rep)
+        self.save(rep, self.boxes(rep) - {k for k in role_keys.KEYS if "invoice" in k or "payment" in k} | {"sales.change_product"})
+        self.client.force_login(ben)
+        self.assertEqual(self.client.get(reverse("sales:invoice_list")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("sales:product_list")).status_code, 200)
+        self.assertTrue(User.objects.get(pk=ben.pk).has_perm("sales.change_product"))
+
+    def test_boxes_bring_view_and_the_page_says_so(self):
+        role = roles.create_role("Counter")
+        page = self.save(role, {"stock.correct_stock"})
+        self.assertEqual(keys_of(role), {"stock.correct_stock", "stock.view_stockitem", "core.access_stock"})
+        self.assertContains(page, "Also ticked, because the rest needs it: Products in stock: View.")
+        self.save(role, set())
+        self.assertEqual(keys_of(role), set())  # the module's own key goes too
+
+    def test_keys_without_a_box_stay_and_cannot_be_sent(self):
+        manager = self.role("Sales Manager")
+        self.assertIn("sales.delete_customer", keys_of(manager))
+        self.save(manager, self.boxes(manager) | {"auth.add_user", "sales.delete_invoice"})
+        self.assertEqual(keys_of(manager), set(ROLES["Sales Manager"]))
+
+    def test_pay_and_admin_must_be_confirmed(self):
+        rep = self.role("Sales Rep")
+        for key, words, reason in (("hrd.view_all_payslips", "see or change everyone&#x27;s pay", role_keys.PAY),
+                                   ("core.manage_users", "manage every login and role", role_keys.ADMIN)):
+            with self.subTest(key=key):
+                page = self.save(rep, self.boxes(rep) | {key})
+                self.assertContains(page, "Not saved yet")
+                self.assertContains(page, words)
+                self.assertContains(page, f'value="{key}" checked')  # the ticks are not lost
+                self.assertNotIn(key, keys_of(rep))
+                self.save(rep, self.boxes(rep) | {key}, confirm=reason)
+                self.assertIn(key, keys_of(rep))
+        self.assertContains(self.save(rep, self.boxes(rep) - {"sales.add_lead"}), "Role Sales Rep saved")  # it already had them
+
+    def test_a_yes_to_pay_is_not_a_yes_to_admin(self):
+        rep = self.role("Sales Rep")
+        both = self.boxes(rep) | {"hrd.view_all_payslips", "core.manage_users"}
+        self.assertContains(self.save(rep, both, confirm=role_keys.PAY), "Not saved yet")
+        self.assertEqual(keys_of(rep), set(ROLES["Sales Rep"]))
+        self.save(rep, both, confirm=[role_keys.PAY, role_keys.ADMIN])
+        self.assertLessEqual(both, keys_of(rep))
+
+    def test_two_admins_do_not_overwrite_each_other(self):
+        rep = self.role("Sales Rep")
+        seen = roles.version(keys_of(rep))
+        self.save(rep, self.boxes(rep) - {"sales.add_lead"})
+        page = self.client.post(reverse("core:role_edit", args=[rep.pk]), {"keys": ["sales.view_lead"], "seen": seen}, follow=True)
+        self.assertContains(page, "Someone else changed this role")
+        self.assertIn("sales.view_customer", keys_of(rep))
+
+    def test_you_cannot_take_your_own_admin_key(self):
+        admin = self.role("Super Admin")
+        User.objects.create_superuser("root", password="x")  # even with another admin around
+        page = self.save(admin, self.boxes(admin) - {"core.manage_users", "sales.add_lead"})
+        self.assertContains(page, "You would no longer be able to manage users yourself")
+        self.assertEqual(keys_of(admin), set(ROLES["Super Admin"]))  # nothing of it was saved
+
+    def test_going_back_to_the_standard_cannot_lock_you_out_either(self):
+        hr = self.role("HR Manager")
+        self.save(hr, self.boxes(hr) | {"core.manage_users"}, confirm=role_keys.ADMIN)
+        ben = self.person(hr)
+        self.client.force_login(ben)
+        self.client.post(reverse("core:role_reset", args=[hr.pk]))
+        self.assertIn("core.manage_users", keys_of(hr))
+        self.client.force_login(self.ann)
+        self.client.post(reverse("core:role_reset", args=[hr.pk]))
+        self.assertEqual(keys_of(hr), set(ROLES["HR Manager"]))
+
+    def test_changes_are_in_the_audit_log(self):
+        rep = self.role("Sales Rep")
+        AuditLog.objects.all().delete()
+        self.save(rep, self.boxes(rep) - {"sales.add_lead"} | {"marketing.view_campaign"})
+        logs = AuditLog.objects.filter(model_name="Group", object_repr="Sales Rep", user=self.ann)
+        changes = {field: pair for log in logs for field, pair in log.changes.items()}
+        self.assertEqual(changes["may no longer"], ["Leads: Add", ""])
+        self.assertIn("Campaigns: View", changes["may now"][1])
+
+    def test_only_admins_reach_the_roles(self):
+        self.client.force_login(self.person(self.role("HR Manager")))
+        pk = self.role("Employee").pk
+        for page in ("role_list", "role_create"):
+            self.assertEqual(self.client.get(reverse(f"core:{page}")).status_code, 403)
+        for page in ("role_edit", "role_rename", "role_reset", "role_delete"):
+            self.assertEqual(self.client.post(reverse(f"core:{page}", args=[pk])).status_code, 403)
+        self.client.force_login(self.ann)
+        for page in ("role_rename", "role_reset", "role_delete"):
+            self.assertEqual(self.client.get(reverse(f"core:{page}", args=[pk])).status_code, 405)
+
+    def test_the_list_marks_what_matters(self):
+        rep = self.role("Sales Rep")
+        roles.create_role("Counter")
+        self.save(rep, self.boxes(rep) - {"sales.add_lead"})
+        for name in ("ben", "cat"):
+            self.person(self.role("Buyer"), name)
+        page = self.client.get(reverse("core:role_list"))
+        self.assertContains(page, '<td class="p-3 text-right">2</td>', html=True)
+        rows = {row["role"].name: row for row in page.context["rows"]}
+        self.assertEqual({n for n, r in rows.items() if r["changed"]}, {"Sales Rep"})
+        self.assertEqual({n for n, r in rows.items() if r["own"]}, {"Counter"})
+        self.assertEqual({n for n, r in rows.items() if r["admin"]}, {"Super Admin"})
+        self.assertEqual({n for n, r in rows.items() if r["pay"]}, {"Super Admin", "HR Manager"})
+        self.assertContains(self.client.get(reverse("core:role_edit", args=[rep.pk])), "May not: Leads: Add")
+
+
+class OwnRoleTests(RolesTestCase):
+    def test_make_a_copy_then_rename_and_delete_it(self):
+        self.client.post(reverse("core:role_create"), {"name": "Junior Rep", "copy_from": self.role("Sales Rep").pk})
+        junior = self.role("Junior Rep")
+        self.assertEqual(keys_of(junior), set(ROLES["Sales Rep"]))
+        self.client.post(reverse("core:role_rename", args=[junior.pk]), {"name": "Trainee"})
+        junior.refresh_from_db()
+        self.assertEqual(junior.name, "Trainee")
+        ben = self.person(junior)
+        page = self.client.post(reverse("core:role_delete", args=[junior.pk]), follow=True)
+        self.assertContains(page, "1 login has this role")
+        ben.groups.clear()
+        self.client.post(reverse("core:role_delete", args=[junior.pk]))
+        self.assertFalse(Group.objects.filter(pk=junior.pk).exists())
+
+    def test_names_are_unique_and_built_in_names_stay_taken(self):
+        self.role("Buyer").delete()
+        for name in ("sales rep", "BUYER"):
+            self.assertContains(self.client.post(reverse("core:role_create"), {"name": name}), "already a role with this name")
+        mine = roles.create_role("Mine")
+        self.assertContains(self.client.post(reverse("core:role_create"), {"name": "MINE"}), "already a role with this name")
+        self.client.post(reverse("core:role_rename", args=[mine.pk]), {"name": "finance"})
+        mine.refresh_from_db()
+        self.assertEqual(mine.name, "Mine")
+
+    def test_your_own_role_has_no_standard(self):
+        mine = roles.create_role("Mine", self.role("Buyer"))
+        page = self.client.post(reverse("core:role_reset", args=[mine.pk]), follow=True)
+        self.assertContains(page, "no standard to go back to")
+        self.assertEqual(keys_of(mine), set(ROLES["Buyer"]))
+
+    def test_built_in_roles_keep_their_name_and_stay(self):
+        role = self.role("Employee")  # nobody has it
+        self.client.post(reverse("core:role_rename", args=[role.pk]), {"name": "Staff"})
+        self.client.post(reverse("core:role_delete", args=[role.pk]))
+        self.assertTrue(Group.objects.filter(pk=role.pk, name="Employee").exists())
+
+
+class SeedRolesKeepsChangesTests(RolesTestCase):
+    def seed(self, *args, **new_lists):
+        out = StringIO()
+        with mock.patch.dict("apps.core.management.commands.seed_roles.ROLES", {k.replace("_", " "): v for k, v in new_lists.items()}):
+            call_command("seed_roles", *args, stdout=out)
+        return out.getvalue()
+
+    def test_an_update_brings_new_keys_and_keeps_your_changes(self):
+        rep = self.role("Sales Rep")
+        self.save(rep, self.boxes(rep) - {"sales.add_lead"} | {"marketing.view_campaign"})
+        mine = keys_of(rep)
+        self.assertIn("Sales Rep: updated, your changes kept", self.seed())
+        self.assertEqual(keys_of(rep), mine)
+        # The next version of the template gives one key more and one less.
+        newer = [k for k in ROLES["Sales Rep"] if k != "stock.view_stockmovement"] + ["accounting.view_report"]
+        self.seed(Sales_Rep=newer)
+        self.assertEqual(keys_of(rep), mine - {"stock.view_stockmovement"} | {"accounting.view_report"})
+
+    def test_a_role_changed_before_seed_roles_noted_the_standard_is_kept_too(self):
+        RoleStandard.objects.all().delete()  # an install that was just updated
+        rep = self.role("Sales Rep")
+        self.save(rep, self.boxes(rep) - {"sales.add_lead"})
+        self.seed()
+        self.assertNotIn("sales.add_lead", keys_of(rep))
+
+    def test_reset_puts_everything_back(self):
+        rep = self.role("Sales Rep")
+        self.save(rep, {"sales.view_lead"})
+        self.seed("--reset")
+        self.assertEqual(keys_of(rep), set(ROLES["Sales Rep"]))
+
+    def test_your_own_role_is_never_touched(self):
+        mine = roles.create_role("Driver")  # a later version of the template brings a role with the same name
+        self.assertIn("Driver: skipped", self.seed(Driver=["core.manage_users"]))
+        self.seed("--reset", Driver=["core.manage_users"])
+        self.assertEqual(keys_of(mine), set())
+
+
+class DashboardCardTests(RolesTestCase):
+    """With roles of your own, any mix is possible: a card leads to a page that person may open, or is not there."""
+
+    def cards(self, *keys):
+        role = roles.create_role(f"Mix {Group.objects.count()}")
+        role.permissions.set([roles.find_key(key, role.name) for key in role_keys.complete(keys)])
+        self.client.force_login(self.person(role, name=f"p{role.pk}"))
+        return self.client.get(reverse("core:dashboard"))
+
+    def test_every_single_key_gives_a_card_that_opens(self):
+        for key in sorted(role_keys.KEYS - {"core.manage_users"}):
+            with self.subTest(key=key):
+                page = self.cards(key)
+                module = key.split(".")[0]
+                self.assertIn(module, page.context["cards"])
+                url = reverse(page.context["cards"][module])
+                self.assertContains(page, f'href="{url}"')
+                self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_a_card_shows_no_figures_you_may_not_see(self):
+        self.assertContains(self.cards("accounting.view_expense"), "to pay")
+        self.assertNotContains(self.cards("accounting.view_expensecategory"), "to pay")
+        self.assertNotContains(self.cards("stock.view_stockmovement"), "counted")
+        self.assertNotContains(self.cards("purchasing.view_supplier"), "on the way")
+        self.assertNotContains(self.cards("sales.view_order"), "active customers")
+
+    def test_nothing_to_open_says_so(self):
+        self.assertContains(self.cards(), "There is no module for you here")
+        CompanyProfile.objects.update_or_create(pk=1, defaults={"modules_off": ["marketing"]})
+        self.assertContains(self.cards("marketing.view_campaign"), "There is no module for you here")

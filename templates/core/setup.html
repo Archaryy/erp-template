@@ -27,7 +27,7 @@
   </form>
   {% else %}
   <ul class="list-disc list-inside mb-4">
-    <li>{% if roles_exist %}The roles are in place.{% else %}<strong>No roles yet.</strong> Run <code>python manage.py seed_roles</code> once, then come back.{% endif %}</li>
+    <li>{% if roles_exist %}The roles are in place. Change what each may do under <a href="{% url 'core:role_list' %}" class="text-blue-600 hover:underline">Roles</a>.{% else %}<strong>No roles yet.</strong> Run <code>python manage.py seed_roles</code> once, then come back.{% endif %}</li>
     <li>{% if other_users %}{{ other_users }} other login{{ other_users|pluralize }} so far.{% else %}Only you can log in so far.{% endif %}
       Add people under <a href="{% url 'core:user_list' %}" class="text-blue-600 hover:underline">Users</a>{% if modules.hrd %}, or let HR create a login with each new employee{% endif %}.</li>
     <li>Everything from these steps can be changed later under <a href="{% url 'core:company_settings' %}" class="text-blue-600 hover:underline">Settings</a>.</li>

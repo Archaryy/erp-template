@@ -28,6 +28,18 @@ class ModuleAccess(models.Model):
         ]
 
 
+class RoleStandard(models.Model):
+    """What seed_roles last gave a role. Comparing the next list with this one shows what is new
+    in the template, so changes made on the Roles page survive an update."""
+
+    role = models.OneToOneField("auth.Group", on_delete=models.CASCADE, related_name="standard")
+    keys = models.JSONField(default=list, blank=True)
+    own = models.BooleanField(default=False, help_text="Made on the Roles page. seed_roles never touches it.")
+
+    def __str__(self):
+        return str(self.role)
+
+
 class CompanyProfile(models.Model):
     """One row only: the company using this ERP."""
 

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Roles{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-2">
+  <h1 class="text-2xl font-bold">Roles</h1>
+  <div class="flex gap-2">
+    <a href="{% url 'core:user_list' %}" class="btn btn-secondary">Users</a>
+    <a href="{% url 'core:role_create' %}" class="btn btn-primary">Add role</a>
+  </div>
+</div>
+<p class="text-sm text-gray-600 mb-4">A role decides what the people who have it can see and do. Everyone can use their own pages (My leave, My attendance, My payslips, My profile) without any role.</p>
+
+<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
+  <thead class="border-b text-gray-500">
+    <tr><th class="p-3">Role</th><th class="p-3 text-right">People</th><th class="p-3">Modules</th><th class="p-3"></th></tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr class="border-b last:border-0">
+      <td class="p-3 font-medium">{{ row.role.name }}
+        {% if row.admin %}<span class="badge badge-amber">Admin</span>{% endif %}
+        {% if row.pay %}<span class="badge badge-amber">Sees pay</span>{% endif %}
+        {% if row.own %}<span class="badge badge-grey">Your own</span>{% elif row.changed %}<span class="badge badge-grey">Changed</span>{% endif %}
+      </td>
+      <td class="p-3 text-right">{{ row.role.people }}</td>
+      <td class="p-3 text-gray-600">{{ row.modules|join:", "|default:"Own pages only" }}</td>
+      <td class="p-3 text-right"><a href="{% url 'core:role_edit' row.role.pk %}" class="text-blue-600 hover:underline">Open</a></td>
+    </tr>
+    {% empty %}
+    {% include "components/_empty_row.html" with cols=4 text="No roles yet. Run python manage.py seed_roles once." %}
+    {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

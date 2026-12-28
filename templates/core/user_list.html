@@ -4,7 +4,10 @@
 {% block content %}
 <div class="flex items-center justify-between mb-4">
   <h1 class="text-2xl font-bold">Users</h1>
-  <a href="{% url 'core:user_create' %}" class="btn btn-primary">Add user</a>
+  <div class="flex gap-2">
+    <a href="{% url 'core:role_list' %}" class="btn btn-secondary">Roles</a>
+    <a href="{% url 'core:user_create' %}" class="btn btn-primary">Add user</a>
+  </div>
 </div>
 
 <form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">

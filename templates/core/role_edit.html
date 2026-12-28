@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ role.name }}{% endblock %}
+
+{% block content %}
+<p class="text-sm mb-2"><a href="{% url 'core:role_list' %}" class="text-blue-600 hover:underline">All roles</a></p>
+<h1 class="text-2xl font-bold mb-1">{{ role.name }}</h1>
+<p class="text-sm text-gray-600 mb-4">
+  {% if people_count %}{{ people_count }} login{{ people_count|pluralize }}: {% for person in people %}{{ person.username }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if people_count > 10 %} and more{% endif %}.{% else %}Nobody has this role yet.{% endif %}
+</p>
+
+{% if extra or missing %}
+<div class="mb-4 p-3 rounded bg-white shadow text-sm">
+  <div class="font-medium mb-1">Changed from the standard</div>
+  {% if extra %}<div>May also: {{ extra|join:", " }}</div>{% endif %}
+  {% if missing %}<div>May not: {{ missing|join:", " }}</div>{% endif %}
+  <form method="post" action="{% url 'core:role_reset' role.pk %}" class="mt-2" data-confirm="Put {{ role.name }} back to the standard? Your changes to this role are lost.">
+    {% csrf_token %}
+    <button class="btn btn-secondary btn-sm">Back to the standard</button>
+  </form>
+</div>
+{% endif %}
+
+<form method="post" class="space-y-4">
+  {% csrf_token %}
+  <input type="hidden" name="seen" value="{{ seen }}">
+  {% if reasons %}
+  <div class="p-3 rounded bg-amber-100 text-amber-800" role="alert">
+    <div class="font-bold mb-1">Not saved yet. Is this what you want? People with this role will be able to:</div>
+    {% for reason in reasons %}
+    <label class="mt-2 flex items-start gap-2"><input type="checkbox" name="confirm" value="{{ reason }}" class="mt-1"> Yes: {{ reason }}</label>
+    {% endfor %}
+    <button class="btn btn-primary mt-2">Save role</button>
+  </div>
+  {% endif %}
+  <p class="text-sm text-gray-600">Ticking anything in a row also gives "View" for that row. "Own" means records this person is the owner of.</p>
+  {% for section in sections %}
+  <fieldset class="bg-white rounded shadow p-4">
+    <legend class="sr-only">{{ section.label }}</legend>
+    <div class="font-bold mb-2" aria-hidden="true">{{ section.label }}{% if section.off %} <span class="badge badge-grey">switched off in Settings</span>{% endif %}</div>
+    {% for row in section.rows %}
+    <div class="md:flex gap-4 py-2 border-t text-sm" role="group" aria-label="{{ row.label }}">
+      <div class="md:w-44 shrink-0 font-medium">{{ row.label }}{% if row.serious %} <span class="badge badge-amber">Sensitive</span>{% endif %}</div>
+      <div class="flex flex-wrap gap-x-5 gap-y-1">
+        {% for box in row.boxes %}
+        <label class="inline-flex items-center gap-2 font-normal mb-0"><input type="checkbox" name="keys" value="{{ box.key }}"{% if box.on %} checked{% endif %}> {{ box.word }}</label>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </fieldset>
+  {% endfor %}
+  <div class="flex gap-3">
+    <button class="btn btn-primary">Save role</button>
+    <a href="{% url 'core:role_list' %}" class="px-4 py-2 text-gray-600 hover:underline">Cancel</a>
+  </div>
+</form>
+
+{% if not built_in %}
+<div class="mt-6 bg-white rounded shadow p-4 flex flex-wrap items-end gap-4">
+  <form method="post" action="{% url 'core:role_rename' role.pk %}" class="flex flex-wrap items-end gap-2">
+    {% csrf_token %}
+    <div>{{ name_form.name.label_tag }}{{ name_form.name }}</div>
+    <button class="btn btn-secondary">Rename</button>
+  </form>
+  {% if not people_count %}
+  <form method="post" action="{% url 'core:role_delete' role.pk %}" data-confirm="Delete the role {{ role.name }}?">
+    {% csrf_token %}
+    <button class="btn btn-secondary">Delete role</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

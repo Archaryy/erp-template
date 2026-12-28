@@ -7,8 +7,8 @@
 <p class="mb-4 p-3 rounded bg-amber-100 text-amber-800">Company setup is not finished. <a href="{% url 'core:setup' %}" class="font-bold hover:underline">Continue setup</a></p>
 {% endif %}
 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-  {% if modules.hrd and perms.core.access_hrd %}
-  <a href="{% url 'hrd:employee_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
+  {% if cards.hrd %}
+  <a href="{% url cards.hrd %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
     <div class="font-bold mb-2">HRD</div>
     {% if hrd_stats %}
     <div class="text-sm text-gray-600">{{ hrd_stats.employees }} active employees</div>
@@ -26,10 +26,10 @@
     {% endif %}
   </a>
   {% endif %}
-  {% if modules.sales and perms.core.access_sales and perms.sales.view_customer %}
-  <a href="{% url 'sales:customer_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
+  {% if cards.sales %}
+  <a href="{% url cards.sales %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
     <div class="font-bold mb-2">Sales</div>
-    {% if sales_stats %}
+    {% if sales_stats.active is not None %}
     <div class="text-sm text-gray-600">{{ sales_stats.active }} active customers{% if not sales_stats.all %} (yours){% endif %}</div>
     <div class="text-sm text-gray-600">{{ sales_stats.prospects }} prospects{% if not sales_stats.all %} (yours){% endif %}</div>
     {% endif %}
@@ -57,8 +57,8 @@
     {% endif %}
   </a>
   {% endif %}
-  {% if modules.marketing and perms.core.access_marketing and perms.marketing.view_campaign %}
-    <a href="{% url 'marketing:campaign_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
+  {% if cards.marketing %}
+    <a href="{% url cards.marketing %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
       <div class="font-bold mb-2">Marketing</div>
       {% if marketing_stats %}
       <div class="text-sm text-gray-600">{{ marketing_stats.active_campaigns }} active campaign{{ marketing_stats.active_campaigns|pluralize }}</div>
@@ -72,9 +72,10 @@
       {% endif %}
     </a>
   {% endif %}
-  {% if modules.stock and perms.core.access_stock and perms.stock.view_stockitem %}
-  <a href="{% url 'stock:item_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
+  {% if cards.stock %}
+  <a href="{% url cards.stock %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
     <div class="font-bold mb-2">Stock</div>
+    {% if stock_stats %}
     <div class="text-sm text-gray-600">{{ stock_stats.items }} product{{ stock_stats.items|pluralize }} counted</div>
     {% if stock_stats.to_deliver %}
     <div class="text-sm text-gray-600">{{ stock_stats.to_deliver }} order{{ stock_stats.to_deliver|pluralize }} to deliver</div>
@@ -82,28 +83,33 @@
     {% if stock_stats.low %}
     <div class="text-sm text-red-800 font-medium">{{ stock_stats.low }} low or out of stock</div>
     {% endif %}
+    {% endif %}
   </a>
   {% endif %}
-  {% if modules.purchasing and perms.core.access_purchasing and perms.purchasing.view_purchaseorder %}
-  <a href="{% url 'purchasing:order_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
+  {% if cards.purchasing %}
+  <a href="{% url cards.purchasing %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
     <div class="font-bold mb-2">Purchasing</div>
+    {% if purchasing_stats %}
     <div class="text-sm text-gray-600">{{ purchasing_stats.waiting }} order{{ purchasing_stats.waiting|pluralize }} on the way</div>
     {% if purchasing_stats.late %}
     <div class="text-sm text-red-800 font-medium">{{ purchasing_stats.late }} late</div>
     {% endif %}
+    {% endif %}
   </a>
   {% endif %}
-  {% if modules.accounting and perms.core.access_accounting and perms.accounting.view_expense %}
-  <a href="{% url 'accounting:expense_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
+  {% if cards.accounting %}
+  <a href="{% url cards.accounting %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
     <div class="font-bold mb-2">Accounting</div>
+    {% if accounting_stats %}
     <div class="text-sm text-gray-600">{{ accounting_stats.unpaid }} expense{{ accounting_stats.unpaid|pluralize }} to pay ({{ company.currency }} {{ accounting_stats.owed|floatformat:"0g" }})</div>
     {% if accounting_stats.overdue %}
     <div class="text-sm text-red-800 font-medium">{{ accounting_stats.overdue }} overdue</div>
     {% endif %}
+    {% endif %}
   </a>
   {% endif %}
 </div>
-{% if modules.hrd and perms.core.access_hrd or modules.sales and perms.core.access_sales or modules.marketing and perms.core.access_marketing or modules.stock and perms.core.access_stock or modules.purchasing and perms.core.access_purchasing or modules.accounting and perms.core.access_accounting %}{% else %}
+{% if not cards %}
 <p class="text-gray-500">There is no module for you here.{% if modules.hrd %} Use <strong>My leave</strong> and <strong>My profile</strong> in the top bar.{% endif %}</p>
 {% endif %}
 {% endblock %}

@@ -9,8 +9,8 @@ from django.contrib.contenttypes.models import ContentType
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from .forms import CompanyProfileForm, UserCreateForm, UserEditForm
-from . import attachments, branding, modules, passwords
+from .forms import CompanyProfileForm, RoleCreateForm, RoleNameForm, UserCreateForm, UserEditForm
+from . import attachments, branding, modules, passwords, role_keys, roles
 from .models import Attachment, AuditLog, CompanyProfile
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -27,8 +27,9 @@ def manage_users_required(view):
 
 @login_required
 def dashboard(request):
-    context = {}
     on = modules.switches()  # a switched-off module gets no card and costs no queries
+    # Where each card leads: the first page of the module this person may open. No page, no card.
+    context = {"cards": role_keys.first_pages(request.user, on)}
     if on["hrd"] and request.user.has_perm("hrd.view_employee"):
         # Imported here so the core app doesn't depend on HRD at load time.
         from apps.hrd.models import Employee, LeaveRequest
@@ -299,6 +300,115 @@ def user_edit(request, pk):
         "core/user_form.html",
         {"form": form, "title": f"Edit {user.username}"},
     )
+
+
+@manage_users_required
+def role_list(request):
+    on = modules.switches()
+    rows = []
+    for role in Group.objects.annotate(people=Count("user")).order_by("name"):
+        keys = roles.keys_of(role)
+        built_in = roles.is_built_in(role)
+        rows.append({
+            "role": role, "own": not built_in, "changed": built_in and any(roles.differs(role, keys)),
+            "admin": "core.manage_users" in keys, "pay": "hrd.view_all_payslips" in keys,
+            "modules": [m.label for key, m in modules.MODULES.items() if on[key] and role_keys.access_key(key) in keys],
+        })
+    return render(request, "core/role_list.html", {"rows": rows})
+
+
+@manage_users_required
+def role_create(request):
+    form = RoleCreateForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        role = roles.create_role(form.cleaned_data["name"], form.cleaned_data["copy_from"])
+        messages.success(request, f"Role {role.name} created. Now tick what it may do.")
+        return redirect("core:role_edit", role.pk)
+    return render(request, "core/role_create.html", {"form": form, "cancel_url": reverse("core:role_list")})
+
+
+@manage_users_required
+def role_edit(request, pk):
+    role = get_object_or_404(Group, pk=pk)
+    built_in = roles.is_built_in(role)
+    now = roles.keys_of(role)
+    ticked, seen, reasons = now, roles.version(now), []
+    if request.method == "POST":
+        ticked, seen = set(request.POST.getlist("keys")), request.POST.get("seen", "")
+        try:
+            added = roles.save_role(role.pk, ticked, by=request.user, seen=seen, confirmed=request.POST.getlist("confirm"))
+        except roles.NeedsConfirming as question:
+            reasons = question.reasons
+        except roles.RoleRefused as problem:
+            messages.error(request, str(problem))
+            return redirect("core:role_edit", role.pk)
+        else:
+            messages.success(request, f"Role {role.name} saved. It counts from the next click of everyone who has it.")
+            if added:
+                messages.success(request, "Also ticked, because the rest needs it: " + ", ".join(sorted(role_keys.LABELS[key] for key in added)) + ".")
+            return redirect("core:role_edit", role.pk)
+    on = modules.switches()
+    extra, missing = roles.differs(role, now) if built_in else ((), ())
+    people = role.user_set.order_by("username")
+    return render(request, "core/role_edit.html", {
+        "role": role, "built_in": built_in, "seen": seen, "reasons": reasons,
+        "extra": sorted(role_keys.LABELS[key] for key in extra), "missing": sorted(role_keys.LABELS[key] for key in missing),
+        "people": people[:10], "people_count": people.count(),
+        "name_form": None if built_in else RoleNameForm(role=role),
+        "sections": [
+            {
+                "label": modules.MODULES[module].label if module in modules.MODULES else "Administration",
+                "off": not on.get(module, True),
+                "rows": [
+                    {"label": row.label, "serious": bool(row.warning),
+                     "boxes": [{"key": key, "word": word, "on": key in ticked} for key, word in row.keys]}
+                    for row in rows
+                ],
+            }
+            for module, rows in role_keys.ROWS.items()
+        ],
+    })
+
+
+@manage_users_required
+@require_POST
+def role_rename(request, pk):
+    role = get_object_or_404(Group, pk=pk)
+    form = RoleNameForm(request.POST, role=role)
+    if form.is_valid():
+        _role_action(request, lambda: roles.rename_role(pk, form.cleaned_data["name"]), "Renamed to {}.")
+    else:
+        messages.error(request, " ".join(form.errors["name"]))
+    return redirect("core:role_edit", pk)
+
+
+@manage_users_required
+@require_POST
+def role_reset(request, pk):
+    get_object_or_404(Group, pk=pk)
+    _role_action(request, lambda: roles.reset_role(pk, by=request.user), "Role {} is back to the standard.")
+    return redirect("core:role_edit", pk)
+
+
+@manage_users_required
+@require_POST
+def role_delete(request, pk):
+    get_object_or_404(Group, pk=pk)
+    if _role_action(request, lambda: roles.delete_role(pk), "Role {} deleted."):
+        return redirect("core:role_list")
+    return redirect("core:role_edit", pk)
+
+
+def _role_action(request, action, done_message):
+    try:
+        role = action()
+    except roles.RoleRefused as problem:
+        messages.error(request, str(problem))
+        return False
+    messages.success(request, done_message.format(role.name))
+    return True
+
+
 @manage_users_required
 def audit_list(request):
     logs = AuditLog.objects.select_related("user")

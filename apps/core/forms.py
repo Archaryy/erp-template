@@ -4,6 +4,7 @@ from django.contrib.auth.models import Group, User
 from django.core.files.uploadedfile import UploadedFile
 
 from . import admins, branding, clock, modules
+from .management.commands.seed_roles import ROLES
 from .models import CompanyProfile, TemporaryPassword
 
 
@@ -68,6 +69,33 @@ def role_field():
         required=False,
         empty_label="(no role)",
         label="Role",
+    )
+
+
+class RoleNameForm(forms.Form):
+    """The name of a role you make yourself."""
+
+    name = forms.CharField(max_length=150)
+
+    def __init__(self, *args, role=None, **kwargs):
+        self.role = role
+        super().__init__(*args, **kwargs)
+        if role:
+            self.fields["name"].initial = role.name
+
+    def clean_name(self):
+        name = self.cleaned_data["name"]
+        others = Group.objects.exclude(pk=self.role.pk) if self.role else Group.objects.all()
+        # Built-in names are taken even before seed_roles has run.
+        if others.filter(name__iexact=name).exists() or name.lower() in {built_in.lower() for built_in in ROLES}:
+            raise forms.ValidationError("There is already a role with this name.")
+        return name
+
+
+class RoleCreateForm(RoleNameForm):
+    copy_from = forms.ModelChoiceField(
+        queryset=Group.objects.order_by("name"), required=False, empty_label="(nothing)", label="Start with what this role may do",
+        help_text="You can change everything on the next page.",
     )
 
 
