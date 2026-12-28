@@ -10,18 +10,19 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .forms import (
-    OrderDateForm, PaymentForm,
+    DeliverForm, OrderDateForm, PaymentForm,
     ContactForm, CustomerForm, LeadConvertForm, LeadForm, OpportunityForm, ProductForm,
     QuoteForm, QuoteLineFormSet,
 )
-from .models import Contact, Customer, Invoice, Lead, Opportunity, Order, Payment, Product, Quote
+from .models import Contact, Customer, Delivery, Invoice, Lead, Opportunity, Order, Payment, Product, Quote
 from .rules import (
     QUOTE_ACTIONS, STAGE_MOVES, allowed_quote_targets, allowed_targets,
     visible_customers, visible_leads, visible_opportunities, visible_invoices, visible_orders, visible_quotes,
 )
 from .services import (
     InvoiceRefused, LeadNotConvertible, OrderRefused, PaymentRefused, cancel_order, convert_lead,
-    create_invoice, create_order, record_payment, reverse_payment, set_expected_date, void_invoice,
+    create_invoice, create_order, deliver, record_payment, reverse_payment, set_expected_date, undo_delivery,
+    void_invoice,
 )
 from apps.core import csv_tools
 from apps.core.pagination import keep_filters, paginate
@@ -688,16 +689,21 @@ def order_list(request):
         orders = orders.filter(Q(number__icontains=q) | Q(quote__customer__name__icontains=q))
     if status in Order.Status.values:
         orders = orders.filter(status=status)
+    elif status in ("to_deliver", "late"):
+        orders = orders.filter(status__in=Order.WAITING)
+        if status == "late":
+            orders = orders.filter(expected_date__lt=timezone.localdate())
     page = paginate(request, orders)
     return render(request, "sales/order_list.html", {
         "orders": page, "page": page, "filters": keep_filters(request),
-        "statuses": Order.Status.choices, "q": q, "status": status,
+        "statuses": [*Order.Status.choices, ("to_deliver", "To deliver"), ("late", "Late")], "q": q, "status": status,
     })
 
 
 def get_order(request, pk):
     return get_object_or_404(
-        visible_orders(request.user).select_related("quote__customer", "cancelled_by"), pk=pk
+        visible_orders(request.user).select_related("quote__customer", "cancelled_by")
+        .prefetch_related("lines__delivery_lines__delivery"), pk=pk
     )
 
 
@@ -708,8 +714,8 @@ def live_invoices(user, order):
     return visible_invoices(user).filter(quote=order.quote_id).exclude(status=Invoice.Status.VOID)
 
 
-def render_order(request, order, date_form=None):
-    can_change = order.status == Order.Status.OPEN and request.user.has_perm("sales.change_order")
+def render_order(request, order, date_form=None, deliver_form=None):
+    can_change = order.is_waiting and request.user.has_perm("sales.change_order")
     return render(request, "sales/order_detail.html", {
         "order": order,
         "quote": order.quote,  # accepted, so its tax and totals can no longer change
@@ -717,6 +723,11 @@ def render_order(request, order, date_form=None):
         "invoices": live_invoices(request.user, order),
         "can_change": can_change,
         "date_form": (date_form or OrderDateForm(instance=order)) if can_change else None,
+        "show_prices": request.user.has_perm("sales.view_quote"),  # the warehouse delivers, but needs no prices
+        "deliveries": order.deliveries.select_related("delivered_by", "undone_by").prefetch_related("lines__line"),
+        "deliver_form": (deliver_form or DeliverForm(order=order))
+        if order.is_waiting and request.user.has_perm("sales.add_delivery") else None,
+        "can_undo": order.status != Order.Status.CLOSED and request.user.has_perm("sales.undo_delivery"),
     })
 
 
@@ -732,7 +743,7 @@ def order_detail(request, pk):
 def order_date(request, pk):
     order = get_order(request, pk)
     form = OrderDateForm(request.POST, instance=order)
-    if not form.is_valid() and order.status == Order.Status.OPEN:
+    if not form.is_valid() and order.is_waiting:
         return render_order(request, get_order(request, pk), form)
     try:
         set_expected_date(order, form.cleaned_data.get("expected_date"))
@@ -749,11 +760,61 @@ def order_date(request, pk):
 def order_cancel(request, pk):
     order = get_order(request, pk)
     try:
-        cancel_order(order, cancelled_by=request.user, reason=request.POST.get("reason", ""))
+        order = cancel_order(order, cancelled_by=request.user, reason=request.POST.get("reason", ""))
     except OrderRefused as refused:
         messages.error(request, str(refused))
     else:
-        messages.success(request, f"{order.number} is now cancelled.")
+        messages.success(request, f"{order.number} is now {order.get_status_display().lower()}.")
         for invoice in live_invoices(request.user, order):
             messages.error(request, f"Invoice {invoice.number} was not cancelled with it. If the customer should not pay, have it voided too.")
     return redirect("sales:order_detail", pk=pk)
+
+
+# ---- Deliveries ------------------------------------------------------------
+
+@login_required
+@permission_required("sales.add_delivery", raise_exception=True)
+@require_POST
+def order_deliver(request, pk):
+    order = get_order(request, pk)
+    form = DeliverForm(request.POST, order=order)
+    if form.is_valid():
+        try:
+            delivery = deliver(order, form.quantities(), delivered_by=request.user)
+        except OrderRefused as refused:
+            if not order.is_waiting:  # the form is gone, so say it at the top
+                messages.error(request, str(refused))
+            form.add_error(None, str(refused))
+        else:
+            messages.success(request, f"Delivered. Delivery note {delivery.number} is ready to print.")
+            return redirect("sales:order_detail", pk=order.pk)
+    return render_order(request, order, deliver_form=form)
+
+
+def get_delivery(request, pk):
+    return get_object_or_404(
+        Delivery.objects.filter(order__in=visible_orders(request.user)).select_related("order__quote__customer"), pk=pk
+    )
+
+
+@login_required
+@permission_required("sales.view_order", raise_exception=True)
+def delivery_detail(request, pk):
+    delivery = get_delivery(request, pk)
+    return render(request, "sales/delivery_detail.html", {
+        "delivery": delivery, "order": delivery.order, "lines": delivery.lines.select_related("line__product"),
+    })
+
+
+@login_required
+@permission_required("sales.undo_delivery", raise_exception=True)
+@require_POST
+def delivery_undo(request, pk):
+    delivery = get_delivery(request, pk)
+    try:
+        undo_delivery(delivery, undone_by=request.user, reason=request.POST.get("reason", ""))
+    except OrderRefused as refused:
+        messages.error(request, str(refused))
+    else:
+        messages.success(request, "Delivery undone. These goods are still to be delivered.")
+    return redirect("sales:order_detail", pk=delivery.order_id)

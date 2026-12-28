@@ -21,7 +21,7 @@ from apps.hrd.services import move_candidate, publish_payslip
 from apps.purchasing.models import PurchaseLine, PurchaseOrder, Supplier
 from apps.purchasing.services import place_order, receive_goods
 from apps.sales.models import Customer, Invoice, Order, Product, Quote, QuoteLine
-from apps.sales.services import cancel_order, create_invoice, create_order, record_payment, set_expected_date
+from apps.sales.services import cancel_order, create_invoice, create_order, deliver, record_payment, set_expected_date
 from apps.stock.models import StockItem
 from apps.stock.services import count_stock, move_stock, start_counting
 
@@ -270,6 +270,7 @@ class Command(BaseCommand):
         self.seed_billing(employees, note)
         self.seed_stock(employees, note)
         self.seed_purchasing(employees, note)
+        self.seed_delivery(employees, note)
 
         for label, n in counts.items():
             self.stdout.write(f"{label}: {n} new")
@@ -430,6 +431,23 @@ class Command(BaseCommand):
             order.save()
             if received:
                 receive_goods(order, {made[0].pk: Decimal(received)}, received_by=staff, reference="Delivery 130")
+
+    def seed_delivery(self, employees, note):
+        """An order for real goods, partly delivered."""
+        rep, staff = employees["DEMO-009"].user, employees["DEMO-014"].user
+        quote, created = Quote.objects.get_or_create(
+            notes=DEMO_REASON + "Office chairs",
+            defaults={"customer": Customer.objects.get(name="PT Demo Nusantara"), "status": "accepted", "tax_rate": 11, "owner": rep},
+        )
+        note("quotes", created)
+        if not created:
+            return
+        chair = Product.objects.get(sku="DEMO-CHAIR")
+        line = QuoteLine.objects.create(quote=quote, product=chair, description=chair.name, quantity=12, unit_price=chair.unit_price)
+        QuoteLine.objects.create(quote=quote, description="Assembly", quantity=1, unit_price=90)
+        order = set_expected_date(create_order(quote), timezone.localdate() + timedelta(days=3))
+        note("orders", True)
+        deliver(order, {order.lines.get(product=line.product).pk: Decimal(5)}, delivered_by=staff)
 
     def seed_attendance(self, employees, note):
         """Two weeks of check-ins for the working staff, with a few gaps and one forgotten check-out."""

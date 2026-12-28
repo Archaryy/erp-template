@@ -222,7 +222,7 @@ class SeededStockTests(TestCase):
     def test_demo_stock_is_added_once(self):
         call_command("seed_demo", stdout=StringIO())
         levels = {i.product.sku: i.level for i in with_levels().select_related("product")}
-        self.assertEqual(levels, {"DEMO-CHAIR": 44, "DEMO-DESK": 4, "DEMO-COFFEE": Decimal("30.5"), "DEMO-LAMP": 0})
+        self.assertEqual(levels, {"DEMO-CHAIR": 39, "DEMO-DESK": 4, "DEMO-COFFEE": Decimal("30.5"), "DEMO-LAMP": 0})
         n = StockMovement.objects.count()
         call_command("seed_demo", stdout=StringIO())
         self.assertEqual(StockMovement.objects.count(), n)

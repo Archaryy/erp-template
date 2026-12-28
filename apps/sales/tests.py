@@ -7,12 +7,16 @@ from django.test import TestCase
 from django.urls import reverse
 from decimal import Decimal
 from unittest import mock
-from apps.core.models import AuditLog
+from apps.core.models import AuditLog, CompanyProfile, Notification
 from apps.marketing.models import Campaign
+from apps.stock.levels import level_of
+from apps.stock.models import StockMovement
+from apps.stock.services import start_counting
 
-from .models import Invoice, Payment, Contact, Customer, Product, Lead, Opportunity, Order, Quote, QuoteLine
+from .models import Delivery, DeliveryLine, Invoice, Payment, Contact, Customer, Product, Lead, Opportunity, Order, Quote, QuoteLine
 from .services import (
-    PaymentRefused, cancel_order, convert_lead, create_invoice, create_order, record_payment, reverse_payment, void_invoice,
+    OrderRefused, PaymentRefused, cancel_order, convert_lead, create_invoice, create_order, deliver, record_payment,
+    reverse_payment, undo_delivery, void_invoice,
 )
 
 REP_KEYS = [
@@ -1333,3 +1337,132 @@ class OrderAndInvoiceTests(OrderTestCase):
         self.login("rep1")
         cancel_order(self.order, cancelled_by=self.rep1, reason="Stop")
         self.assertNotContains(self.client.get(bill), self.order.number)
+
+
+class DeliveryTests(OrderTestCase):
+    """Goods leave stock through the Stock module's own rules, and the order knows what is still to come."""
+
+    def setUp(self):
+        super().setUp()
+        self.staff = self.make_user("staff", ["view_order", "view_all_order", "add_delivery"])
+        self.manager = self.make_user("manager", ["view_order", "view_all_order", "add_delivery", "undo_delivery"])
+        self.chair = Product.objects.create(sku="CH", name="Chair", unit="pcs", unit_price=50)
+        self.stock = start_counting(self.chair, opening=8)
+        quote = Quote.objects.create(customer=self.acme, owner=self.rep1, status="accepted")
+        QuoteLine.objects.create(quote=quote, product=self.chair, description="Chair", quantity=10, unit_price=Decimal("77.77"))
+        QuoteLine.objects.create(quote=quote, description="Assembly", quantity=1, unit_price=40)
+        self.order = create_order(quote)
+        self.chairs, self.assembly = self.order.lines.all()
+
+    def deliver(self, chairs=0, assembly=0):
+        return deliver(self.order, {self.chairs.pk: Decimal(chairs), self.assembly.pk: Decimal(assembly)}, delivered_by=self.staff)
+
+    def state(self):
+        return Order.objects.get(pk=self.order.pk).status, level_of(self.stock)
+
+    def refused(self, text):
+        return self.assertRaisesMessage(OrderRefused, text)
+
+    def test_part_first_and_then_the_rest(self):
+        note = self.deliver(chairs=3)
+        self.assertRegex(note.number, r"^DN-\d{4}-0001$")
+        self.assertEqual(self.state(), ("partly_delivered", 5))
+        entry = StockMovement.objects.first()
+        self.assertEqual((entry.kind, entry.quantity, entry.document, entry.reference), ("out", -3, self.order.number, note.number))
+        message = Notification.objects.get()
+        self.assertEqual((message.recipient, message.text), (self.rep1, f"{self.order.number} for Acme Corp is now partly delivered."))
+        StockMovement.objects.create(item=self.stock, kind="in", quantity=5)
+        self.deliver(chairs=7, assembly=1)
+        self.assertEqual(self.state(), ("delivered", 3))
+        self.assertIsNone(DeliveryLine.objects.get(line=self.assembly).movement)
+        with self.refused("is delivered"):
+            self.deliver(chairs=1)
+
+    def test_never_more_than_ordered_or_in_stock_and_nothing_half_saved(self):
+        for chairs, assembly, text in ((11, 0, "only 10 still to deliver"), (0, 0, "Fill in"), (-1, 0, "less than zero"), (9, 1, "Chair: There are only 8 pcs")):
+            with self.subTest(chairs=chairs, assembly=assembly), self.refused(text):
+                self.deliver(chairs=chairs, assembly=assembly)
+        other = create_order(self.quote())
+        with self.refused("not on this order"):
+            deliver(other, {self.chairs.pk: Decimal(1)}, delivered_by=self.staff)
+        self.assertEqual((Delivery.objects.count(), self.state()), (0, ("open", 8)))
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            DeliveryLine.objects.create(delivery=Delivery.objects.create(order=other), line=self.chairs, quantity=0)
+
+    def test_without_the_stock_module_only_the_order_changes(self):
+        company = CompanyProfile.load()
+        company.modules_off = ["stock", "purchasing"]
+        company.save()
+        self.deliver(chairs=10, assembly=1)  # more than the 8 that were once counted
+        self.assertEqual(self.state(), ("delivered", 8))
+
+    def test_undo_puts_the_goods_back(self):
+        note = self.deliver(chairs=8, assembly=1)
+        with self.refused("Say why the delivery"):
+            undo_delivery(note, undone_by=self.manager, reason=" ")
+        undo_delivery(note, undone_by=self.manager, reason="Truck broke down")
+        self.assertEqual(self.state(), ("open", 8))
+        with self.refused("already been undone"):
+            undo_delivery(note, undone_by=self.manager, reason="x")
+        self.deliver(chairs=8)
+        self.assertEqual(self.state(), ("partly_delivered", 0))
+
+    def test_stopping_a_partly_delivered_order_closes_it(self):
+        note = self.deliver(chairs=3)
+        order = cancel_order(self.order, cancelled_by=self.rep1, reason="Customer has enough")
+        self.assertEqual((order.status, level_of(self.stock)), ("closed", 5))
+        with self.refused("is closed"):
+            self.deliver(chairs=1)
+        with self.refused("is closed"):
+            undo_delivery(note, undone_by=self.manager, reason="x")
+        with self.refused("already has an order"):  # a part was delivered, so the quote is used up
+            create_order(self.order.quote)
+
+    def test_warehouse_delivers_without_seeing_prices(self):
+        self.login("staff")
+        url = reverse("sales:order_detail", args=[self.order.pk])
+        page = self.client.get(url)
+        self.assertContains(page, "8 in stock")
+        for text in ("77.77", "Subtotal", "Cancel this order", "Expected delivery:"):
+            self.assertNotContains(page, text)
+        boxes = {f"line_{self.chairs.pk}": "9", f"line_{self.assembly.pk}": ""}
+        self.assertContains(self.act("order_deliver", self.order, **boxes), "There are only 8 pcs in stock.")
+        self.assertContains(self.act("order_deliver", self.order, **{**boxes, f"line_{self.chairs.pk}": "2"}), "ready to print")
+        note = Delivery.objects.get()
+        paper = self.client.get(reverse("sales:delivery_detail", args=[note.pk]))
+        self.assertContains(paper, "2 pcs")
+        self.assertNotContains(paper, "77.77")
+        self.assertEqual(self.act("delivery_undo", note, reason="x").status_code, 403)
+        self.login("manager")
+        self.assertContains(self.act("delivery_undo", note, reason="Wrong truck"), "Why: Wrong truck")
+        for name, record in (("order_deliver", self.order), ("delivery_undo", note)):
+            self.assertEqual(self.client.get(reverse(f"sales:{name}", args=[record.pk])).status_code, 405, name)
+
+    def test_reps_follow_their_own_deliveries_only(self):
+        note = self.deliver(chairs=2)
+        paper = reverse("sales:delivery_detail", args=[note.pk])
+        self.login("rep1")
+        self.assertContains(self.client.get(reverse("sales:order_detail", args=[self.order.pk])), note.number)
+        self.assertEqual(self.client.get(paper).status_code, 200)
+        self.assertEqual(self.act("order_deliver", self.order).status_code, 403)
+        self.login("rep2")
+        self.assertEqual(self.client.get(paper).status_code, 404)
+        self.rep2.user_permissions.add(*Permission.objects.filter(codename__in=["add_delivery", "undo_delivery"]))
+        self.assertEqual(self.act("order_deliver", self.order).status_code, 404)
+        self.assertEqual(self.act("delivery_undo", note, reason="x").status_code, 404)
+
+    def test_to_deliver_and_late(self):
+        done, late = create_order(self.quote()), create_order(self.quote())
+        deliver(done, {done.lines.get().pk: Decimal(2)}, delivered_by=self.staff)
+        Order.objects.update(expected_date=date(2020, 1, 1))
+        Order.objects.filter(pk=self.order.pk).update(expected_date=None)
+        self.login("staff")
+        for status, found in (("to_deliver", {self.order, late}), ("late", {late}), ("delivered", {done})):
+            self.assertEqual(set(self.client.get(reverse("sales:order_list"), {"status": status}).context["orders"]), found, status)
+
+    def test_seeded_roles(self):
+        call_command("seed_roles", stdout=StringIO())
+        def roles(key):
+            return set(Group.objects.filter(permissions__codename=key).values_list("name", flat=True))
+        self.assertEqual(roles("add_delivery"), {"Super Admin", "Sales Manager", "Stock Manager", "Stock Staff"})
+        self.assertEqual(roles("undo_delivery"), {"Super Admin", "Stock Manager"})

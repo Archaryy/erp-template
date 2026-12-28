@@ -1454,7 +1454,7 @@ class SeededRolePagesTests(TestCase):
         "sales:quote_create": SELLERS,
         "sales:product_list": ALL_SALES - {"Marketing Manager"},
         "sales:product_create": {"Super Admin", "Sales Manager"},
-        "sales:order_list": ALL_SALES - {"Marketing Manager"},
+        "sales:order_list": ALL_SALES - {"Marketing Manager"} | {"Stock Manager", "Stock Staff"},
         "sales:invoice_list": ALL_SALES - {"Marketing Manager"},
         "marketing:campaign_list": {"Super Admin", "Company Admin", "Sales Manager", "Marketing Manager", "Marketing Staff", "Finance"},
         "marketing:campaign_create": {"Super Admin", "Marketing Manager", "Marketing Staff"},
@@ -1718,9 +1718,9 @@ class DemoOrderTests(TestCase):
     def test_demo_orders_are_added_once_and_get_the_rep_later(self):
         from apps.sales.models import Order
         call_command("seed_demo", stdout=StringIO())
-        self.assertEqual(sorted(Order.objects.values_list("status", flat=True)), ["cancelled", "open", "open"])
+        self.assertEqual(sorted(Order.objects.values_list("status", flat=True)), ["cancelled", "open", "open", "partly_delivered"])
         self.assertTrue(all(o.expected_date > timezone.localdate() for o in Order.objects.filter(status="open")))
         with override_settings(DEBUG=True):
             call_command("seed_demo", "--with-logins", stdout=StringIO())
-        self.assertEqual(Order.objects.count(), 3)
+        self.assertEqual(Order.objects.count(), 4)
         self.assertEqual(set(Order.objects.values_list("owner__username", flat=True)), {"rina.wulandari"})

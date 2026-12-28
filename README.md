@@ -43,7 +43,7 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 
 **HRD**: departments, positions (with a "manager level" flag), employees, leave types, leave requests with manager/HR approval (HR can cancel approved leave, with a reason), attendance (check in and out, daily list, monthly report, HR corrections with a reason), payslips (HR drafts and publishes with the month's attendance in view, employees see their own), job openings with candidates and hiring stages, and one button to turn a hire into an employee (candidates are visible to HR only), "My leave", "My attendance" and "My profile" self-service.
 
-**Sales**: customers and contacts, price list, leads, opportunities on a pipeline board (HTMX), quotes with line items and tax, orders and invoices from accepted quotes, and payments (part payments, reversals, overdue totals, void). Reps see only their own records; managers see all.
+**Sales**: customers and contacts, price list, leads, opportunities on a pipeline board (HTMX), quotes with line items and tax, orders and invoices from accepted quotes, deliveries in parts with a printable delivery note, and payments (part payments, reversals, overdue totals, void). Reps see only their own records; managers see all.
 
 **Marketing**: campaigns with results, a content calendar, and an optional **public enquiry form** per campaign that creates leads (off by default; signed timestamp, honeypot, per-IP rate limit, unguessable link).
 
@@ -66,8 +66,8 @@ Every list is paginated and searchable; pages work on a phone (collapsing menu, 
 | Marketing Manager | Full Marketing; own customers, leads, deals and quotes in Sales |
 | Marketing Staff | Add and edit campaigns and content |
 | Finance | Sees every module; creates invoices and records payments |
-| Stock Manager | Full Stock: chooses what is counted, corrects counts, reverses entries; receives purchased goods and can undo a delivery |
-| Stock Staff | Stock in and out and receiving purchased goods, no corrections |
+| Stock Manager | Full Stock: chooses what is counted, corrects counts, reverses entries; receives purchased goods, delivers orders and can undo both |
+| Stock Staff | Stock in and out, receiving purchased goods and delivering orders (without prices), no corrections |
 | Buyer | Suppliers and purchase orders, but does not receive the goods; reads stock levels |
 | Employee | Only their own pages: "My leave", "My attendance", "My payslips" and "My profile" |
 
@@ -105,7 +105,7 @@ Optional, for the public enquiry form: add `CAPTURE_MAX_PER_HOUR = 5` and `CAPTU
 
 ## Roadmap
 
-Editing roles in the browser; order deliveries and basic accounting; Docker/PostgreSQL, API, Indonesian language. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
+Editing roles in the browser; basic accounting; Docker/PostgreSQL, API, Indonesian language. See [CHANGELOG.md](CHANGELOG.md) for what has shipped.
 
 ## License
 

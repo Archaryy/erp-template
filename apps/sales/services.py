@@ -1,9 +1,18 @@
 from datetime import timedelta
 
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
 
-from .models import Contact, Customer, Invoice, InvoiceLine, Lead, Opportunity, Order, OrderLine, Payment, Quote
+from apps.core import modules
+from apps.core.notifications import notify
+from apps.stock.levels import plain
+from apps.stock.models import StockItem, StockMovement
+from apps.stock.services import StockRefused, move_stock, reverse_movement
+
+from .models import (
+    Contact, Customer, Delivery, DeliveryLine, Invoice, InvoiceLine, Lead, Opportunity, Order, OrderLine, Payment, Quote,
+)
 
 
 class LeadNotConvertible(Exception):
@@ -181,9 +190,9 @@ def create_order(quote):
 
 @transaction.atomic
 def set_expected_date(order, expected_date):
-    """The one thing about an order that may change, and only while it is open."""
+    """The one thing about an order that may change, and only while something is still to be delivered."""
     order = Order.objects.select_for_update().get(pk=order.pk)
-    if order.status != Order.Status.OPEN:
+    if not order.is_waiting:
         raise OrderRefused(f"This order is {order.get_status_display().lower()}, so it can't be changed.")
     order.expected_date = expected_date
     order.save()
@@ -192,16 +201,88 @@ def set_expected_date(order, expected_date):
 
 @transaction.atomic
 def cancel_order(order, *, cancelled_by, reason):
-    """Stop an order. Final: a new order can be made from the same quote."""
+    """Stop an order. Final. Cancelled when nothing was delivered, and then the quote can be ordered again.
+    Closed when a part was: what the customer has stays delivered."""
     order = Order.objects.select_for_update().get(pk=order.pk)
     reason = reason.strip()
-    if order.status != Order.Status.OPEN:
+    if not order.is_waiting:
         raise OrderRefused(f"This order is already {order.get_status_display().lower()}.")
     if not reason:
-        raise OrderRefused("Say why the order is being cancelled.")
-    order.status = Order.Status.CANCELLED
+        raise OrderRefused("Say why the order is being stopped.")
+    order.status = Order.Status.CLOSED if order.status == Order.Status.PARTLY_DELIVERED else Order.Status.CANCELLED
     order.cancelled_at = timezone.now()
     order.cancelled_by = cancelled_by
     order.cancel_reason = reason[:200]
     order.save()
     return order
+
+
+@transaction.atomic
+def deliver(order, quantities, *, delivered_by):
+    """Goods leave for the customer: {line id: quantity}. Products whose stock is counted leave stock too."""
+    order = Order.objects.select_for_update().get(pk=order.pk)
+    if not order.is_waiting:
+        raise OrderRefused(f"This order is {order.get_status_display().lower()}, so nothing can be delivered on it.")
+    lines = {line.pk: line for line in order.lines.all()}
+    leaving = [(lines.get(pk), quantity) for pk, quantity in quantities.items() if quantity]
+    if not leaving:
+        raise OrderRefused("Fill in what is delivered.")
+    delivery = Delivery.objects.create(order=order, delivered_by=delivered_by)
+    for line, quantity in leaving:
+        if line is None:
+            raise OrderRefused("That line is not on this order.")
+        if quantity < 0:
+            raise OrderRefused("A quantity can't be less than zero.")
+        if quantity > line.outstanding:
+            raise OrderRefused(f"{line.description}: only {plain(line.outstanding)} still to deliver.")
+        movement = None
+        item = StockItem.objects.filter(product=line.product_id).first() if line.product_id and modules.is_on("stock") else None
+        if item:
+            try:
+                movement = move_stock(item, kind=StockMovement.Kind.OUT, quantity=quantity, recorded_by=delivered_by,
+                                      reference=delivery.number, document=order.number)
+            except StockRefused as refused:
+                raise OrderRefused(f"{line.description}: {refused}")
+        DeliveryLine.objects.create(delivery=delivery, line=line, quantity=quantity, movement=movement)
+    _set_delivery_status(order)
+    if order.owner != delivered_by:
+        notify(order.owner, f"{order.number} for {order.quote.customer.name[:100]} is now {order.get_status_display().lower()}.",
+               reverse("sales:order_detail", args=[order.pk]))
+    return delivery
+
+
+@transaction.atomic
+def undo_delivery(delivery, *, undone_by, reason):
+    """This delivery was booked by mistake: the goods are back in stock and still to be delivered. All or nothing."""
+    order = Order.objects.select_for_update().get(pk=delivery.order_id)
+    delivery = Delivery.objects.get(pk=delivery.pk)
+    reason = reason.strip()
+    if not reason:
+        raise OrderRefused("Say why the delivery is being undone.")
+    if delivery.undone_at:
+        raise OrderRefused("This delivery has already been undone.")
+    if order.status == Order.Status.CLOSED:
+        raise OrderRefused("This order is closed, so its deliveries can't change.")
+    for line in delivery.lines.select_related("movement", "line"):
+        if line.movement:
+            try:
+                reverse_movement(line.movement, recorded_by=undone_by, reason=reason, document=order.number)
+            except StockRefused as refused:
+                raise OrderRefused(f"{line.line.description}: {refused}")
+    delivery.undone_at = timezone.now()
+    delivery.undone_by = undone_by
+    delivery.undo_reason = reason[:200]
+    delivery.save()
+    _set_delivery_status(order)
+    return delivery
+
+
+def _set_delivery_status(order):
+    lines = list(order.lines.prefetch_related("delivery_lines__delivery"))
+    if all(line.outstanding <= 0 for line in lines):
+        order.status = Order.Status.DELIVERED
+    elif any(line.delivered for line in lines):
+        order.status = Order.Status.PARTLY_DELIVERED
+    else:
+        order.status = Order.Status.OPEN
+    order.save()

@@ -76,6 +76,9 @@
   <a href="{% url 'stock:item_list' %}" class="bg-white p-6 rounded shadow hover:shadow-md block">
     <div class="font-bold mb-2">Stock</div>
     <div class="text-sm text-gray-600">{{ stock_stats.items }} product{{ stock_stats.items|pluralize }} counted</div>
+    {% if stock_stats.to_deliver %}
+    <div class="text-sm text-gray-600">{{ stock_stats.to_deliver }} order{{ stock_stats.to_deliver|pluralize }} to deliver</div>
+    {% endif %}
     {% if stock_stats.low %}
     <div class="text-sm text-red-800 font-medium">{{ stock_stats.low }} low or out of stock</div>
     {% endif %}

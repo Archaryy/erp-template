@@ -2,6 +2,7 @@ from django import forms
 from django.db.models import Q
 from django.forms import inlineformset_factory
 
+from apps.sales.forms import LineQuantitiesForm
 from apps.sales.models import Product
 
 from .models import PurchaseLine, PurchaseOrder, Supplier
@@ -53,18 +54,9 @@ class PurchaseLineForm(forms.ModelForm):
 PurchaseLineFormSet = inlineformset_factory(PurchaseOrder, PurchaseLine, form=PurchaseLineForm, extra=3, can_delete=True)
 
 
-class ReceiveForm(forms.Form):
-    """One box per line that is still to come, already filled with what is expected."""
+class ReceiveForm(LineQuantitiesForm):
+    reference = forms.CharField(label="Delivery note number (optional)", max_length=100, required=False)
 
-    def __init__(self, *args, order, **kwargs):
+    def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.lines = [line for line in order.lines.all() if line.outstanding > 0]
-        for line in self.lines:
-            self.fields[f"line_{line.pk}"] = forms.DecimalField(
-                label=line.description, max_digits=10, decimal_places=2, min_value=0, required=False,
-                initial=line.outstanding.normalize().__format__("f"),
-            )
-        self.fields["reference"] = forms.CharField(label="Delivery note number (optional)", max_length=100, required=False)
-
-    def quantities(self):
-        return {line.pk: self.cleaned_data[f"line_{line.pk}"] for line in self.lines if self.cleaned_data[f"line_{line.pk}"]}
+        self.fields["reference"] = self.fields.pop("reference")  # below the lines

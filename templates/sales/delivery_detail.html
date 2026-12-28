@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}{{ delivery.number }}{% endblock %}
+
+{% block content %}
+{% include "sales/_subnav.html" %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4 print:hidden">
+  <h1 class="text-2xl font-bold">{{ delivery.number }}</h1>
+  <div class="flex flex-wrap gap-2">
+    <a href="{% url 'sales:order_detail' order.pk %}" class="btn btn-secondary">Order {{ order.number }}</a>
+    <button onclick="window.print()" class="bg-slate-800 text-white px-3 py-2 rounded hover:bg-slate-700">Print / save as PDF</button>
+  </div>
+</div>
+
+<div class="bg-white p-8 rounded shadow max-w-3xl">
+  <div class="flex justify-between mb-8">
+    <div>
+      {% include "components/_logo.html" with height="3rem" %}
+      <div class="text-xl font-bold">{{ company.name }}</div>
+      <div class="text-sm text-gray-500">Delivery note</div>
+    </div>
+    <div class="text-right text-sm">
+      <div class="font-bold">{{ delivery.number }}</div>
+      {% if delivery.undone_at %}<div class="text-2xl font-bold text-red-800">UNDONE</div>{% endif %}
+      <div>Date: {{ delivery.delivery_date }}</div>
+      <div>Order: {{ order.number }}</div>
+    </div>
+  </div>
+
+  <div class="mb-6 text-sm">
+    <div class="text-gray-500">Deliver to</div>
+    <div class="font-medium">{{ order.quote.customer.name }}</div>
+    {% if order.quote.customer.address %}<div>{{ order.quote.customer.address|linebreaksbr }}</div>{% endif %}
+  </div>
+
+  <div class="overflow-x-auto"><table class="w-full text-left text-sm mb-6">
+    <thead class="border-b text-gray-500">
+      <tr>
+        <th class="py-2">Description</th>
+        <th class="py-2 text-right">Qty</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for line in lines %}
+      <tr class="border-b last:border-0">
+        <td class="py-2">{{ line.line.description }}</td>
+        <td class="py-2 text-right">{{ line.quantity|floatformat:"-2" }}{% if line.line.product %} {{ line.line.product.unit }}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+
+  <div class="mt-8 text-sm">
+    <div class="mb-8 text-gray-500">Received in good order (name, date, signature)</div>
+    <div class="border-t w-64"></div>
+  </div>
+</div>
+{% endblock %}

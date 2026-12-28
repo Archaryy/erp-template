@@ -8,6 +8,8 @@ from .models import Contact, Customer, Lead, Opportunity, Order, Payment, Produc
 from .rules import visible_customers, visible_opportunities
 from apps.core import modules
 from apps.marketing.models import Campaign
+from apps.stock.levels import plain, with_levels
+from apps.stock.models import StockItem
 
 def owner_choices(current_owner_id=None):
     """People who can own sales records: anyone who can view customers (plus the current owner)."""
@@ -226,3 +228,31 @@ class OrderDateForm(forms.ModelForm):
         if expected and expected < self.instance.order_date:
             raise forms.ValidationError("This is before the order date.")
         return expected
+
+
+class LineQuantitiesForm(forms.Form):
+    """How much of each line? One box per line with something outstanding, already filled with that amount.
+    Used for deliveries to customers and for goods received from suppliers."""
+
+    def __init__(self, *args, order, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.lines = [line for line in order.lines.all() if line.outstanding > 0]
+        for line in self.lines:
+            self.fields[f"line_{line.pk}"] = forms.DecimalField(
+                label=line.description, max_digits=10, decimal_places=2, min_value=0, required=False,
+                initial=plain(line.outstanding),
+            )
+
+    def quantities(self):
+        return {line.pk: self.cleaned_data[f"line_{line.pk}"] for line in self.lines if self.cleaned_data[f"line_{line.pk}"]}
+
+
+class DeliverForm(LineQuantitiesForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if modules.is_on("stock"):  # say how much there is, before someone promises too much
+            items = with_levels(StockItem.objects.filter(product__in=[line.product_id for line in self.lines if line.product_id]))
+            levels = {item.product_id: item.level for item in items}
+            for line in self.lines:
+                if line.product_id in levels:
+                    self.fields[f"line_{line.pk}"].help_text = f"{plain(levels[line.product_id])} in stock"

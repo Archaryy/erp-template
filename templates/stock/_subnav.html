@@ -1,4 +1,5 @@
 <div class="flex flex-wrap gap-4 mb-4 text-sm border-b pb-2 print:hidden">
   {% if perms.stock.view_stockitem %}<a href="{% url 'stock:item_list' %}" class="text-blue-600 hover:underline">Stock</a>{% endif %}
   {% if perms.stock.view_stockmovement %}<a href="{% url 'stock:movement_list' %}" class="text-blue-600 hover:underline">Movements</a>{% endif %}
+  {% if perms.sales.view_order and perms.sales.add_delivery %}<a href="{% url 'sales:order_list' %}?status=to_deliver" class="text-blue-600 hover:underline">To deliver</a>{% endif %}
 </div>

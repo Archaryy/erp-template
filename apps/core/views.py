@@ -162,6 +162,11 @@ def dashboard(request):
             "items": items.count(),
             "low": low(items).count(),
         }
+        if request.user.has_perm("sales.view_order") and request.user.has_perm("sales.add_delivery"):
+            from apps.sales.models import Order
+            from apps.sales.rules import visible_orders
+
+            context["stock_stats"]["to_deliver"] = visible_orders(request.user).filter(status__in=Order.WAITING).count()
     if on["purchasing"] and request.user.has_perm("purchasing.view_purchaseorder"):
         from apps.purchasing.models import PurchaseOrder
 

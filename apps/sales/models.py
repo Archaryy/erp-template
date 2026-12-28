@@ -258,7 +258,12 @@ class Order(Numbered):
 
     class Status(models.TextChoices):
         OPEN = "open", "Open"
-        CANCELLED = "cancelled", "Cancelled"
+        PARTLY_DELIVERED = "partly_delivered", "Partly delivered"
+        DELIVERED = "delivered", "Delivered"
+        CLOSED = "closed", "Closed"  # part was delivered, the rest never will be
+        CANCELLED = "cancelled", "Cancelled"  # nothing was delivered
+
+    WAITING = (Status.OPEN, Status.PARTLY_DELIVERED)  # something is still to be delivered
 
     quote = models.ForeignKey(Quote, on_delete=models.PROTECT, related_name="orders")
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN, editable=False)
@@ -278,6 +283,14 @@ class Order(Numbered):
             models.UniqueConstraint(fields=["quote"], condition=~models.Q(status="cancelled"), name="one_live_order_per_quote"),
         ]
 
+    @property
+    def is_waiting(self):
+        return self.status in self.WAITING
+
+    @property
+    def is_late(self):
+        return self.is_waiting and self.expected_date is not None and self.expected_date < timezone.localdate()
+
     def __str__(self):
         return f"{self.number} ({self.quote.customer})"
 
@@ -285,6 +298,51 @@ class Order(Numbered):
 class OrderLine(Line):
     """Copied from the quote when the order is made."""
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="lines")
+
+    @property
+    def delivered(self):
+        return sum((d.quantity for d in self.delivery_lines.all() if d.delivery.undone_at is None), Decimal("0.00"))
+
+    @property
+    def outstanding(self):
+        return self.quantity - self.delivered
+
+
+class Delivery(Numbered):
+    """Goods that left for the customer, with a delivery note. Never edited: a mistake is undone, and stays on record."""
+    PREFIX = "DN"
+
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="deliveries")
+    delivery_date = models.DateField(default=timezone.localdate)
+    delivered_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    undone_at = models.DateTimeField(null=True, blank=True, editable=False)
+    undone_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, editable=False, related_name="+")
+    undo_reason = models.CharField(max_length=200, blank=True, editable=False)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        permissions = [("undo_delivery", "Can undo a delivery made by mistake")]
+
+    def __str__(self):
+        return f"{self.number} for {self.order.number}"
+
+
+class DeliveryLine(models.Model):
+    delivery = models.ForeignKey(Delivery, on_delete=models.PROTECT, related_name="lines")
+    line = models.ForeignKey(OrderLine, on_delete=models.PROTECT, related_name="delivery_lines")
+    quantity = models.DecimalField(max_digits=10, decimal_places=2)
+    # Empty when Stock is off, the stock of this product is not counted, or the line is not a product.
+    movement = models.OneToOneField("stock.StockMovement", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="delivery_quantity_more_than_zero"),
+        ]
+
+    def __str__(self):
+        return f"{self.quantity} x {self.line.description}"
 
 
 class Invoice(Numbered):
