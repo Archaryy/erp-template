@@ -2,19 +2,19 @@
   The attachments box. Use it with  {% load attachment_tags %}{% attachments record %}
 {% endcomment %}{% if visible %}
 <section class="mt-6 max-w-3xl">
-  <h2 class="text-lg font-bold mb-2">Attachments</h2>
-  <div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
+  <h2 class="mb-2">Attachments</h2>
+  <div class="overflow-x-auto table-wrap"><table class="data-table">
     <tbody>
       {% for a in items %}
       <tr class="border-b last:border-0">
-        <td class="p-3"><a href="{% url 'core:attachment_download' a.pk %}" class="text-blue-600 hover:underline">{{ a.original_name }}</a></td>
-        <td class="p-3 text-gray-500">{{ a.size|filesizeformat }}</td>
-        <td class="p-3 text-gray-500">{{ a.created_at|date:"j M Y" }}{% if a.uploaded_by %}, {{ a.uploaded_by.get_username }}{% endif %}</td>
+        <td class="p-3"><a href="{% url 'core:attachment_download' a.pk %}" class="link">{{ a.original_name }}</a></td>
+        <td class="p-3 text-muted">{{ a.size|filesizeformat }}</td>
+        <td class="p-3 text-muted">{{ a.created_at|date:"j M Y" }}{% if a.uploaded_by %}, {{ a.uploaded_by.get_username }}{% endif %}</td>
         <td class="p-3 text-right">
           {% if can_change %}
           <form method="post" action="{% url 'core:attachment_delete' a.pk %}" data-confirm="Delete {{ a.original_name }}?">
             <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
-            <button class="text-blue-600 hover:underline">Delete</button></form>
+            <button class="link">Delete</button></form>
           {% endif %}
         </td>
       </tr>
@@ -28,7 +28,7 @@
     <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
     <input type="file" name="file" aria-label="File to attach" class="text-sm">
     <button class="btn btn-secondary btn-sm">Upload</button>
-    <span class="text-xs text-gray-500">Up to {{ max_mb }} MB: {{ allowed }}</span>
+    <span class="text-xs text-muted">Up to {{ max_mb }} MB: {{ allowed }}</span>
   </form>
   {% endif %}
 </section>

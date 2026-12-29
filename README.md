@@ -8,7 +8,7 @@ A generic, reusable ERP starter for any company: people, sales, marketing, stock
 
 | | |
 |---|---|
-| ![Dashboard with a card per module](docs/screenshots/dashboard.png) **Dashboard:** a card per module you may open | ![Pipeline board with deals per stage](docs/screenshots/pipeline.png) **Pipeline:** deals per stage |
+| ![Dashboard that starts with what needs attention](docs/screenshots/dashboard.png) **Dashboard:** starts with what needs attention | ![Pipeline board with deals per stage](docs/screenshots/pipeline.png) **Pipeline:** deals per stage |
 | ![Invoice with a part payment](docs/screenshots/invoice.png) **Invoices:** part payments, printable | ![Tick boxes for what a role may do](docs/screenshots/role-editor.png) **Roles:** change what a role may do, in the browser |
 
 ## What it is and why it is built this way
@@ -55,7 +55,7 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 ## What's inside
 
 **Core**
-- Login, logout, password change (forced at first login when someone else chose the password), a dashboard with a card per module you may open
+- Login, logout, password change (forced at first login when someone else chose the password), a tab per module you may open, and a dashboard that starts with what needs attention
 - Roles (Django groups) seeded by `seed_roles`, enforced with permission keys; admins can change what a role may do and make their own roles in the browser (Users, then Roles)
 - Extra access for one person on top of their role, with a reason and an end date; it stops by itself
 - User management, company settings (name, currency, timezone, fiscal year, logo, top bar colour, which modules are in use); HR can change an employee's role from their page, but never to or from an admin role; an employee who leaves loses their login; the last admin cannot be locked out
@@ -107,6 +107,8 @@ python manage.py test
 ```
 
 ## Styling (Tailwind)
+
+Why it looks the way it does: [DESIGN.md](DESIGN.md). The colours have names in `tailwind.config.js`, the reusable pieces are in `static_src/input.css`. The font is Public Sans (SIL Open Font License, see `static/fonts/`).
 
 The built stylesheet `static/css/app.css` is committed, so you only need Tailwind if you change templates or `static_src/input.css`. Download the **v3.4.17** standalone CLI into `tools/` (git-ignored) from the Tailwind releases page, then:
 

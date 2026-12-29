@@ -5,12 +5,12 @@
 {% include "accounting/_subnav.html" %}
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
   <div>
-    <h1 class="text-2xl font-bold">Result {{ label }}</h1>
-    <p class="text-sm text-gray-500">{{ company.name }} · {{ basis_label }} · amounts in {{ company.currency }}</p>
+    <h1>Result {{ label }}</h1>
+    <p class="text-sm text-muted">{{ company.name }} · {{ basis_label }} · amounts in {{ company.currency }}</p>
   </div>
   <div class="flex flex-wrap gap-2 print:hidden">
     <a href="?year={{ year }}&amp;basis={{ basis }}&amp;export=csv" class="btn btn-secondary">Download CSV</a>
-    <button onclick="window.print()" class="bg-slate-800 text-white px-3 py-2 rounded hover:bg-slate-700">Print / save as PDF</button>
+    <button onclick="window.print()" class="btn btn-primary">Print / save as PDF</button>
   </div>
 </div>
 
@@ -21,11 +21,11 @@
   <select name="basis" class="input" aria-label="What to count">
     {% for value, name in bases %}<option value="{{ value }}" {% if value == basis %}selected{% endif %}>{{ name }}</option>{% endfor %}
   </select>
-  <button class="btn btn-primary">Show</button>
+  <button class="btn btn-secondary">Show</button>
 </form>
 
-<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
-  <thead class="border-b text-gray-500">
+<div class="overflow-x-auto table-wrap"><table class="data-table">
+  <thead>
     <tr>
       <th class="p-3 print:py-1">Month</th>
       <th class="p-3 print:py-1 text-right">Income</th>
@@ -39,21 +39,21 @@
       <td class="p-3 print:py-1">{{ row.month|date:"F Y" }}</td>
       <td class="p-3 print:py-1 text-right whitespace-nowrap">{{ row.income|floatformat:"2g" }}</td>
       <td class="p-3 print:py-1 text-right whitespace-nowrap">{{ row.expenses|floatformat:"2g" }}</td>
-      <td class="p-3 print:py-1 text-right whitespace-nowrap{% if row.result < 0 %} text-red-800{% endif %}">{{ row.result|floatformat:"2g" }}</td>
+      <td class="p-3 print:py-1 text-right whitespace-nowrap{% if row.result < 0 %} text-bad{% endif %}">{{ row.result|floatformat:"2g" }}</td>
     </tr>
     {% endfor %}
-    <tr class="font-bold">
+    <tr class="font-semibold">
       <td class="p-3 print:py-1">Total</td>
       <td class="p-3 print:py-1 text-right whitespace-nowrap">{{ total.income|floatformat:"2g" }}</td>
       <td class="p-3 print:py-1 text-right whitespace-nowrap">{{ total.expenses|floatformat:"2g" }}</td>
-      <td class="p-3 print:py-1 text-right whitespace-nowrap{% if total.result < 0 %} text-red-800{% endif %}">{{ total.result|floatformat:"2g" }}</td>
+      <td class="p-3 print:py-1 text-right whitespace-nowrap{% if total.result < 0 %} text-bad{% endif %}">{{ total.result|floatformat:"2g" }}</td>
     </tr>
   </tbody>
 </table></div>
 
 {% if categories %}
-<h2 class="font-bold mt-6 mb-2">Expenses by category</h2>
-<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm max-w-lg">
+<h2 class="mt-6 mb-2">Expenses by category</h2>
+<div class="overflow-x-auto"><table class="w-full card text-left text-sm max-w-lg">
   <tbody>
     {% for name, amount in categories %}
     <tr class="border-b last:border-0"><td class="p-3 print:py-1">{{ name }}</td><td class="p-3 print:py-1 text-right whitespace-nowrap">{{ amount|floatformat:"2g" }}</td></tr>
@@ -62,6 +62,6 @@
 </table></div>
 {% endif %}
 
-<p class="mt-4 text-sm text-gray-500">{% if basis == "cash" %}Money that really came in and went out, on the day it moved. Tax is included.{% else %}What was invoiced and billed, on the date of the document, paid or not. Tax and void documents are left out.{% endif %}
+<p class="mt-4 text-sm text-muted">{% if basis == "cash" %}Money that really came in and went out, on the day it moved. Tax is included.{% else %}What was invoiced and billed, on the date of the document, paid or not. Tax and void documents are left out.{% endif %}
   Salaries are not added by themselves: enter payroll as an expense. This is a simple overview, not a set of official accounts.</p>
 {% endblock %}

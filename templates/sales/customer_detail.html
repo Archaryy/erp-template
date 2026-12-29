@@ -12,24 +12,24 @@
   {% endif %}
 </div>
 
-<dl class="bg-white p-6 rounded shadow grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl mb-8">
-  <div><dt class="text-sm text-gray-500">Status</dt><dd>{{ customer.get_status_display }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Owner</dt><dd>{{ customer.owner.username|default:"-" }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Industry</dt><dd>{{ customer.industry|default:"-" }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Website</dt><dd>{{ customer.website|default:"-" }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Email</dt><dd>{{ customer.email|default:"-" }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Phone</dt><dd>{{ customer.phone|default:"-" }}</dd></div>
-  <div class="md:col-span-2"><dt class="text-sm text-gray-500">Address</dt><dd>{{ customer.address|default:"-"|linebreaksbr }}</dd></div>
+<dl class="card p-6 grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl mb-8">
+  <div><dt class="text-sm text-muted">Status</dt><dd>{% status customer %}</dd></div>
+  <div><dt class="text-sm text-muted">Owner</dt><dd>{{ customer.owner.username|default:"-" }}</dd></div>
+  <div><dt class="text-sm text-muted">Industry</dt><dd>{{ customer.industry|default:"-" }}</dd></div>
+  <div><dt class="text-sm text-muted">Website</dt><dd>{{ customer.website|default:"-" }}</dd></div>
+  <div><dt class="text-sm text-muted">Email</dt><dd>{{ customer.email|default:"-" }}</dd></div>
+  <div><dt class="text-sm text-muted">Phone</dt><dd>{{ customer.phone|default:"-" }}</dd></div>
+  <div class="md:col-span-2"><dt class="text-sm text-muted">Address</dt><dd>{{ customer.address|default:"-"|linebreaksbr }}</dd></div>
 </dl>
 
 <div class="flex items-center justify-between mb-2">
-  <h2 class="text-lg font-bold">Contacts</h2>
+  <h2>Contacts</h2>
   {% if perms.sales.add_contact %}
   <a href="{% url 'sales:contact_create' %}?customer={{ customer.pk }}" class="btn btn-secondary btn-sm">Add contact</a>
   {% endif %}
 </div>
-<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
-  <thead class="border-b text-gray-500">
+<div class="overflow-x-auto table-wrap"><table class="data-table">
+  <thead>
     <tr>
       <th class="p-3">Name</th>
       <th class="p-3">Job title</th>
@@ -46,7 +46,7 @@
       <td class="p-3">{{ c.email|default:"-" }}</td>
       <td class="p-3">{{ c.phone|default:"-" }}</td>
       <td class="p-3 text-right">
-        {% if perms.sales.change_contact %}<a href="{% url 'sales:contact_edit' c.pk %}" class="text-blue-600 hover:underline">Edit</a>{% endif %}
+        {% if perms.sales.change_contact %}<a href="{% url 'sales:contact_edit' c.pk %}" class="link">Edit</a>{% endif %}
       </td>
     </tr>
     {% empty %}

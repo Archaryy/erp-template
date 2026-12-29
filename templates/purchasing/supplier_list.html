@@ -3,19 +3,19 @@
 
 {% block content %}
 {% include "purchasing/_subnav.html" %}
-<div class="flex items-center justify-between mb-4">
-  <h1 class="text-2xl font-bold">Suppliers</h1>
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+  <h1>Suppliers</h1>
   {% if perms.purchasing.add_supplier %}<a href="{% url 'purchasing:supplier_create' %}" class="btn btn-primary">Add supplier</a>{% endif %}
 </div>
 
 <form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
-  <input type="text" name="q" value="{{ q }}" placeholder="Search name, contact, email" class="input">
-  <button class="btn btn-primary">Search</button>
-  <a href="{% url 'purchasing:supplier_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+  <input type="text" name="q" value="{{ q }}" placeholder="Search name, contact, email" aria-label="Search name, contact, email" class="input">
+  <button class="btn btn-secondary">Search</button>
+  <a href="{% url 'purchasing:supplier_list' %}" class="link-quiet">Reset</a>
 </form>
 
-<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
-  <thead class="border-b text-gray-500">
+<div class="overflow-x-auto table-wrap"><table class="data-table">
+  <thead>
     <tr>
       <th class="p-3">Name</th>
       <th class="p-3">Contact</th>
@@ -32,8 +32,8 @@
       <td class="p-3">{{ supplier.email|default:"-" }}</td>
       <td class="p-3">{{ supplier.phone|default:"-" }}</td>
       <td class="p-3 text-right whitespace-nowrap">
-        {% if perms.purchasing.view_purchaseorder %}<a href="{% url 'purchasing:order_list' %}?q={{ supplier.name|urlencode }}" class="text-blue-600 hover:underline">Orders</a>{% endif %}
-        {% if perms.purchasing.change_supplier %} · <a href="{% url 'purchasing:supplier_edit' supplier.pk %}" class="text-blue-600 hover:underline">Edit</a>{% endif %}
+        {% if perms.purchasing.view_purchaseorder %}<a href="{% url 'purchasing:order_list' %}?q={{ supplier.name|urlencode }}" class="link">Orders</a>{% endif %}
+        {% if perms.purchasing.change_supplier %} · <a href="{% url 'purchasing:supplier_edit' supplier.pk %}" class="link">Edit</a>{% endif %}
       </td>
     </tr>
     {% empty %}

@@ -3,9 +3,9 @@
 
 {% block content %}
 {% include "marketing/_subnav.html" %}
-<div class="flex items-center justify-between mb-4">
-  <h1 class="text-2xl font-bold">{{ campaign.name }}
-    <span class="badge badge-grey text-sm font-normal align-middle">{{ campaign.get_status_display }}</span>
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+  <h1>{{ campaign.name }}
+    {% status campaign %}
   </h1>
   <div class="flex gap-2">
     {% if perms.marketing.add_contentitem %}
@@ -17,26 +17,26 @@
   </div>
 </div>
 
-<dl class="bg-white p-6 rounded shadow grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl mb-6">
-  <div><dt class="text-sm text-gray-500">Channel</dt><dd>{{ campaign.get_channel_display }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Owner</dt><dd>{{ campaign.owner.username|default:"-" }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Dates</dt><dd>{{ campaign.start_date }}{% if campaign.end_date %} &rarr; {{ campaign.end_date }}{% endif %}</dd></div>
-  <div><dt class="text-sm text-gray-500">Budget</dt><dd>{{ company.currency }} {{ campaign.budget|floatformat:"2g" }}</dd></div>
+<dl class="card p-6 grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl mb-6">
+  <div><dt class="text-sm text-muted">Channel</dt><dd>{{ campaign.get_channel_display }}</dd></div>
+  <div><dt class="text-sm text-muted">Owner</dt><dd>{{ campaign.owner.username|default:"-" }}</dd></div>
+  <div><dt class="text-sm text-muted">Dates</dt><dd>{{ campaign.start_date }}{% if campaign.end_date %} &rarr; {{ campaign.end_date }}{% endif %}</dd></div>
+  <div><dt class="text-sm text-muted">Budget</dt><dd>{{ company.currency }} {{ campaign.budget|floatformat:"2g" }}</dd></div>
   {% if campaign.description %}
-  <div class="md:col-span-2"><dt class="text-sm text-gray-500">Description</dt><dd>{{ campaign.description|linebreaksbr }}</dd></div>
+  <div class="md:col-span-2"><dt class="text-sm text-muted">Description</dt><dd>{{ campaign.description|linebreaksbr }}</dd></div>
   {% endif %}
 </dl>
 
 {% if capture_url %}
-<h2 class="text-lg font-bold mb-2">Public enquiry form</h2>
-<div class="bg-white p-4 rounded shadow max-w-3xl mb-6">
+<h2 class="mb-2">Public enquiry form</h2>
+<div class="card p-4 max-w-3xl mb-6">
   <p class="text-sm mb-2">
-    Status: {% if campaign.capture_enabled %}<strong class="text-green-700">ON</strong>{% else %}<strong class="text-slate-600">OFF</strong>{% endif %}
-    {% if campaign.status == "completed" %}<span class="text-amber-700">&middot; the campaign is completed, so the link is closed.</span>{% endif %}
+    Status: {% if campaign.capture_enabled %}<strong class="text-good">ON</strong>{% else %}<strong class="text-muted">OFF</strong>{% endif %}
+    {% if campaign.status == "completed" %}<span class="text-warn">&middot; the campaign is completed, so the link is closed.</span>{% endif %}
   </p>
   <div class="flex gap-2 mb-3">
-    <input id="capture-url" type="text" readonly value="{{ capture_url }}" class="flex-1 border border-slate-300 rounded px-2 py-1 text-sm bg-slate-50">
-    <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('capture-url').value)" class="btn btn-secondary btn-sm">Copy</button>
+    <input id="capture-url" type="text" aria-label="Link to the enquiry form" readonly value="{{ capture_url }}" class="input flex-1 text-sm">
+    <button type="button" onclick="var b=this;navigator.clipboard.writeText(document.getElementById('capture-url').value).then(function(){b.textContent='Copied'})" class="btn btn-secondary btn-sm">Copy</button>
   </div>
   <div class="flex gap-2">
     <form method="post" action="{% url 'marketing:capture_toggle' campaign.pk %}"{% if campaign.capture_enabled %} data-confirm="Turn off the enquiry form? The link will stop taking enquiries until you turn it on again."{% endif %}>{% csrf_token %}
@@ -46,31 +46,31 @@
       <button class="btn btn-secondary btn-sm">Make a new link</button>
     </form>
   </div>
-  <p class="text-xs text-gray-500 mt-2">Anyone with this link can send an enquiry, which arrives as a new lead on this campaign.</p>
+  <p class="text-xs text-muted mt-2">Anyone with this link can send an enquiry, which arrives as a new lead on this campaign.</p>
 </div>
 {% endif %}
 
-<h2 class="text-lg font-bold mb-2">Results</h2>
-<div class="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-3xl mb-2">
-  <div class="bg-white p-4 rounded shadow"><div class="text-2xl font-bold">{{ results.leads }}</div><div class="text-sm text-gray-500">Leads</div></div>
-  <div class="bg-white p-4 rounded shadow"><div class="text-2xl font-bold">{{ results.converted }}</div><div class="text-sm text-gray-500">Converted to deals</div></div>
-  <div class="bg-white p-4 rounded shadow"><div class="text-2xl font-bold">{{ results.deals_won }}</div><div class="text-sm text-gray-500">Deals won</div></div>
-  <div class="bg-white p-4 rounded shadow"><div class="text-2xl font-bold">{{ company.currency }} {{ results.won_value|floatformat:"0g" }}</div><div class="text-sm text-gray-500">Won deal value</div></div>
-  <div class="bg-white p-4 rounded shadow"><div class="text-2xl font-bold">{{ company.currency }} {{ results.open_value|floatformat:"0g" }}</div><div class="text-sm text-gray-500">Still open</div></div>
-  <div class="bg-white p-4 rounded shadow"><div class="text-2xl font-bold">{% if results.cost_per_lead is not None %}{{ company.currency }} {{ results.cost_per_lead|floatformat:"2g" }}{% else %}-{% endif %}</div><div class="text-sm text-gray-500">Cost per lead</div></div>
-  <div class="bg-white p-4 rounded shadow"><div class="text-2xl font-bold">{% if results.return_on_budget is not None %}{{ results.return_on_budget }}x{% else %}-{% endif %}</div><div class="text-sm text-gray-500">Won value per 1 of budget</div></div>
-</div>
-<p class="text-xs text-gray-500 mb-6 max-w-3xl">Counts only deals that came from this campaign's leads. Values are the deals' expected value, not invoiced revenue.</p>
+<h2 class="mb-2">Results</h2>
+<dl class="card p-6 grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-5 max-w-3xl mb-2">
+  <div><dt class="text-sm text-muted">Leads</dt><dd class="text-xl font-semibold">{{ results.leads }}</dd></div>
+  <div><dt class="text-sm text-muted">Converted to deals</dt><dd class="text-xl font-semibold">{{ results.converted }}</dd></div>
+  <div><dt class="text-sm text-muted">Deals won</dt><dd class="text-xl font-semibold">{{ results.deals_won }}</dd></div>
+  <div><dt class="text-sm text-muted">Won deal value</dt><dd class="text-xl font-semibold">{{ company.currency }} {{ results.won_value|floatformat:"0g" }}</dd></div>
+  <div><dt class="text-sm text-muted">Still open</dt><dd class="text-xl font-semibold">{{ company.currency }} {{ results.open_value|floatformat:"0g" }}</dd></div>
+  <div><dt class="text-sm text-muted">Cost per lead</dt><dd class="text-xl font-semibold">{% if results.cost_per_lead is not None %}{{ company.currency }} {{ results.cost_per_lead|floatformat:"2g" }}{% else %}-{% endif %}</dd></div>
+  <div><dt class="text-sm text-muted">Won value per 1 of budget</dt><dd class="text-xl font-semibold">{% if results.return_on_budget is not None %}{{ results.return_on_budget }}x{% else %}-{% endif %}</dd></div>
+</dl>
+<p class="text-xs text-muted mb-6 max-w-3xl">Counts only deals that came from this campaign's leads. Values are the deals' expected value, not invoiced revenue.</p>
 
-<h2 class="text-lg font-bold mb-2">Content</h2>
-<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm max-w-3xl">
+<h2 class="mb-2">Content</h2>
+<div class="overflow-x-auto table-wrap max-w-3xl"><table class="data-table">
   <tbody>
     {% for item in content %}
     <tr class="border-b last:border-0">
       <td class="p-3 whitespace-nowrap">{{ item.publish_date }}</td>
       <td class="p-3 font-medium">{{ item.title }}</td>
-      <td class="p-3">{{ item.get_status_display }}</td>
-      <td class="p-3 text-right">{% if perms.marketing.change_contentitem %}<a href="{% url 'marketing:content_edit' item.pk %}" class="text-blue-600 hover:underline">Edit</a>{% endif %}</td>
+      <td class="p-3">{% status item %}</td>
+      <td class="p-3 text-right">{% if perms.marketing.change_contentitem %}<a href="{% url 'marketing:content_edit' item.pk %}" class="link">Edit</a>{% endif %}</td>
     </tr>
     {% empty %}
     {% include "components/_empty_row.html" with cols=1 text="No content planned for this campaign." %}

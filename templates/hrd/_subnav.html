@@ -1,15 +1,20 @@
-<div class="flex flex-wrap gap-4 mb-4 text-sm border-b pb-2">
-  {% if perms.hrd.view_department %}<a href="{% url 'hrd:department_list' %}" class="text-blue-600 hover:underline">Departments</a>{% endif %}
-  {% if perms.hrd.view_position %}<a href="{% url 'hrd:position_list' %}" class="text-blue-600 hover:underline">Positions</a>{% endif %}
-  {% if perms.hrd.view_employee %}<a href="{% url 'hrd:employee_list' %}" class="text-blue-600 hover:underline">Employees</a>{% endif %}
-  {% if perms.hrd.view_jobopening %}<a href="{% url 'hrd:opening_list' %}" class="text-blue-600 hover:underline">Job openings</a>{% endif %}
-  <a href="{% url 'hrd:my_leave' %}" class="text-blue-600 hover:underline">My leave</a>
-  <a href="{% url 'hrd:my_attendance' %}" class="text-blue-600 hover:underline">My attendance</a>
-  {% if perms.hrd.view_all_attendance %}<a href="{% url 'hrd:attendance_day' %}" class="text-blue-600 hover:underline">Attendance</a>
-  <a href="{% url 'hrd:attendance_month' %}" class="text-blue-600 hover:underline">Monthly report</a>{% endif %}
-  <a href="{% url 'hrd:my_payslips' %}" class="text-blue-600 hover:underline">My payslips</a>
-  {% if perms.hrd.view_all_payslips %}<a href="{% url 'hrd:payslip_list' %}" class="text-blue-600 hover:underline">Payslips</a>{% endif %}
-  {% if perms.hrd.approve_leaverequest %}<a href="{% url 'hrd:leave_approvals' %}" class="text-blue-600 hover:underline">Approvals</a>{% endif %}
-  {% if perms.hrd.view_leaverequest %}<a href="{% url 'hrd:leave_all' %}" class="text-blue-600 hover:underline">All leave</a>{% endif %}
-  {% if perms.hrd.view_leavetype %}<a href="{% url 'hrd:leavetype_list' %}" class="text-blue-600 hover:underline">Leave types</a>{% endif %}
-</div>
+<nav class="subnav print:hidden" aria-label="Pages">
+  {# Your own records and the HR pages are two tabs, see apps/core/tabs.py. #}
+  {% if tabs_here == "me" %}
+  {% navlink "hrd:my_leave" "My leave" "leave_create" %}
+  {% navlink "hrd:my_attendance" "My attendance" %}
+  {% navlink "hrd:my_payslips" "My payslips" "payslip_detail" %}
+  {% navlink "hrd:my_profile" "My profile" %}
+  {% else %}
+  {% if perms.hrd.view_employee %}{% navlink "hrd:employee_list" "Employees" "employee_" %}{% endif %}
+  {% if perms.hrd.approve_leaverequest %}{% navlink "hrd:leave_approvals" "Approvals" %}{% endif %}
+  {% if perms.hrd.view_leaverequest %}{% navlink "hrd:leave_all" "All leave" %}{% endif %}
+  {% if perms.hrd.view_all_attendance %}{% navlink "hrd:attendance_day" "Attendance" "attendance_add" "attendance_edit" %}
+  {% navlink "hrd:attendance_month" "Monthly report" "attendance_employee" %}{% endif %}
+  {% if perms.hrd.view_all_payslips %}{% navlink "hrd:payslip_list" "Payslips" "payslip_" %}{% endif %}
+  {% if perms.hrd.view_jobopening %}{% navlink "hrd:opening_list" "Job openings" "opening_" "candidate_" %}{% endif %}
+  {% if perms.hrd.view_department %}{% navlink "hrd:department_list" "Departments" "department_" %}{% endif %}
+  {% if perms.hrd.view_position %}{% navlink "hrd:position_list" "Positions" "position_" %}{% endif %}
+  {% if perms.hrd.view_leavetype %}{% navlink "hrd:leavetype_list" "Leave types" "leavetype_" %}{% endif %}
+  {% endif %}
+</nav>

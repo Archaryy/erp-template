@@ -2,7 +2,8 @@
 {% block title %}{{ title }}{% endblock %}
 
 {% block content %}
-<h1 class="text-2xl font-bold mb-4">{{ title }}</h1>
+{% include "hrd/_subnav.html" %}
+<h1 class="mb-4">{{ title }}</h1>
 {% include "components/_form_card.html" %}
 
 <script>

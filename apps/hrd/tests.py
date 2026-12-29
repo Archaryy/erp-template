@@ -1070,7 +1070,8 @@ class PayslipScreenTests(AttendanceTestCase):
         self.login_as(boss, "view_employee")
         self.assertNotContains(self.client.get(reverse("core:dashboard")), "to publish")
         self.login_as(boss, "change_payslip")
-        self.assertContains(self.client.get(reverse("core:dashboard")), "2 draft payslips to publish")
+        self.assertContains(self.client.get(reverse("core:dashboard")), "draft payslips to publish")
+        self.assertEqual([line["count"] for line in self.client.get(reverse("core:dashboard")).context["todo"]], [2])
 
     # --- employee side
     def test_employee_sees_own_published_payslip_only(self):

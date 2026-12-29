@@ -3,22 +3,22 @@
 
 {% block content %}
 {% include "stock/_subnav.html" %}
-<h1 class="text-2xl font-bold mb-4">Stock movements</h1>
+<h1 class="mb-4">Stock movements</h1>
 
 <form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
-  <input type="text" name="q" value="{{ q }}" placeholder="Search product, SKU, note" class="input">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search product, SKU, note" aria-label="Search product, SKU, note" class="input">
   <select name="kind" class="input" aria-label="Kind">
     <option value="">All kinds</option>
     {% for value, label in kinds %}
     <option value="{{ value }}" {% if kind == value %}selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select>
-  <button class="btn btn-primary">Filter</button>
-  <a href="{% url 'stock:movement_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+  <button class="btn btn-secondary">Filter</button>
+  <a href="{% url 'stock:movement_list' %}" class="link-quiet">Reset</a>
 </form>
 
-<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
-  <thead class="border-b text-gray-500">
+<div class="overflow-x-auto table-wrap"><table class="data-table">
+  <thead>
     <tr>
       <th class="p-3">When</th>
       <th class="p-3">Product</th>
@@ -32,10 +32,10 @@
     {% for m in movements %}
     <tr class="border-b last:border-0">
       <td class="p-3 whitespace-nowrap">{{ m.created_at|date:"j M Y H:i" }}</td>
-      <td class="p-3 font-medium">{% if perms.stock.view_stockitem %}<a href="{% url 'stock:item_detail' m.item_id %}" class="text-blue-600 hover:underline">{{ m.item.product.name }}</a>{% else %}{{ m.item.product.name }}{% endif %}</td>
-      <td class="p-3">{% if m.reverses_id %}Reversal{% else %}{{ m.get_kind_display }}{% endif %}{% if m.reversal %} <span class="text-gray-500">(reversed)</span>{% endif %}</td>
+      <td class="p-3 font-medium">{% if perms.stock.view_stockitem %}<a href="{% url 'stock:item_detail' m.item_id %}" class="link">{{ m.item.product.name }}</a>{% else %}{{ m.item.product.name }}{% endif %}</td>
+      <td class="p-3">{% if m.reverses_id %}Reversal{% else %}{{ m.get_kind_display }}{% endif %}{% if m.reversal %} <span class="text-muted">(reversed)</span>{% endif %}</td>
       <td class="p-3 text-right whitespace-nowrap font-medium">{% if m.quantity > 0 %}+{% endif %}{{ m.quantity|floatformat:"-2g" }}</td>
-      <td class="p-3">{% if m.document %}{{ m.document }}{% if m.reference %} · {% endif %}{% endif %}{{ m.reference }}{% if m.reason %}<div class="text-gray-500">Why: {{ m.reason }}</div>{% endif %}</td>
+      <td class="p-3">{% if m.document %}{{ m.document }}{% if m.reference %} · {% endif %}{% endif %}{{ m.reference }}{% if m.reason %}<div class="text-muted">Why: {{ m.reason }}</div>{% endif %}</td>
       <td class="p-3">{{ m.recorded_by|default:"-" }}</td>
     </tr>
     {% empty %}

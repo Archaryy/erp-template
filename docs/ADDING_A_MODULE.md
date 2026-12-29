@@ -72,7 +72,7 @@ For a "Download CSV" button, return `csv_tools.export(name, columns, queryset)` 
 
 ## 8. Dashboard card
 
-Add a block for the module in `apps/core/views.py` (`dashboard`) guarded by `on["inventory"] and request.user.has_perm("inventory.view_item")`, and a card in `templates/core/dashboard.html` inside `{% if cards.inventory %}` that links to `{% url cards.inventory %}`. Show figures only when they are there: with roles made in the browser, someone may open one page of a module and not another.
+Add a block for the module in `apps/core/views.py` (`dashboard`) guarded by `on["inventory"] and request.user.has_perm("inventory.view_item")`, and a section in `templates/core/dashboard.html` inside `{% if cards.inventory %}` that links to `{% url cards.inventory %}`. Something that must be acted on (late, low, waiting) gets a line in `apps/core/attention.py`. Show figures only when they are there: with roles made in the browser, someone may open one page of a module and not another.
 
 ## 9. Tests
 

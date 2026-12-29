@@ -11,7 +11,7 @@ from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from .forms import CompanyProfileForm, ExtraAccessForm, RoleCreateForm, RoleNameForm, UserCreateForm, UserEditForm
-from . import access, attachments, branding, demo, modules, passwords, role_keys, roles
+from . import access, attachments, attention, branding, demo, modules, passwords, role_keys, roles
 from .models import Attachment, AuditLog, CompanyProfile, ExtraAccess
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -61,6 +61,11 @@ def dashboard(request):
             from apps.hrd.models import Attendance
 
             context["hrd_stats"]["in_today"] = Attendance.objects.filter(work_date=today).count()
+        if request.user.has_perm("hrd.approve_leaverequest"):
+            waiting = LeaveRequest.objects.filter(status=LeaveRequest.Status.PENDING)
+            if not CompanyProfile.load().allow_self_approval:
+                waiting = waiting.exclude(employee__user=request.user)  # the same requests as the Approvals page
+            context["hrd_stats"]["to_approve"] = waiting.count()
         if request.user.has_perm("hrd.change_payslip"):  # the key that publishes
             from apps.hrd.models import Payslip
 
@@ -186,6 +191,7 @@ def dashboard(request):
             "owed": expenses_owed(to_pay),
             "overdue": to_pay.filter(due_date__lt=timezone.localdate()).count(),
         }
+    context["todo"] = attention.todo(context)
     return render(request, "core/dashboard.html", context)
 
 @require_POST

@@ -4,7 +4,7 @@
 {% block content %}
 {% include "accounting/_subnav.html" %}
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-  <h1 class="text-2xl font-bold">Expenses</h1>
+  <h1>Expenses</h1>
   <div class="flex flex-wrap gap-2">
     <a href="?{% if filters %}{{ filters }}&amp;{% endif %}export=csv" class="btn btn-secondary">Download CSV</a>
     {% if perms.accounting.add_expense %}<a href="{% url 'accounting:expense_create' %}" class="btn btn-primary">New expense</a>{% endif %}
@@ -12,7 +12,7 @@
 </div>
 
 <form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
-  <input type="text" name="q" value="{{ q }}" placeholder="Search description, supplier, number" class="input">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search description, supplier, number" aria-label="Search description, supplier, number" class="input">
   <select name="category" class="input" aria-label="Category">
     <option value="">All categories</option>
     {% for c in categories %}<option value="{{ c.pk }}" {% if category == c.pk %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
@@ -21,12 +21,12 @@
     <option value="">All statuses</option>
     {% for value, label in statuses %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
   </select>
-  <button class="btn btn-primary">Filter</button>
-  <a href="{% url 'accounting:expense_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+  <button class="btn btn-secondary">Filter</button>
+  <a href="{% url 'accounting:expense_list' %}" class="link-quiet">Reset</a>
 </form>
 
-<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
-  <thead class="border-b text-gray-500">
+<div class="overflow-x-auto table-wrap"><table class="data-table">
+  <thead>
     <tr>
       <th class="p-3">Number</th>
       <th class="p-3">Date</th>
@@ -39,12 +39,12 @@
   <tbody>
     {% for expense in expenses %}
     <tr class="border-b last:border-0">
-      <td class="p-3 font-medium whitespace-nowrap"><a href="{% url 'accounting:expense_detail' expense.pk %}" class="text-blue-600 hover:underline">{{ expense.number }}</a></td>
+      <td class="p-3 font-medium whitespace-nowrap"><a href="{% url 'accounting:expense_detail' expense.pk %}" class="link">{{ expense.number }}</a></td>
       <td class="p-3">{{ expense.issue_date }}</td>
-      <td class="p-3">{{ expense.description }}{% if expense.supplier %}<div class="text-gray-500">{{ expense.supplier.name }}</div>{% endif %}</td>
+      <td class="p-3">{{ expense.description }}{% if expense.supplier %}<div class="text-muted">{{ expense.supplier.name }}</div>{% endif %}</td>
       <td class="p-3">{{ expense.category.name }}</td>
       <td class="p-3 text-right whitespace-nowrap">{{ company.currency }} {{ expense.total|floatformat:"2g" }}</td>
-      <td class="p-3">{{ expense.get_status_display }}{% if expense.is_overdue %} <span class="badge badge-amber">Overdue</span>{% endif %}</td>
+      <td class="p-3">{% status expense %}{% if expense.is_overdue %} <span class="badge badge-amber">Overdue</span>{% endif %}</td>
     </tr>
     {% empty %}
     {% include "components/_empty_row.html" with cols=6 text="No expenses found." %}

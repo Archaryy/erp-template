@@ -6,6 +6,6 @@ register = template.Library()
 
 
 @register.simple_tag
-def demo_visitors():
+def demo_areas():
     """The people a visitor of the public demo can look around as."""
-    return demo.visitors()
+    return demo.areas()

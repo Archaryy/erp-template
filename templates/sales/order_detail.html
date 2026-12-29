@@ -5,8 +5,8 @@
 {% include "sales/_subnav.html" %}
 
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4 print:hidden">
-  <h1 class="text-2xl font-bold">{{ order.number }}
-    <span class="badge badge-grey text-sm font-normal align-middle">{{ order.get_status_display }}</span>
+  <h1>{{ order.number }}
+    {% status order %}
     {% if order.is_late %}<span class="badge badge-amber text-sm font-normal align-middle">Late</span>{% endif %}
   </h1>
   <div class="flex flex-wrap gap-2">
@@ -16,33 +16,33 @@
     {% for invoice in invoices %}
     <a href="{% url 'sales:invoice_detail' invoice.pk %}" class="btn btn-secondary">Invoice {{ invoice.number }}</a>
     {% endfor %}
-    <button onclick="window.print()" class="bg-slate-800 text-white px-3 py-2 rounded hover:bg-slate-700">Print / save as PDF</button>
+    <button onclick="window.print()" class="btn btn-primary">Print / save as PDF</button>
   </div>
 </div>
 
-<div class="bg-white p-8 rounded shadow max-w-3xl">
+<div class="card p-8 max-w-3xl">
   <div class="flex justify-between mb-8">
     <div>
       {% include "components/_logo.html" with height="3rem" %}
-      <div class="text-xl font-bold">{{ company.name }}</div>
-      <div class="text-sm text-gray-500">Order</div>
+      <div class="text-xl font-semibold">{{ company.name }}</div>
+      <div class="text-sm text-muted">Order</div>
     </div>
     <div class="text-right text-sm">
-      <div class="font-bold">{{ order.number }}</div>
-      {% if order.status == "cancelled" %}<div class="text-2xl font-bold text-red-800">CANCELLED</div>{% endif %}
+      <div class="font-semibold">{{ order.number }}</div>
+      {% if order.status == "cancelled" %}<div class="text-2xl font-semibold text-bad">CANCELLED</div>{% endif %}
       <div>Date: {{ order.order_date }}</div>
       {% if order.expected_date %}<div>Expected delivery: {{ order.expected_date }}</div>{% endif %}
     </div>
   </div>
 
   <div class="mb-6 text-sm">
-    <div class="text-gray-500">Ordered by</div>
+    <div class="text-muted">Ordered by</div>
     <div class="font-medium">{{ quote.customer.name }}</div>
     {% if quote.customer.address %}<div>{{ quote.customer.address|linebreaksbr }}</div>{% endif %}
   </div>
 
   <div class="overflow-x-auto"><table class="w-full text-left text-sm mb-6">
-    <thead class="border-b text-gray-500">
+    <thead>
       <tr>
         <th class="py-2">Description</th>
         <th class="py-2 text-right">Qty</th>
@@ -65,7 +65,7 @@
         {% endif %}
       </tr>
       {% empty %}
-      <tr><td class="py-2 text-gray-500" colspan="5">No lines yet.</td></tr>
+      <tr><td class="py-2 text-muted" colspan="5">No lines yet.</td></tr>
       {% endfor %}
     </tbody>
   </table></div>
@@ -74,41 +74,41 @@
   <dl class="ml-auto w-64 text-sm space-y-1">
     <div class="flex justify-between"><dt>Subtotal</dt><dd>{{ company.currency }} {{ quote.subtotal|floatformat:"2g" }}</dd></div>
     <div class="flex justify-between"><dt>Tax ({{ quote.tax_rate|floatformat:"-2" }}%)</dt><dd>{{ company.currency }} {{ quote.tax_amount|floatformat:"2g" }}</dd></div>
-    <div class="flex justify-between font-bold border-t pt-1"><dt>Total</dt><dd>{{ company.currency }} {{ quote.total|floatformat:"2g" }}</dd></div>
+    <div class="flex justify-between font-semibold border-t pt-1"><dt>Total</dt><dd>{{ company.currency }} {{ quote.total|floatformat:"2g" }}</dd></div>
   </dl>
   {% endif %}
 
   {% if order.cancelled_at %}
   <div class="mt-8 text-sm print:hidden">
-    <div class="text-gray-500">{{ order.get_status_display }} {{ order.cancelled_at }}{% if order.cancelled_by %} by {{ order.cancelled_by.username }}{% endif %}</div>
+    <div class="text-muted">{{ order.get_status_display }} {{ order.cancelled_at }}{% if order.cancelled_by %} by {{ order.cancelled_by.username }}{% endif %}</div>
     <div>Why: {{ order.cancel_reason }}</div>
   </div>
   {% endif %}
 </div>
 
 {% if deliver_form %}
-<form method="post" action="{% url 'sales:order_deliver' order.pk %}" class="bg-white p-6 rounded shadow max-w-lg mt-4 print:hidden">
+<form method="post" action="{% url 'sales:order_deliver' order.pk %}" class="card p-6 max-w-lg mt-4 print:hidden">
   {% csrf_token %}
-  <h2 class="font-bold mb-2">Deliver</h2>
-  <p class="text-sm text-gray-500 mb-3">Filled in with what is still to deliver. Change it to what really leaves.{% if modules.stock %} Counted products are taken out of stock.{% endif %}</p>
-  {% if deliver_form.errors %}<div class="mb-4 p-3 rounded bg-red-100 text-red-800">Not saved. Please fix the errors below.</div>{% endif %}
+  <h2 class="mb-2">Deliver</h2>
+  <p class="text-sm text-muted mb-3">Filled in with what is still to deliver. Change it to what really leaves.{% if modules.stock %} Counted products are taken out of stock.{% endif %}</p>
+  {% if deliver_form.errors %}<div class="mb-4 note note-bad">Not saved. Please fix the errors below.</div>{% endif %}
   {{ deliver_form.as_p }}
   <button class="btn btn-primary">Deliver</button>
 </form>
 {% endif %}
 
 {% if deliveries %}
-<div class="bg-white p-6 rounded shadow max-w-3xl mt-4 text-sm print:hidden">
-  <h2 class="font-bold mb-2">Deliveries</h2>
+<div class="card p-6 max-w-3xl mt-4 text-sm print:hidden">
+  <h2 class="mb-2">Deliveries</h2>
   {% for delivery in deliveries %}
   <div class="border-b last:border-0 py-2">
-    <div><a href="{% url 'sales:delivery_detail' delivery.pk %}" class="text-blue-600 hover:underline">{{ delivery.number }}</a> · {{ delivery.delivery_date }}{% if delivery.delivered_by %} · {{ delivery.delivered_by.username }}{% endif %}{% if delivery.undone_at %} <span class="badge badge-grey">Undone</span>{% endif %}</div>
-    {% for line in delivery.lines.all %}<div class="text-gray-500">{{ line.quantity|floatformat:"-2" }} x {{ line.line.description }}</div>{% endfor %}
+    <div><a href="{% url 'sales:delivery_detail' delivery.pk %}" class="link">{{ delivery.number }}</a> · {{ delivery.delivery_date }}{% if delivery.delivered_by %} · {{ delivery.delivered_by.username }}{% endif %}{% if delivery.undone_at %} <span class="badge badge-grey">Undone</span>{% endif %}</div>
+    {% for line in delivery.lines.all %}<div class="text-muted">{{ line.quantity|floatformat:"-2" }} x {{ line.line.description }}</div>{% endfor %}
     {% if delivery.undone_at %}
-    <div class="text-gray-500">Why: {{ delivery.undo_reason }}{% if delivery.undone_by %} ({{ delivery.undone_by.username }}){% endif %}</div>
+    <div class="text-muted">Why: {{ delivery.undo_reason }}{% if delivery.undone_by %} ({{ delivery.undone_by.username }}){% endif %}</div>
     {% elif can_undo %}
     <details>
-      <summary class="text-blue-600 cursor-pointer">Undo this delivery</summary>
+      <summary class="link">Undo this delivery</summary>
       <form method="post" action="{% url 'sales:delivery_undo' delivery.pk %}" class="max-w-lg mt-2"
             data-confirm="Undo {{ delivery.number }}? Goods that left stock are put back. Everything stays on record.">
         {% csrf_token %}
@@ -124,18 +124,18 @@
 {% endif %}
 
 {% if can_change %}
-<form method="post" action="{% url 'sales:order_date' order.pk %}" class="bg-white p-6 rounded shadow max-w-lg mt-4 print:hidden">
+<form method="post" action="{% url 'sales:order_date' order.pk %}" class="card p-6 max-w-lg mt-4 print:hidden">
   {% csrf_token %}
   {{ date_form.as_p }}
   <button class="btn btn-primary">Save date</button>
 </form>
-<details class="bg-white p-6 rounded shadow max-w-lg mt-4 print:hidden">
-  <summary class="text-red-600 cursor-pointer">{% if order.status == "partly_delivered" %}Close: the rest will not be delivered{% else %}Cancel this order{% endif %}</summary>
+<details class="card p-6 max-w-lg mt-4 print:hidden">
+  <summary class="link text-bad">{% if order.status == "partly_delivered" %}Close: the rest will not be delivered{% else %}Cancel this order{% endif %}</summary>
   <form method="post" action="{% url 'sales:order_cancel' order.pk %}" class="mt-2"
         data-confirm="{% if order.status == 'partly_delivered' %}Close{% else %}Cancel{% endif %} {{ order.number }}?{% for invoice in invoices %} Invoice {{ invoice.number }} stays open and is not cancelled with it.{% endfor %} This cannot be undone.{% if order.status == 'open' %} You can make a new order from the quote.{% endif %}">
     {% csrf_token %}
     {% for invoice in invoices %}
-    <p class="mb-4 p-3 rounded bg-amber-100 text-amber-800">This quote already has invoice {{ invoice.number }} ({{ invoice.get_status_display|lower }}). {% if order.status == "partly_delivered" %}Closing{% else %}Cancelling{% endif %} the order does not cancel the invoice.</p>
+    <p class="mb-4 note note-warn">This quote already has invoice {{ invoice.number }} ({{ invoice.get_status_display|lower }}). {% if order.status == "partly_delivered" %}Closing{% else %}Cancelling{% endif %} the order does not cancel the invoice.</p>
     {% endfor %}
     <p><label for="reason">Reason:</label>
       <input type="text" name="reason" id="reason" maxlength="200" required></p>

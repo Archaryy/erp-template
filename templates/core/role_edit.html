@@ -2,14 +2,15 @@
 {% block title %}{{ role.name }}{% endblock %}
 
 {% block content %}
-<p class="text-sm mb-2"><a href="{% url 'core:role_list' %}" class="text-blue-600 hover:underline">All roles</a></p>
-<h1 class="text-2xl font-bold mb-1">{{ role.name }}</h1>
-<p class="text-sm text-gray-600 mb-4">
+{% include "core/_subnav.html" %}
+<p class="text-sm mb-2"><a href="{% url 'core:role_list' %}" class="link">All roles</a></p>
+<h1 class="mb-1">{{ role.name }}</h1>
+<p class="text-sm text-muted mb-4">
   {% if people_count %}{{ people_count }} login{{ people_count|pluralize }}: {% for person in people %}{{ person.username }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if people_count > 10 %} and more{% endif %}.{% else %}Nobody has this role yet.{% endif %}
 </p>
 
 {% if extra or missing %}
-<div class="mb-4 p-3 rounded bg-white shadow text-sm">
+<div class="mb-4 card p-3 text-sm">
   <div class="font-medium mb-1">Changed from the standard</div>
   {% if extra %}<div>May also: {{ extra|join:", " }}</div>{% endif %}
   {% if missing %}<div>May not: {{ missing|join:", " }}</div>{% endif %}
@@ -24,16 +25,16 @@
   {% csrf_token %}
   <input type="hidden" name="seen" value="{{ seen }}">
   {% include "core/_confirm_access.html" with who="People with this role" button="Save role" %}
-  <p class="text-sm text-gray-600">Ticking anything in a row also gives "View" for that row. "Own" means records this person is the owner of.</p>
+  <p class="text-sm text-muted">Ticking anything in a row also gives "View" for that row. "Own" means records this person is the owner of.</p>
   {% include "core/_role_boxes.html" %}
   <div class="flex gap-3">
     <button class="btn btn-primary">Save role</button>
-    <a href="{% url 'core:role_list' %}" class="px-4 py-2 text-gray-600 hover:underline">Cancel</a>
+    <a href="{% url 'core:role_list' %}" class="link-quiet">Cancel</a>
   </div>
 </form>
 
 {% if not built_in %}
-<div class="mt-6 bg-white rounded shadow p-4 flex flex-wrap items-end gap-4">
+<div class="mt-6 card p-4 flex flex-wrap items-end gap-4">
   <form method="post" action="{% url 'core:role_rename' role.pk %}" class="flex flex-wrap items-end gap-2">
     {% csrf_token %}
     <div>{{ name_form.name.label_tag }}{{ name_form.name }}</div>

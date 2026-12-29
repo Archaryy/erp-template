@@ -1,6 +1,6 @@
   {% if reasons %}
-  <div class="p-3 rounded bg-amber-100 text-amber-800" role="alert">
-    <div class="font-bold mb-1">Not saved yet. Is this what you want? {{ who }} will be able to:</div>
+  <div class="note note-warn" role="alert">
+    <div class="font-semibold mb-1">Not saved yet. Is this what you want? {{ who }} will be able to:</div>
     {% for reason in reasons %}
     <label class="mt-2 flex items-start gap-2"><input type="checkbox" name="confirm" value="{{ reason }}" class="mt-1"> Yes: {{ reason }}</label>
     {% endfor %}

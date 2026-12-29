@@ -4,7 +4,7 @@
 {% block content %}
 {% include "sales/_subnav.html" %}
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-  <h1 class="text-2xl font-bold">Leads</h1>
+  <h1>Leads</h1>
   <div class="flex flex-wrap gap-2">
     <a href="?{{ filters }}{% if filters %}&amp;{% endif %}export=csv" class="btn btn-secondary">Download CSV</a>
     {% if perms.sales.add_lead %}<a href="{% url 'sales:lead_create' %}" class="btn btn-primary">Add lead</a>{% endif %}
@@ -12,24 +12,24 @@
 </div>
 
 {% if not perms.sales.view_all_lead %}
-<p class="text-sm text-gray-500 mb-3">Showing your leads only.</p>
+<p class="text-sm text-muted mb-3">Showing your leads only.</p>
 {% endif %}
 
 <form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
-  <input type="text" name="q" value="{{ q }}" placeholder="Search name, company, email"
+  <input type="text" name="q" value="{{ q }}" placeholder="Search name, company, email" aria-label="Search name, company, email"
          class="input">
-  <select name="status" class="input">
+  <select name="status" class="input" aria-label="All statuses">
     <option value="">All statuses</option>
     {% for value, label in statuses %}
     <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select>
-  <button class="btn btn-primary">Filter</button>
-  <a href="{% url 'sales:lead_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+  <button class="btn btn-secondary">Filter</button>
+  <a href="{% url 'sales:lead_list' %}" class="link-quiet">Reset</a>
 </form>
 
-<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
-  <thead class="border-b text-gray-500">
+<div class="overflow-x-auto table-wrap"><table class="data-table">
+  <thead>
     <tr>
       <th class="p-3">Name</th>
       <th class="p-3">Company</th>
@@ -47,14 +47,14 @@
       <td class="p-3">{{ l.company|default:"-" }}</td>
       <td class="p-3">{{ l.get_source_display }}</td>
       <td class="p-3">{{ l.campaign.name|default:"-" }}</td>
-      <td class="p-3">{{ l.get_status_display }}</td>
+      <td class="p-3">{% status l %}</td>
       <td class="p-3">{{ l.owner.username|default:"-" }}</td>
       <td class="p-3 text-right whitespace-nowrap">
         {% if l.status != "converted" %}
-          {% if perms.sales.change_lead %}<a href="{% url 'sales:lead_edit' l.pk %}" class="text-blue-600 hover:underline">Edit</a>{% endif %}
-          {% if l.status != "lost" and perms.sales.add_opportunity %}<a href="{% url 'sales:lead_convert' l.pk %}" class="ml-3 text-green-700 hover:underline">Convert</a>{% endif %}
+          {% if perms.sales.change_lead %}<a href="{% url 'sales:lead_edit' l.pk %}" class="link">Edit</a>{% endif %}
+          {% if l.status != "lost" and perms.sales.add_opportunity %}<a href="{% url 'sales:lead_convert' l.pk %}" class="ml-3 text-good hover:underline">Convert</a>{% endif %}
         {% else %}
-          <span class="text-gray-400">converted</span>
+          <span class="text-muted">converted</span>
         {% endif %}
       </td>
     </tr>

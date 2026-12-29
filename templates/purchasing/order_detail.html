@@ -5,8 +5,8 @@
 {% include "purchasing/_subnav.html" %}
 
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4 print:hidden">
-  <h1 class="text-2xl font-bold">{{ order.number }}
-    <span class="badge badge-grey text-sm font-normal align-middle">{{ order.get_status_display }}</span>
+  <h1>{{ order.number }}
+    {% status order %}
     {% if order.is_late %}<span class="badge badge-amber text-sm font-normal align-middle">Late</span>{% endif %}
   </h1>
   <div class="flex flex-wrap gap-2">
@@ -22,34 +22,34 @@
     <a href="{% url 'accounting:expense_detail' expense.pk %}" class="btn btn-secondary">Bill {{ expense.number }} ({{ expense.get_status_display|lower }})</a>
     {% endfor %}
     {% if can_bill %}<a href="{% url 'accounting:expense_create' %}?order={{ order.pk }}" class="btn btn-secondary">Enter the bill</a>{% endif %}
-    <button onclick="window.print()" class="bg-slate-800 text-white px-3 py-2 rounded hover:bg-slate-700">Print / save as PDF</button>
+    <button onclick="window.print()" class="btn btn-primary">Print / save as PDF</button>
   </div>
 </div>
 
-<div class="bg-white p-8 rounded shadow max-w-3xl">
+<div class="card p-8 max-w-3xl">
   <div class="flex justify-between mb-8">
     <div>
       {% include "components/_logo.html" with height="3rem" %}
-      <div class="text-xl font-bold">{{ company.name }}</div>
-      <div class="text-sm text-gray-500">Purchase order</div>
+      <div class="text-xl font-semibold">{{ company.name }}</div>
+      <div class="text-sm text-muted">Purchase order</div>
     </div>
     <div class="text-right text-sm">
-      <div class="font-bold">{{ order.number }}</div>
-      {% if order.status == "draft" or order.status == "cancelled" %}<div class="text-2xl font-bold text-red-800">{{ order.get_status_display|upper }}</div>{% endif %}
+      <div class="font-semibold">{{ order.number }}</div>
+      {% if order.status == "draft" or order.status == "cancelled" %}<div class="text-2xl font-semibold text-bad">{{ order.get_status_display|upper }}</div>{% endif %}
       {% if order.order_date %}<div>Date: {{ order.order_date }}</div>{% endif %}
       {% if order.expected_date %}<div>Expected delivery: {{ order.expected_date }}</div>{% endif %}
     </div>
   </div>
 
   <div class="mb-6 text-sm">
-    <div class="text-gray-500">Supplier</div>
+    <div class="text-muted">Supplier</div>
     <div class="font-medium">{{ order.supplier.name }}</div>
     {% if order.supplier.contact_name %}<div>{{ order.supplier.contact_name }}</div>{% endif %}
     {% if order.supplier.address %}<div>{{ order.supplier.address|linebreaksbr }}</div>{% endif %}
   </div>
 
   <div class="overflow-x-auto"><table class="w-full text-left text-sm mb-6">
-    <thead class="border-b text-gray-500">
+    <thead>
       <tr>
         <th class="py-2">Description</th>
         <th class="py-2 text-right">Qty</th>
@@ -68,7 +68,7 @@
         <td class="py-2 text-right">{{ line.line_total|floatformat:"2g" }}</td>
       </tr>
       {% empty %}
-      <tr><td class="py-2 text-gray-500" colspan="5">No lines yet.</td></tr>
+      <tr><td class="py-2 text-muted" colspan="5">No lines yet.</td></tr>
       {% endfor %}
     </tbody>
   </table></div>
@@ -76,41 +76,41 @@
   <dl class="ml-auto w-64 text-sm space-y-1">
     <div class="flex justify-between"><dt>Subtotal</dt><dd>{{ company.currency }} {{ order.subtotal|floatformat:"2g" }}</dd></div>
     <div class="flex justify-between"><dt>Tax ({{ order.tax_rate|floatformat:"-2" }}%)</dt><dd>{{ company.currency }} {{ order.tax_amount|floatformat:"2g" }}</dd></div>
-    <div class="flex justify-between font-bold border-t pt-1"><dt>Total</dt><dd>{{ company.currency }} {{ order.total|floatformat:"2g" }}</dd></div>
+    <div class="flex justify-between font-semibold border-t pt-1"><dt>Total</dt><dd>{{ company.currency }} {{ order.total|floatformat:"2g" }}</dd></div>
   </dl>
 
   {% if order.notes %}<div class="mt-8 text-sm">{{ order.notes|linebreaksbr }}</div>{% endif %}
   {% if order.closed_at %}
   <div class="mt-8 text-sm print:hidden">
-    <div class="text-gray-500">{{ order.get_status_display }} {{ order.closed_at }}{% if order.closed_by %} by {{ order.closed_by.username }}{% endif %}</div>
+    <div class="text-muted">{{ order.get_status_display }} {{ order.closed_at }}{% if order.closed_by %} by {{ order.closed_by.username }}{% endif %}</div>
     <div>Why: {{ order.close_reason }}</div>
   </div>
   {% endif %}
 </div>
 
 {% if receive_form %}
-<form method="post" action="{% url 'purchasing:order_receive' order.pk %}" class="bg-white p-6 rounded shadow max-w-lg mt-4 print:hidden">
+<form method="post" action="{% url 'purchasing:order_receive' order.pk %}" class="card p-6 max-w-lg mt-4 print:hidden">
   {% csrf_token %}
-  <h2 class="font-bold mb-2">Goods received</h2>
-  <p class="text-sm text-gray-500 mb-3">Filled in with what is still to come. Change it to what really arrived. Counted products are added to stock.</p>
-  {% if receive_form.errors %}<div class="mb-4 p-3 rounded bg-red-100 text-red-800">Not saved. Please fix the errors below.</div>{% endif %}
+  <h2 class="mb-2">Goods received</h2>
+  <p class="text-sm text-muted mb-3">Filled in with what is still to come. Change it to what really arrived. Counted products are added to stock.</p>
+  {% if receive_form.errors %}<div class="mb-4 note note-bad">Not saved. Please fix the errors below.</div>{% endif %}
   {{ receive_form.as_p }}
   <button class="btn btn-primary">Receive goods</button>
 </form>
 {% endif %}
 
 {% if receipts %}
-<div class="bg-white p-6 rounded shadow max-w-3xl mt-4 text-sm print:hidden">
-  <h2 class="font-bold mb-2">Deliveries</h2>
+<div class="card p-6 max-w-3xl mt-4 text-sm print:hidden">
+  <h2 class="mb-2">Deliveries</h2>
   {% for receipt in receipts %}
   <div class="border-b last:border-0 py-2">
     <div>{{ receipt.created_at }}{% if receipt.received_by %} · {{ receipt.received_by.username }}{% endif %}{% if receipt.reference %} · {{ receipt.reference }}{% endif %}{% if receipt.undone_at %} <span class="badge badge-grey">Undone</span>{% endif %}</div>
-    {% for line in receipt.lines.all %}<div class="text-gray-500">{{ line.quantity|floatformat:"-2" }} x {{ line.line.description }}</div>{% endfor %}
+    {% for line in receipt.lines.all %}<div class="text-muted">{{ line.quantity|floatformat:"-2" }} x {{ line.line.description }}</div>{% endfor %}
     {% if receipt.undone_at %}
-    <div class="text-gray-500">Why: {{ receipt.undo_reason }}{% if receipt.undone_by %} ({{ receipt.undone_by.username }}){% endif %}</div>
+    <div class="text-muted">Why: {{ receipt.undo_reason }}{% if receipt.undone_by %} ({{ receipt.undone_by.username }}){% endif %}</div>
     {% elif can_undo %}
     <details>
-      <summary class="text-blue-600 cursor-pointer">Undo this delivery</summary>
+      <summary class="link">Undo this delivery</summary>
       <form method="post" action="{% url 'purchasing:receipt_undo' receipt.pk %}" class="max-w-lg mt-2"
             data-confirm="Undo this delivery? The goods are taken out of stock again. Both entries stay on record.">
         {% csrf_token %}
@@ -126,8 +126,8 @@
 {% endif %}
 
 {% if can_close %}
-<details class="bg-white p-6 rounded shadow max-w-lg mt-4 print:hidden">
-  <summary class="text-red-600 cursor-pointer">{% if order.status == "partly_received" %}Close: the rest will not come{% else %}Cancel this order{% endif %}</summary>
+<details class="card p-6 max-w-lg mt-4 print:hidden">
+  <summary class="link text-bad">{% if order.status == "partly_received" %}Close: the rest will not come{% else %}Cancel this order{% endif %}</summary>
   <form method="post" action="{% url 'purchasing:order_close' order.pk %}" class="mt-2"
         data-confirm="{% if order.status == 'partly_received' %}Close {{ order.number }}? What arrived stays in stock.{% else %}Cancel {{ order.number }}?{% endif %} This cannot be undone.">
     {% csrf_token %}

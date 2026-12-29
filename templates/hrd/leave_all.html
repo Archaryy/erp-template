@@ -3,22 +3,22 @@
 
 {% block content %}
 {% include "hrd/_subnav.html" %}
-<h1 class="text-2xl font-bold mb-4">All leave requests</h1>
+<h1 class="mb-4">All leave requests</h1>
 
 <form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
-  <input type="text" name="q" value="{{ q }}" placeholder="Search employee" class="input">
-  <select name="status" class="input">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search employee" aria-label="Search employee" class="input">
+  <select name="status" class="input" aria-label="All statuses">
     <option value="">All statuses</option>
     {% for value, label in statuses %}
     <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select>
-  <button class="btn btn-primary">Filter</button>
-  <a href="{% url 'hrd:leave_all' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+  <button class="btn btn-secondary">Filter</button>
+  <a href="{% url 'hrd:leave_all' %}" class="link-quiet">Reset</a>
 </form>
 
-<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
-  <thead class="border-b text-gray-500">
+<div class="overflow-x-auto table-wrap"><table class="data-table">
+  <thead>
     <tr>
       <th class="p-3">Employee</th>
       <th class="p-3">Type</th>
@@ -34,11 +34,11 @@
       <td class="p-3">{{ r.leave_type.name }}</td>
       <td class="p-3 whitespace-nowrap">{{ r.start_date }} &rarr; {{ r.end_date }}</td>
       <td class="p-3">{{ r.days }}</td>
-      <td class="p-3">{{ r.get_status_display }}
-        {% if r.review_note %}<div class="text-gray-500">{{ r.review_note }}</div>{% endif %}
+      <td class="p-3">{% status r %}
+        {% if r.review_note %}<div class="text-muted">{{ r.review_note }}</div>{% endif %}
         {% if r.can_cancel %}
         <details>
-          <summary class="text-red-600 cursor-pointer">Cancel leave</summary>
+          <summary class="link text-bad">Cancel leave</summary>
           <form method="post" action="{% url 'hrd:leave_cancel_approved' r.pk %}" class="mt-2"
                 data-confirm="Cancel {{ r.employee.full_name }}'s approved leave? They get a message.">
             {% csrf_token %}

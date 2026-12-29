@@ -615,10 +615,12 @@ def attendance_edit(request, pk):
 @permission_required("hrd.view_all_payslips", raise_exception=True)
 def payslip_list(request):
     first = parse_month(request.GET.get("month"), timezone.localdate().replace(day=1))
-    slips = Payslip.objects.filter(month=first).select_related("employee__department")
+    all_drafts = request.GET.get("status") == "draft"  # from the dashboard: drafts of every month, also forgotten ones
+    slips = Payslip.objects.select_related("employee__department")
+    slips = slips.filter(status=Payslip.Status.DRAFT) if all_drafts else slips.filter(month=first)
     _last, next_first, previous_first = month_bounds(first)
     return render(request, "hrd/payslip_list.html", {
-        "slips": slips, "month": first, "previous_month": previous_first, "next_month": next_first,
+        "slips": slips, "all_drafts": all_drafts, "month": first, "previous_month": previous_first, "next_month": next_first,
         "total_net": sum((s.net for s in slips), 0),
         "drafts": sum(s.status == Payslip.Status.DRAFT for s in slips),
     })

@@ -4,7 +4,7 @@
 {% block content %}
 {% include "purchasing/_subnav.html" %}
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-  <h1 class="text-2xl font-bold">Purchase orders</h1>
+  <h1>Purchase orders</h1>
   <div class="flex flex-wrap gap-2">
     <a href="?{% if filters %}{{ filters }}&amp;{% endif %}export=csv" class="btn btn-secondary">Download CSV</a>
     {% if perms.purchasing.add_purchaseorder %}<a href="{% url 'purchasing:order_create' %}" class="btn btn-primary">New order</a>{% endif %}
@@ -12,19 +12,19 @@
 </div>
 
 <form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
-  <input type="text" name="q" value="{{ q }}" placeholder="Search number or supplier" class="input">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search number or supplier" aria-label="Search number or supplier" class="input">
   <select name="status" class="input" aria-label="Status">
     <option value="">All statuses</option>
     {% for value, label in statuses %}
     <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
     {% endfor %}
   </select>
-  <button class="btn btn-primary">Filter</button>
-  <a href="{% url 'purchasing:order_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+  <button class="btn btn-secondary">Filter</button>
+  <a href="{% url 'purchasing:order_list' %}" class="link-quiet">Reset</a>
 </form>
 
-<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
-  <thead class="border-b text-gray-500">
+<div class="overflow-x-auto table-wrap"><table class="data-table">
+  <thead>
     <tr>
       <th class="p-3">Number</th>
       <th class="p-3">Supplier</th>
@@ -37,12 +37,12 @@
   <tbody>
     {% for order in orders %}
     <tr class="border-b last:border-0">
-      <td class="p-3 font-medium whitespace-nowrap"><a href="{% url 'purchasing:order_detail' order.pk %}" class="text-blue-600 hover:underline">{{ order.number }}</a></td>
+      <td class="p-3 font-medium whitespace-nowrap"><a href="{% url 'purchasing:order_detail' order.pk %}" class="link">{{ order.number }}</a></td>
       <td class="p-3">{{ order.supplier.name }}</td>
       <td class="p-3">{{ order.order_date|default:"-" }}</td>
       <td class="p-3">{{ order.expected_date|default:"-" }}{% if order.is_late %} <span class="badge badge-amber">Late</span>{% endif %}</td>
       <td class="p-3 text-right whitespace-nowrap">{{ company.currency }} {{ order.total|floatformat:"2g" }}</td>
-      <td class="p-3">{{ order.get_status_display }}</td>
+      <td class="p-3">{% status order %}</td>
     </tr>
     {% empty %}
     {% include "components/_empty_row.html" with cols=6 text="No purchase orders found." %}

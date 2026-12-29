@@ -569,12 +569,16 @@ def invoice_list(request):
         invoices = invoices.filter(Q(number__icontains=q) | Q(customer__name__icontains=q))
     if status in Invoice.Status.values:
         invoices = invoices.filter(status=status)
+    elif status == "overdue":
+        invoices = invoices.filter(
+            status__in=[Invoice.Status.UNPAID, Invoice.Status.PARTLY_PAID], due_date__lt=timezone.localdate(),
+        )
     page = paginate(request, invoices)
     return render(request, "sales/invoice_list.html", {
         "invoices": page,
         "page": page,
         "filters": keep_filters(request),
-        "statuses": Invoice.Status.choices,
+        "statuses": [*Invoice.Status.choices, ("overdue", "Overdue")],
         "q": q,
         "status": status,
     })

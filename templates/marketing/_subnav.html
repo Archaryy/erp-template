@@ -1,4 +1,4 @@
-<div class="flex flex-wrap gap-4 mb-4 text-sm border-b pb-2 print:hidden">
-  {% if perms.marketing.view_campaign %}<a href="{% url 'marketing:campaign_list' %}" class="text-blue-600 hover:underline">Campaigns</a>{% endif %}
-  {% if perms.marketing.view_contentitem %}<a href="{% url 'marketing:content_calendar' %}" class="text-blue-600 hover:underline">Content calendar</a>{% endif %}
-</div>
+<nav class="subnav print:hidden" aria-label="Pages">
+  {% if perms.marketing.view_campaign %}{% navlink "marketing:campaign_list" "Campaigns" "campaign_" %}{% endif %}
+  {% if perms.marketing.view_contentitem %}{% navlink "marketing:content_calendar" "Content calendar" "content_" %}{% endif %}
+</nav>

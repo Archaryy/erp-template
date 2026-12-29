@@ -1,9 +1,9 @@
-<div class="flex flex-wrap gap-4 mb-4 text-sm border-b pb-2 print:hidden">
-  {% if perms.sales.view_customer %}<a href="{% url 'sales:customer_list' %}" class="text-blue-600 hover:underline">Customers</a>{% endif %}
-  {% if perms.sales.view_lead %}<a href="{% url 'sales:lead_list' %}" class="text-blue-600 hover:underline">Leads</a>{% endif %}
-  {% if perms.sales.view_opportunity %}<a href="{% url 'sales:opportunity_board' %}" class="text-blue-600 hover:underline">Pipeline</a>{% endif %}
-  {% if perms.sales.view_quote %}<a href="{% url 'sales:quote_list' %}" class="text-blue-600 hover:underline">Quotes</a>{% endif %}
-  {% if perms.sales.view_order %}<a href="{% url 'sales:order_list' %}" class="text-blue-600 hover:underline">Orders</a>{% endif %}
-  {% if perms.sales.view_invoice %}<a href="{% url 'sales:invoice_list' %}" class="text-blue-600 hover:underline">Invoices</a>{% endif %}
-  {% if perms.sales.view_product %}<a href="{% url 'sales:product_list' %}" class="text-blue-600 hover:underline">Products</a>{% endif %}
-</div>
+<nav class="subnav print:hidden" aria-label="Pages">
+  {% if perms.sales.view_customer %}{% navlink "sales:customer_list" "Customers" "customer_" "contact_" %}{% endif %}
+  {% if perms.sales.view_lead %}{% navlink "sales:lead_list" "Leads" "lead_" %}{% endif %}
+  {% if perms.sales.view_opportunity %}{% navlink "sales:opportunity_board" "Pipeline" "opportunity_" %}{% endif %}
+  {% if perms.sales.view_quote %}{% navlink "sales:quote_list" "Quotes" "quote_" %}{% endif %}
+  {% if perms.sales.view_order %}{% navlink "sales:order_list" "Orders" "order_" "delivery_" %}{% endif %}
+  {% if perms.sales.view_invoice %}{% navlink "sales:invoice_list" "Invoices" "invoice_" "payment_" %}{% endif %}
+  {% if perms.sales.view_product %}{% navlink "sales:product_list" "Products" "product_" %}{% endif %}
+</nav>

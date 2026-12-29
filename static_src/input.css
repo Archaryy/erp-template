@@ -2,42 +2,148 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Form styling shared by every page that extends base.html (moved here from base.html). */
+/* The look of the whole app. The reasons are in DESIGN.md. After changing this file, rebuild:
+     .\tools\tailwindcss.exe -c tailwind.config.js -i static_src\input.css -o static\css\app.css --minify */
+
+@font-face {
+  font-family: "Public Sans"; font-weight: 100 900; font-display: swap;
+  src: url("../fonts/public-sans-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Public Sans"; font-weight: 100 900; font-display: swap;
+  src: url("../fonts/public-sans-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02AF, U+1E00-1EFF, U+20A0-20CF;
+}
+
+@layer base {
+  :root { --brand: #1b4a50; }  /* base.html replaces it with the colour from Company settings */
+  body { @apply bg-page text-ink font-sans; font-size: 0.9375rem; line-height: 1.5; }
+  h1 { @apply text-2xl font-semibold leading-tight; }
+  h2 { @apply text-lg font-semibold; }
+  table, dl, .figures { font-variant-numeric: tabular-nums; }
+  a, button, summary, select, label[for], input[type=checkbox], input[type=radio], input[type=file] { cursor: pointer; }
+  input::placeholder, textarea::placeholder { @apply text-muted; opacity: 1; }
+  :disabled { cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+}
+
+/* Forms. Django writes the fields, so they are styled by element and not by class. */
 form p { margin-bottom: 0.9rem; }
 form label { display: block; font-weight: 500; margin-bottom: 0.25rem; }
 form input[type=text], form input[type=password], form input[type=email],
 form input[type=number], form input[type=date], form input[type=url],
 form input[type=tel], form input[type=time], form input[type=datetime-local],
-form textarea, form select {
-  border: 1px solid #cbd5e1; border-radius: 0.375rem;
-  padding: 0.4rem 0.6rem; width: 100%; background: white;
+form textarea, form select, .input {
+  border: 1px solid #7f8b87; border-radius: 4px; background: white;
+  padding: 0.4rem 0.65rem; min-height: 2.5rem; width: 100%;
 }
+form input:hover, form select:hover, form textarea:hover { border-color: #1c2624; }
+form input:disabled, form select:disabled, form input[readonly] { background: #f2f5f3; }
 form textarea { height: 6rem; resize: vertical; }
+input[type=file] { max-width: 100%; }
+input[type=checkbox], input[type=radio] { width: 1.1rem; height: 1.1rem; accent-color: var(--brand); flex-shrink: 0; }
+/* A tick box stands in front of its text */
+form p:has(> input[type=checkbox]) { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.6rem; }
+form p > input[type=checkbox] { order: -1; }
+form p:has(> input[type=checkbox]) label { margin-bottom: 0; }
+form p:has(> input[type=checkbox]) .helptext { flex-basis: 100%; }
+form div[id] > div > label:has(> input) { display: flex; align-items: center; gap: 0.6rem; font-weight: 400; padding: 0.2rem 0; }
 /* Filter bars (search + dropdowns + button) sit in one row; the search box takes the spare room */
 form.filter-bar input[type=text], form.filter-bar select { width: auto; }
 form.filter-bar input[type=text] { flex: 1 1 14rem; min-width: 12rem; }
-form .helptext { display: block; color: #64748b; font-size: 0.8rem; }
-form ul { color: #64748b; font-size: 0.8rem; }
-form ul.errorlist { color: #dc2626; font-size: 0.9rem; font-weight: 500; margin-bottom: 0.25rem; list-style: none; padding: 0; }
+form .helptext { display: block; color: #53605c; font-size: 0.8125rem; margin-top: 0.25rem; }
+form ul { color: #53605c; font-size: 0.8125rem; }
+form ul.errorlist, .errorlist { color: #a01d1d; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.25rem; list-style: none; padding: 0; }
 
 /* ------------------------------------------------------------------
    Reusable pieces. Use these names in templates instead of repeating
-   long strings of utility classes. After changing this file, rebuild:
-     .\tools\tailwindcss.exe -c tailwind.config.js -i static_src\input.css -o static\css\app.css --minify
+   long strings of utility classes.
    ------------------------------------------------------------------ */
 @layer components {
+  /* Surfaces */
+  .card { @apply bg-white border border-line rounded; }
+
+  /* Text that leads somewhere */
+  .link { color: var(--brand); color: color-mix(in srgb, var(--brand) 85%, black); @apply underline decoration-line underline-offset-4 cursor-pointer; }
+  .link:hover { text-decoration-color: currentColor; }
+  .link-quiet { @apply inline-flex items-center px-2 min-h-10 text-muted underline decoration-line underline-offset-4 hover:text-ink; }
+
   /* Buttons: always combine .btn with one style, e.g. class="btn btn-primary" */
-  .btn { @apply inline-block px-4 py-2 rounded; }
-  .btn-primary { @apply bg-slate-800 text-white hover:bg-slate-700; }
-  .btn-secondary { @apply border border-slate-300 hover:bg-white; }
-  .btn-sm { @apply px-3 py-1 text-sm; }
+  .btn { @apply inline-flex items-center justify-center px-4 py-2 rounded border font-medium leading-tight text-center; min-height: 2.5rem; transition: background-color 0.12s, border-color 0.12s; }
+  .btn-primary { @apply text-white border-transparent; background-color: var(--brand); }
+  .btn-primary:hover { filter: brightness(0.85); }
+  .btn-primary:active { filter: brightness(0.7); }
+  .btn-secondary { @apply bg-white border-field text-ink hover:bg-page hover:border-ink active:bg-line; }
+  .btn-danger { @apply bg-white border-bad text-bad hover:bg-bad-soft active:bg-line; }
+  .btn-sm { @apply px-3 py-1 text-sm; min-height: 2rem; }
+  .btn:disabled { opacity: 0.55; }
 
-  /* Search boxes and dropdowns in filter bars */
-  .input { @apply border border-slate-300 rounded px-3 py-2 bg-white; }
+  /* Tables: <div class="overflow-x-auto table-wrap"><table class="data-table">
+     The grey edge on a phone shows that there is more to the side. */
+  .table-wrap {
+    @apply border border-line rounded;
+    background:
+      linear-gradient(to right, white 40%, rgba(255, 255, 255, 0)) left / 2.5rem 100% no-repeat local,
+      linear-gradient(to left, white 40%, rgba(255, 255, 255, 0)) right / 2.5rem 100% no-repeat local,
+      linear-gradient(to right, rgba(28, 38, 36, 0.22), rgba(28, 38, 36, 0)) left / 0.8rem 100% no-repeat scroll,
+      linear-gradient(to left, rgba(28, 38, 36, 0.22), rgba(28, 38, 36, 0)) right / 0.8rem 100% no-repeat scroll,
+      white;
+  }
+  .data-table { @apply w-full text-left text-sm; }
+  .data-table thead { @apply text-muted; border-bottom: 2px solid #d6dcd9; }
+  .data-table th { @apply font-semibold whitespace-nowrap; }
+  .data-table tbody tr:hover { background-color: rgba(28, 38, 36, 0.035); }
 
-  /* Small status labels */
-  .badge { @apply text-xs px-2 py-0.5 rounded; }
-  .badge-green { @apply bg-green-100 text-green-800; }
-  .badge-amber { @apply bg-amber-100 text-amber-800; }
-  .badge-grey { @apply bg-slate-200; }
+  /* A wide table scrolls on a phone instead of breaking every word */
+  @media (max-width: 767px) { .data-table:has(th:nth-child(5)) { min-width: 42rem; } }
+
+  /* Messages in the page */
+  .note { @apply p-3 rounded border; }
+  .note-good { @apply bg-good-soft text-good border-good; }
+  .note-warn { @apply bg-warn-soft text-warn border-warn; }
+  .note-bad { @apply bg-bad-soft text-bad border-bad; }
+
+  /* Small status labels. For a record's own status use {% status record %}, which picks the colour. */
+  .badge { @apply inline-block text-xs font-medium px-2 py-0.5 rounded whitespace-nowrap; }
+  .badge-green { @apply bg-good-soft text-good; }
+  .badge-amber { @apply bg-warn-soft text-warn; }
+  .badge-red { @apply bg-bad-soft text-bad; }
+  .badge-grey { @apply bg-page text-ink; box-shadow: inset 0 0 0 1px #d6dcd9; }
+
+  /* The top of every page */
+  .shell { background-color: var(--brand); @apply text-white; }
+  .shell :focus-visible { outline-color: white; }
+  .shell-link { @apply inline-flex items-center min-h-10 text-sm text-white hover:underline underline-offset-4; }
+  .tab { @apply flex items-center px-3 text-sm font-medium text-white whitespace-nowrap; min-height: 2.75rem; }
+  .tab:hover { background-color: rgba(255, 255, 255, 0.14); }
+  .tab[aria-current] { @apply bg-page text-ink font-semibold; }
+
+  /* The pages of one module */
+  .subnav { @apply flex gap-1 mb-6 border-b border-line overflow-x-auto; scrollbar-width: thin; }
+  .subnav a { @apply flex items-center px-3 text-sm text-muted whitespace-nowrap hover:text-ink; min-height: 2.5rem; border-bottom: 3px solid transparent; }
+  .subnav a[aria-current] { @apply text-ink font-semibold; border-bottom-color: var(--brand); }
+  .subnav a:focus-visible { outline-offset: -3px; }
+
+  /* The dashboard */
+  .todo { @apply flex items-center gap-4 px-4 py-3 border-b border-line last:border-0 hover:bg-page; }
+  .todo-count { @apply shrink-0 w-8 text-right text-xl font-semibold; }
+
+  @media (min-width: 768px) {
+    .tab { @apply rounded-t; min-height: 2.5rem; }
+  }
+}
+
+/* Thumbs need more room than a mouse */
+@media (max-width: 767px), (pointer: coarse) {
+  .btn, .btn-sm, .shell-link, .link-quiet, .subnav a, .input, .tab,
+  form input:not([type=checkbox]):not([type=radio]):not([type=hidden]), form select { min-height: 2.75rem; }
+  form label:has(> input[type=checkbox]), form div[id] > div > label:has(> input) { min-height: 2.75rem; }
+}
+
+.htmx-request { opacity: 0.6; cursor: progress; }
+
+@media print {
+  body { background: white; }
+  .card, .table-wrap { border: 0; }
 }

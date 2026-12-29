@@ -180,7 +180,7 @@ class DashboardTests(SalesTestCase):
         )
         self.login("rep1")
         response = self.client.get(reverse("core:dashboard"))
-        self.assertContains(response, "1 prospects (yours)")
+        self.assertContains(response, "1 prospect (yours)")
 
 
 class DashboardPipelineTests(SalesTestCase):
@@ -1051,7 +1051,7 @@ class DashboardInvoiceTests(SalesTestCase):
     def test_rep_sees_only_their_own(self):
         stats = self.stats("rep1")
         self.assertEqual((stats["unpaid_count"], stats["unpaid"]), (1, Decimal("70.00")))
-        self.assertContains(self.client.get(reverse("core:dashboard")), "1 overdue")
+        self.assertEqual([(line["count"], line["text"]) for line in self.client.get(reverse("core:dashboard")).context["todo"]], [(1, "overdue invoice")])
 
 
 class PaymentReversalTests(SalesTestCase):

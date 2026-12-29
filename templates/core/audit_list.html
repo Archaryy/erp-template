@@ -2,28 +2,29 @@
 {% block title %}Audit Log{% endblock title %}
 
 {% block content %}
-<h1 class="text-2xl font-bold mb-4">Audit Log</h1>
+{% include "core/_subnav.html" %}
+<h1 class="mb-4">Audit Log</h1>
 
 <form method="get" class="filter-bar flex flex-wrap gap-3 mb-4 items-end">
-    <input type="text" name="q" value="{{ q }}" placeholder="Search record or user" class="input">
-    <select name="action" class="input">
+    <input type="text" name="q" value="{{ q }}" placeholder="Search record or user" aria-label="Search record or user" class="input">
+    <select name="action" class="input" aria-label="All actions">
         <option value="">All actions</option>
         {% for value, label in actions %}
         <option value="{{ value }}" {% if action == value %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
     </select>
-    <select name="model" class="input">
+    <select name="model" class="input" aria-label="All record types">
         <option value="">All record types</option>
         {% for name in model_names %}
         <option value="{{ name }}" {% if model == name %}selected{% endif %}>{{ name }}</option>
         {% endfor %}
     </select>
-    <button class="btn btn-primary">Filter</button>
-    <a href="{% url 'core:audit_list' %}" class="px-2 py-2 text-gray-600 hover:underline">Reset</a>
+    <button class="btn btn-secondary">Filter</button>
+    <a href="{% url 'core:audit_list' %}" class="link-quiet">Reset</a>
 </form>
 
-<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
-    <thead class="border-b text-gray-500">
+<div class="overflow-x-auto table-wrap"><table class="data-table">
+    <thead>
         <tr>
             <th class="p-3">When</th>
             <th class="p-3">Who</th>

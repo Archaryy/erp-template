@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.10.0
 
+- **New design**, described in `DESIGN.md`. Every module is now one click away: tabs at the top show where you are, and your own leave, attendance and payslips are under **Me**.
+- **The dashboard starts with "Needs attention"**: overdue invoices and bills, late deliveries, low stock, leave to decide on. Each line leads to exactly those records.
+- The company colour now also colours the buttons and links. Statuses are labels: green is done, amber is waiting, red is refused.
+- Easier to use: stronger text contrast, larger buttons on a phone, clear outlines for keyboard users, and a filtered list that is empty offers to clear the filters. The invoice list can show only overdue invoices, and the payslip list the drafts of all months.
 - **Too much leave:** per leave type, HR chooses what happens when someone asks for more days than they have left. *Warn* (the standard): the person must tick "Send it anyway" and the approver sees it in red. *Block*: it cannot be asked for or approved.
 - "My leave" also shows the days waiting for approval. Leave that runs into a new year now counts for each year separately; before, all of it counted for the first year.
 - **Demo data:** also campaigns, content, leads and deals, so the pipeline and Marketing are no longer empty.

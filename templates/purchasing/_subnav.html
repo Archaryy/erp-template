@@ -1,4 +1,4 @@
-<div class="flex flex-wrap gap-4 mb-4 text-sm border-b pb-2 print:hidden">
-  {% if perms.purchasing.view_purchaseorder %}<a href="{% url 'purchasing:order_list' %}" class="text-blue-600 hover:underline">Purchase orders</a>{% endif %}
-  {% if perms.purchasing.view_supplier %}<a href="{% url 'purchasing:supplier_list' %}" class="text-blue-600 hover:underline">Suppliers</a>{% endif %}
-</div>
+<nav class="subnav print:hidden" aria-label="Pages">
+  {% if perms.purchasing.view_purchaseorder %}{% navlink "purchasing:order_list" "Purchase orders" "order_" "receipt_" %}{% endif %}
+  {% if perms.purchasing.view_supplier %}{% navlink "purchasing:supplier_list" "Suppliers" "supplier_" %}{% endif %}
+</nav>

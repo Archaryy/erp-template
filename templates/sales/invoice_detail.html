@@ -5,8 +5,8 @@
 {% include "sales/_subnav.html" %}
 
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4 print:hidden">
-  <h1 class="text-2xl font-bold">{{ invoice.number }}
-    <span class="badge badge-grey text-sm font-normal align-middle">{{ invoice.get_status_display }}</span>
+  <h1>{{ invoice.number }}
+    {% status invoice %}
   </h1>
   <div class="flex flex-wrap gap-2">
     {% if perms.sales.view_quote %}
@@ -22,33 +22,33 @@
       <button class="btn btn-secondary">Void</button>
     </form>
     {% endif %}
-    <button onclick="window.print()" class="bg-slate-800 text-white px-3 py-2 rounded hover:bg-slate-700">Print / save as PDF</button>
+    <button onclick="window.print()" class="btn btn-primary">Print / save as PDF</button>
   </div>
 </div>
 
-<div class="bg-white p-8 rounded shadow max-w-3xl">
+<div class="card p-8 max-w-3xl">
   <div class="flex justify-between mb-8">
     <div>
       {% include "components/_logo.html" with height="3rem" %}
-      <div class="text-xl font-bold">{{ company.name }}</div>
-      <div class="text-sm text-gray-500">Invoice</div>
+      <div class="text-xl font-semibold">{{ company.name }}</div>
+      <div class="text-sm text-muted">Invoice</div>
     </div>
     <div class="text-right text-sm">
-      <div class="font-bold">{{ invoice.number }}</div>
-      {% if invoice.status == "void" %}<div class="text-2xl font-bold text-red-800">VOID</div>{% endif %}
+      <div class="font-semibold">{{ invoice.number }}</div>
+      {% if invoice.status == "void" %}<div class="text-2xl font-semibold text-bad">VOID</div>{% endif %}
       <div>Date: {{ invoice.issue_date }}</div>
       {% if invoice.due_date %}<div>Due: {{ invoice.due_date }}</div>{% endif %}
     </div>
   </div>
 
   <div class="mb-6 text-sm">
-    <div class="text-gray-500">Billed to</div>
+    <div class="text-muted">Billed to</div>
     <div class="font-medium">{{ invoice.customer.name }}</div>
     {% if invoice.customer.address %}<div>{{ invoice.customer.address|linebreaksbr }}</div>{% endif %}
   </div>
 
   <div class="overflow-x-auto"><table class="w-full text-left text-sm mb-6">
-    <thead class="border-b text-gray-500">
+    <thead>
       <tr>
         <th class="py-2">Description</th>
         <th class="py-2 text-right">Qty</th>
@@ -71,27 +71,27 @@
   <dl class="ml-auto w-64 text-sm space-y-1">
     <div class="flex justify-between"><dt>Subtotal</dt><dd>{{ company.currency }} {{ invoice.subtotal|floatformat:"2g" }}</dd></div>
     <div class="flex justify-between"><dt>Tax ({{ invoice.tax_rate|floatformat:"-2" }}%)</dt><dd>{{ company.currency }} {{ invoice.tax_amount|floatformat:"2g" }}</dd></div>
-    <div class="flex justify-between font-bold border-t pt-1"><dt>Total</dt><dd>{{ company.currency }} {{ invoice.total|floatformat:"2g" }}</dd></div>
+    <div class="flex justify-between font-semibold border-t pt-1"><dt>Total</dt><dd>{{ company.currency }} {{ invoice.total|floatformat:"2g" }}</dd></div>
     <div class="flex justify-between"><dt>Paid</dt><dd>{{ company.currency }} {{ invoice.amount_paid|floatformat:"2g" }}</dd></div>
     {% if invoice.status != "void" %}
-    <div class="flex justify-between font-bold border-t pt-1"><dt>Still owed</dt><dd>{{ company.currency }} {{ invoice.balance|floatformat:"2g" }}</dd></div>
+    <div class="flex justify-between font-semibold border-t pt-1"><dt>Still owed</dt><dd>{{ company.currency }} {{ invoice.balance|floatformat:"2g" }}</dd></div>
     {% endif %}
   </dl>
 
   {% if payments %}
   <div class="mt-8 text-sm">
-    <div class="text-gray-500 mb-1">Payments received</div>
+    <div class="text-muted mb-1">Payments received</div>
     <ul class="space-y-1">
       {% for payment in payments %}
       <li>
         <div class="flex justify-between gap-3">
-          <span>{{ payment.paid_on }} · {% if payment.reverses_id %}Reversal{% else %}{{ payment.get_method_display }}{% endif %}{% if payment.reference %} · {{ payment.reference }}{% endif %}{% if payment.reversal %} <span class="text-gray-500">(reversed)</span>{% endif %}</span>
+          <span>{{ payment.paid_on }} · {% if payment.reverses_id %}Reversal{% else %}{{ payment.get_method_display }}{% endif %}{% if payment.reference %} · {{ payment.reference }}{% endif %}{% if payment.reversal %} <span class="text-muted">(reversed)</span>{% endif %}</span>
           <span>{{ company.currency }} {{ payment.amount|floatformat:"2g" }}</span>
         </div>
-        {% if payment.reason %}<div class="text-gray-500 print:hidden">Why: {{ payment.reason }}</div>{% endif %}
+        {% if payment.reason %}<div class="text-muted print:hidden">Why: {{ payment.reason }}</div>{% endif %}
         {% if can_reverse and not payment.reverses_id and not payment.reversal %}
         <details class="print:hidden">
-          <summary class="text-blue-600 cursor-pointer">Reverse this payment</summary>
+          <summary class="link">Reverse this payment</summary>
           <form method="post" action="{% url 'sales:payment_reverse' payment.pk %}" class="max-w-lg mt-2"
                 data-confirm="Reverse this payment? Both entries stay on record.">
             {% csrf_token %}
@@ -109,11 +109,11 @@
 </div>
 
 {% if payment_form %}
-<form method="post" action="{% url 'sales:payment_add' invoice.pk %}" class="bg-white p-6 rounded shadow max-w-lg mt-4 print:hidden">
+<form method="post" action="{% url 'sales:payment_add' invoice.pk %}" class="card p-6 max-w-lg mt-4 print:hidden">
   {% csrf_token %}
-  <h2 class="font-bold mb-2">Record a payment</h2>
+  <h2 class="mb-2">Record a payment</h2>
   {% if payment_form.errors %}
-  <div class="mb-4 p-3 rounded bg-red-100 text-red-800">Not saved. Please fix the errors below.</div>
+  <div class="mb-4 note note-bad">Not saved. Please fix the errors below.</div>
   {% endif %}
   {{ payment_form.as_p }}
   <button class="btn btn-primary">Record payment</button>

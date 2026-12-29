@@ -1178,9 +1178,9 @@ class BrandingTests(TestCase):
     def test_top_bar_colour(self):
         self.save(colour="#1E3A8A")
         self.assertEqual(CompanyProfile.load().brand_colour, "#1e3a8a")
-        self.assertContains(self.client.get(reverse("core:dashboard")), 'style="background-color: #1e3a8a"')
+        self.assertContains(self.client.get(reverse("core:dashboard")), 'style="--brand: #1e3a8a"')
         self.save(colour="")
-        self.assertNotContains(self.client.get(reverse("core:dashboard")), "background-color:")
+        self.assertNotContains(self.client.get(reverse("core:dashboard")), "--brand:")
 
     def test_colours_white_text_cannot_be_read_on_are_refused(self):
         self.assertContains(self.save(colour="#ffff00"), "too light")
@@ -2508,3 +2508,111 @@ class DemoTests(TransactionTestCase):
                 demo.start_fresh()
         self.assertEqual(User.objects.count(), people)
         self.assertTrue(CompanyProfile.load().is_demo)
+
+
+from django.conf import settings as project_settings  # noqa: E402
+
+from .branding import contrast_with_white  # noqa: E402
+
+
+class DesignTests(TestCase):
+    """What DESIGN.md promises and a computer can check."""
+
+    def person(self, role):
+        call_command("seed_roles", stdout=StringIO())
+        user = User.objects.create_user(role.replace(" ", ""), password="x")
+        user.groups.add(Group.objects.get(name=role))
+        self.client.force_login(user)
+        return user
+
+    def tabs(self, name="core:dashboard", *args):
+        page = self.client.get(reverse(name, args=args))
+        return page, [tab["label"] for tab in page.context["tabs"]()], page.context["tabs_here"]()
+
+    def test_everyone_gets_the_tabs_of_their_own_modules(self):
+        self.person("Sales Rep")
+        self.assertEqual(self.tabs()[1:], (["Home", "Me", "Sales", "Stock"], "home"))
+        self.person("Employee")
+        self.assertEqual(self.tabs()[1:], (["Home", "Me"], "home"))
+        self.person("Super Admin")
+        self.assertEqual(self.tabs()[1], ["Home", "Me", "HRD", "Sales", "Marketing", "Stock", "Purchasing", "Accounting", "Admin"])
+        CompanyProfile.objects.update_or_create(pk=1, defaults={"modules_off": ["hrd"]})
+        self.assertNotIn("Me", self.tabs()[1])
+
+    def test_the_open_tab_and_page_are_marked(self):
+        self.person("Super Admin")
+        for name, tab, link in (
+            ("hrd:employee_list", "hrd", "Employees"), ("hrd:my_leave", "me", "My leave"), ("sales:quote_create", "sales", "Quotes"),
+            ("core:role_list", "admin", "Roles"), ("purchasing:supplier_list", "purchasing", "Suppliers"),
+        ):
+            with self.subTest(page=name):
+                page, _labels, here = self.tabs(name)
+                self.assertEqual(here, tab)
+                self.assertContains(page, ' aria-current="page"', count=1)
+                self.assertRegex(page.content.decode(), rf'aria-current="page">{link}<')
+
+    def test_a_payslip_of_your_own_is_under_me_for_people_without_hr_rights(self):
+        from datetime import date
+
+        from apps.hrd.models import Payslip
+        user = self.person("Employee")
+        dept = Department.objects.create(name="D")
+        worker = Employee.objects.create(
+            employee_number="E1", first_name="A", last_name="B", email="a@x.com", department=dept, user=user,
+            position=Position.objects.create(title="P", department=dept), hire_date=date(2024, 1, 1),
+        )
+        slip = Payslip.objects.create(employee=worker, month=date(2026, 11, 1), base_salary=1, status="published")
+        self.assertEqual(self.tabs("hrd:payslip_detail", slip.pk)[2], "me")
+
+    @override_settings(DEBUG=True)
+    def test_each_line_that_needs_attention_leads_to_exactly_those_records(self):
+        from datetime import date
+
+        from apps.hrd.models import Payslip
+        run_seed_demo("--with-logins")
+        Payslip.objects.create(employee=Employee.objects.first(), month=date(2020, 1, 1), base_salary=1)  # a forgotten draft
+        self.client.force_login(User.objects.create_superuser("boss"))
+        todo = {line["text"]: line for line in self.client.get(reverse("core:dashboard")).context["todo"]}
+        self.assertEqual(len(todo), 7)
+        lists = {"overdue invoice": "invoices", "overdue bill to pay": "page", "late delivery from a supplier": "page",
+                 "products low or out of stock": "page", "leave requests to decide on": "pending", "draft payslips to publish": "slips", "orders to deliver": "page"}
+        for text, name in lists.items():
+            with self.subTest(line=text):
+                page = self.client.get(todo[text]["url"])
+                self.assertEqual(len(page.context[name]), todo[text]["count"])
+        late = [line["late"] for line in todo.values()]
+        self.assertEqual(late, [True] * 4 + [False] * 3)  # late things first
+
+    def test_your_own_leave_request_is_not_on_your_list(self):
+        from datetime import date
+        user = self.person("HR Manager")
+        dept = Department.objects.create(name="D")
+        me = Employee.objects.create(
+            employee_number="E1", first_name="A", last_name="B", email="a@x.com", department=dept, user=user,
+            position=Position.objects.create(title="P", department=dept), hire_date=date(2024, 1, 1),
+        )
+        LeaveRequest.objects.create(employee=me, leave_type=LeaveType.objects.create(name="Annual"), start_date=date(2026, 5, 1), end_date=date(2026, 5, 1))
+        self.assertEqual(self.client.get(reverse("core:dashboard")).context["todo"], [])
+        self.assertContains(self.client.get(reverse("core:dashboard")), "Nothing is late or waiting for you.")
+
+    def test_an_empty_filtered_list_offers_to_clear_the_filters(self):
+        self.person("Super Admin")
+        self.assertNotContains(self.client.get(reverse("sales:customer_list")), "Clear the filters")
+        self.assertContains(self.client.get(reverse("sales:customer_list") + "?q=zzz"), "Clear the filters")
+
+    def test_colours_are_easy_to_read(self):
+        """4.5 to 1 is what the WCAG guideline asks for normal text."""
+        source = (project_settings.BASE_DIR / "tailwind.config.js").read_text(encoding="utf8")
+        flat = dict(re.findall(r'(\w+): "(#[0-9a-f]{6})"', source))
+        pairs = re.findall(r'(\w+): \{ DEFAULT: "(#[0-9a-f]{6})", soft: "(#[0-9a-f]{6})" \}', source)
+        self.assertEqual(len(pairs), 3)
+        brand = re.search(r"--brand: (#[0-9a-f]{6})", (project_settings.BASE_DIR / "static_src/input.css").read_text(encoding="utf8"))[1]
+        checks = [(flat["ink"], flat["page"]), (flat["muted"], flat["page"]), (brand, flat["page"])] + [(dark, soft) for _name, dark, soft in pairs]
+        for text, behind in checks:
+            with self.subTest(text=text, behind=behind):
+                self.assertGreaterEqual(contrast_with_white(text) / contrast_with_white(behind), 4.5)
+
+    def test_templates_use_the_named_colours(self):
+        """So one change in tailwind.config.js changes every page."""
+        for path in (project_settings.BASE_DIR / "templates").rglob("*.html"):
+            self.assertNotRegex(path.read_text(encoding="utf8"), r"(gray|slate|blue|red|amber|green)-\d{2,3}\b", path.name)

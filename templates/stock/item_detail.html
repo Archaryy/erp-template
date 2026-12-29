@@ -4,7 +4,7 @@
 {% block content %}
 {% include "stock/_subnav.html" %}
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-  <h1 class="text-2xl font-bold">{{ item.product.name }}</h1>
+  <h1>{{ item.product.name }}</h1>
   <div class="flex flex-wrap gap-2">
     {% if perms.stock.change_stockitem %}<a href="{% url 'stock:item_edit' item.pk %}" class="btn btn-secondary">Change minimum</a>{% endif %}
     {% if can_remove %}
@@ -16,29 +16,29 @@
   </div>
 </div>
 
-<div class="bg-white p-6 rounded shadow mb-4">
-  <div class="text-2xl font-bold">{{ item.level|floatformat:"-2g" }} {{ item.product.unit }}</div>
+<div class="card p-6 mb-4">
+  <div class="text-2xl font-semibold">{{ item.level|floatformat:"-2g" }} {{ item.product.unit }}</div>
   <div class="text-sm mt-1">{% include "stock/_status.html" %}</div>
-  <div class="text-sm text-gray-500 mt-1">SKU {{ item.product.sku }} · Minimum {{ item.minimum|floatformat:"-2g" }}</div>
+  <div class="text-sm text-muted mt-1">SKU {{ item.product.sku }} · Minimum {{ item.minimum|floatformat:"-2g" }}</div>
 </div>
 
 {% if move_form or count_form %}
 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 items-start print:hidden">
   {% if move_form %}
-  <form method="post" action="{% url 'stock:item_move' item.pk %}" class="bg-white p-6 rounded shadow">
+  <form method="post" action="{% url 'stock:item_move' item.pk %}" class="card p-6">
     {% csrf_token %}
-    <h2 class="font-bold mb-2">Stock in or out</h2>
-    {% if move_form.errors %}<div class="mb-4 p-3 rounded bg-red-100 text-red-800">Not saved. Please fix the errors below.</div>{% endif %}
+    <h2 class="mb-2">Stock in or out</h2>
+    {% if move_form.errors %}<div class="mb-4 note note-bad">Not saved. Please fix the errors below.</div>{% endif %}
     {{ move_form.as_p }}
     <button class="btn btn-primary">Save</button>
   </form>
   {% endif %}
   {% if count_form %}
-  <form method="post" action="{% url 'stock:item_count' item.pk %}" class="bg-white p-6 rounded shadow">
+  <form method="post" action="{% url 'stock:item_count' item.pk %}" class="card p-6">
     {% csrf_token %}
-    <h2 class="font-bold mb-2">Correct the level</h2>
-    <p class="text-sm text-gray-500 mb-3">Count what is really there. The difference is added as an entry.</p>
-    {% if count_form.errors %}<div class="mb-4 p-3 rounded bg-red-100 text-red-800">Not saved. Please fix the errors below.</div>{% endif %}
+    <h2 class="mb-2">Correct the level</h2>
+    <p class="text-sm text-muted mb-3">Count what is really there. The difference is added as an entry.</p>
+    {% if count_form.errors %}<div class="mb-4 note note-bad">Not saved. Please fix the errors below.</div>{% endif %}
     {{ count_form.as_p }}
     <button class="btn btn-secondary">Save count</button>
   </form>
@@ -47,9 +47,9 @@
 {% endif %}
 
 {% if perms.stock.view_stockmovement %}
-<h2 class="font-bold mb-2">Movements</h2>
-<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
-  <thead class="border-b text-gray-500">
+<h2 class="mb-2">Movements</h2>
+<div class="overflow-x-auto table-wrap"><table class="data-table">
+  <thead>
     <tr>
       <th class="p-3">When</th>
       <th class="p-3">What</th>
@@ -62,13 +62,13 @@
     {% for m in movements %}
     <tr class="border-b last:border-0">
       <td class="p-3 whitespace-nowrap">{{ m.created_at|date:"j M Y H:i" }}</td>
-      <td class="p-3">{% if m.reverses_id %}Reversal{% else %}{{ m.get_kind_display }}{% endif %}{% if m.reversal %} <span class="text-gray-500">(reversed)</span>{% endif %}</td>
+      <td class="p-3">{% if m.reverses_id %}Reversal{% else %}{{ m.get_kind_display }}{% endif %}{% if m.reversal %} <span class="text-muted">(reversed)</span>{% endif %}</td>
       <td class="p-3 text-right whitespace-nowrap font-medium">{% if m.quantity > 0 %}+{% endif %}{{ m.quantity|floatformat:"-2g" }}</td>
       <td class="p-3">{% if m.document %}{{ m.document }}{% if m.reference %} · {% endif %}{% endif %}{{ m.reference }}
-        {% if m.reason %}<div class="text-gray-500">Why: {{ m.reason }}</div>{% endif %}
+        {% if m.reason %}<div class="text-muted">Why: {{ m.reason }}</div>{% endif %}
         {% if perms.stock.correct_stock and not m.document and not m.reverses_id and not m.reversal %}
         <details class="print:hidden">
-          <summary class="text-blue-600 cursor-pointer">Reverse</summary>
+          <summary class="link">Reverse</summary>
           <form method="post" action="{% url 'stock:movement_reverse' m.pk %}" class="mt-2"
                 data-confirm="Reverse this entry? Both entries stay on record.">
             {% csrf_token %}

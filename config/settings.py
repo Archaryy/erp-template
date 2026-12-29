@@ -100,7 +100,9 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'apps.core.context_processors.company',
                 'apps.core.context_processors.notifications',
+                'apps.core.context_processors.shell',
             ],
+            'builtins': ['apps.core.templatetags.ui'],  # {% status %} and {% navlink %} work everywhere
         },
     },
 ]

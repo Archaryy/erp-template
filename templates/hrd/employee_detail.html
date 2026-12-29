@@ -4,44 +4,44 @@
 
 {% block content %}
 {% include "hrd/_subnav.html" %}
-<div class="flex items-center justify-between mb-4">
-  <h1 class="text-2xl font-bold">{{ employee.full_name }}</h1>
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+  <h1>{{ employee.full_name }}</h1>
   {% if perms.hrd.change_employee %}
   <a href="{% url 'hrd:employee_edit' employee.pk %}" class="btn btn-primary">Edit</a>
   {% endif %}
 </div>
 
-<dl class="bg-white p-6 rounded shadow grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl">
-  <div><dt class="text-sm text-gray-500">Employee number</dt><dd>{{ employee.employee_number }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Status</dt><dd>{{ employee.get_status_display }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Email</dt><dd>{{ employee.email }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Phone</dt><dd>{{ employee.phone|default:"-" }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Department</dt><dd>{{ employee.department.name }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Position</dt><dd>{{ employee.position.title }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Manager</dt><dd>{{ employee.manager.full_name|default:"-" }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Hire date</dt><dd>{{ employee.hire_date }}</dd></div>
-  <div><dt class="text-sm text-gray-500">Login account</dt><dd>{{ employee.user.username|default:"-" }}{% if employee.user and not employee.user.is_active %} <span class="text-red-600">(off)</span>{% endif %}</dd></div>
+<dl class="card p-6 grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl">
+  <div><dt class="text-sm text-muted">Employee number</dt><dd>{{ employee.employee_number }}</dd></div>
+  <div><dt class="text-sm text-muted">Status</dt><dd>{% status employee %}</dd></div>
+  <div><dt class="text-sm text-muted">Email</dt><dd>{{ employee.email }}</dd></div>
+  <div><dt class="text-sm text-muted">Phone</dt><dd>{{ employee.phone|default:"-" }}</dd></div>
+  <div><dt class="text-sm text-muted">Department</dt><dd>{{ employee.department.name }}</dd></div>
+  <div><dt class="text-sm text-muted">Position</dt><dd>{{ employee.position.title }}</dd></div>
+  <div><dt class="text-sm text-muted">Manager</dt><dd>{{ employee.manager.full_name|default:"-" }}</dd></div>
+  <div><dt class="text-sm text-muted">Hire date</dt><dd>{{ employee.hire_date }}</dd></div>
+  <div><dt class="text-sm text-muted">Login account</dt><dd>{{ employee.user.username|default:"-" }}{% if employee.user and not employee.user.is_active %} <span class="text-bad">(off)</span>{% endif %}</dd></div>
   {% if employee.user %}
-  <div><dt class="text-sm text-gray-500">Role</dt><dd>{% for g in employee.user.groups.all %}{{ g.name }}{% empty %}-{% endfor %}</dd></div>
+  <div><dt class="text-sm text-muted">Role</dt><dd>{% for g in employee.user.groups.all %}{{ g.name }}{% empty %}-{% endfor %}</dd></div>
   {% endif %}
 </dl>
 
 {% if role_form %}
-<form method="post" action="{% url 'hrd:employee_role' employee.pk %}" class="bg-white p-6 rounded shadow max-w-3xl mt-4 flex flex-wrap items-end gap-3"
+<form method="post" action="{% url 'hrd:employee_role' employee.pk %}" class="card p-6 max-w-3xl mt-4 flex flex-wrap items-end gap-3"
       data-confirm="Change the role of {{ employee.full_name }}? What they can see and do changes right away.">
   {% csrf_token %}
-  <label class="text-sm text-gray-500">{{ role_form.role.label }}<br>{{ role_form.role }}</label>
+  <label class="text-sm text-muted">{{ role_form.role.label }}<br>{{ role_form.role }}</label>
   <button class="btn btn-secondary">Change role</button>
 </form>
 {% elif role_refused %}
-<p class="text-sm text-gray-500 mt-4 max-w-3xl">Role: {{ role_refused }}</p>
+<p class="text-sm text-muted mt-4 max-w-3xl">Role: {{ role_refused }}</p>
 {% endif %}
 
 {% if employee.reports.exists %}
-<h2 class="text-lg font-bold mt-6 mb-2">Direct reports</h2>
-<ul class="bg-white p-4 rounded shadow max-w-3xl list-disc list-inside">
+<h2 class="mt-6 mb-2">Direct reports</h2>
+<ul class="card p-4 max-w-3xl list-disc list-inside">
   {% for r in employee.reports.all %}
-  <li><a href="{% url 'hrd:employee_detail' r.pk %}" class="text-blue-600 hover:underline">{{ r.full_name }}</a></li>
+  <li><a href="{% url 'hrd:employee_detail' r.pk %}" class="link">{{ r.full_name }}</a></li>
   {% endfor %}
 </ul>
 {% endif %}

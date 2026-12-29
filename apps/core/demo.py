@@ -32,6 +32,14 @@ ABOUT = {
     "Stock Staff": "Stock in and out, deliveries",
     "Buyer": "Suppliers and purchase orders",
 }
+# The buttons in groups, so a visitor finds the work they know.
+AREAS = {
+    "The whole company": ("Company Admin",),
+    "People": ("HR Manager", "HR Staff"),
+    "Customers": ("Sales Manager", "Sales Rep", "Marketing Manager", "Marketing Staff"),
+    "Goods": ("Stock Manager", "Stock Staff", "Buyer"),
+    "Money": ("Finance",),
+}
 # Tables that come with the code, not with the data. Everything else is emptied.
 KEEP = {"django_migrations", "django_content_type", "auth_permission"}
 # Rows a migration puts in a new database, so they are no sign of real use.
@@ -88,6 +96,11 @@ def start_fresh():
 class _Silent:
     def write(self, text):
         pass
+
+
+def areas():
+    by_role = {visitor["role"]: visitor for visitor in visitors()}
+    return [(area, [by_role[role] for role in roles]) for area, roles in AREAS.items()]
 
 
 def user_for(username):

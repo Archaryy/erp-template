@@ -3,40 +3,27 @@
 
 {% block content %}
 {% include "hrd/_subnav.html" %}
-<h1 class="text-2xl font-bold mb-4">Leave approvals</h1>
+<h1 class="mb-4">Leave approvals</h1>
 
-<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
-  <thead class="border-b text-gray-500">
-    <tr>
-      <th class="p-3">Employee</th>
-      <th class="p-3">Type</th>
-      <th class="p-3">Dates</th>
-      <th class="p-3">Days</th>
-      <th class="p-3">Reason</th>
-      <th class="p-3">Decision</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for r in pending %}
-    <tr class="border-b last:border-0 align-top">
-      <td class="p-3 font-medium">{{ r.employee.full_name }}</td>
-      <td class="p-3">{{ r.leave_type.name }}</td>
-      <td class="p-3 whitespace-nowrap">{{ r.start_date }} &rarr; {{ r.end_date }}</td>
-      <td class="p-3">{{ r.days }}{% if r.too_much %}<div class="text-red-600">More than allowed: {{ r.too_much }}</div>{% endif %}</td>
-      <td class="p-3">{{ r.reason|default:"-" }}</td>
-      <td class="p-3">
-        <form method="post" action="{% url 'hrd:leave_review' r.pk %}" class="flex gap-2 items-center">
-          {% csrf_token %}
-          <input type="text" name="note" placeholder="Note (optional)" style="width: 12rem"
-                 class="border border-slate-300 rounded px-2 py-1 bg-white">
-          <button name="action" value="approve" class="bg-green-600 text-white px-3 py-1 rounded hover:bg-green-500">Approve</button>
-          <button name="action" value="reject" data-confirm="Reject {{ r.employee.full_name }}'s leave?" class="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-500">Reject</button>
-        </form>
-      </td>
-    </tr>
-    {% empty %}
-    {% include "components/_empty_row.html" with cols=6 text="Nothing waiting for you." %}
-    {% endfor %}
-  </tbody>
-</table></div>
+{# Not a table: on a phone the buttons would be off the screen, and they are what this page is for. #}
+<div class="card max-w-4xl">
+  {% for r in pending %}
+  <div class="p-4 border-b last:border-0 md:flex items-center justify-between gap-6">
+    <div class="mb-3 md:mb-0">
+      <div class="font-semibold">{{ r.employee.full_name }}</div>
+      <div>{{ r.leave_type.name }}, {{ r.days }} day{{ r.days|pluralize }}: {{ r.start_date|date:"j M Y" }}{% if r.end_date != r.start_date %} to {{ r.end_date|date:"j M Y" }}{% endif %}</div>
+      {% if r.reason %}<div class="text-muted">{{ r.reason }}</div>{% endif %}
+      {% if r.too_much %}<div class="text-bad font-medium">More than allowed: {{ r.too_much }}</div>{% endif %}
+    </div>
+    <form method="post" action="{% url 'hrd:leave_review' r.pk %}" class="flex flex-wrap gap-2 items-center shrink-0">
+      {% csrf_token %}
+      <div class="w-full sm:w-52"><input type="text" name="note" placeholder="Note (optional)" aria-label="Note for {{ r.employee.full_name }} (optional)" class="input"></div>
+      <button name="action" value="approve" class="btn btn-primary">Approve</button>
+      <button name="action" value="reject" data-confirm="Reject {{ r.employee.full_name }}'s leave?" class="btn btn-danger">Reject</button>
+    </form>
+  </div>
+  {% empty %}
+  <p class="p-4 text-muted">Nothing waiting for you.</p>
+  {% endfor %}
+</div>
 {% endblock %}

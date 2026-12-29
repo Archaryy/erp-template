@@ -4,7 +4,7 @@
 {% block content %}
 <div class="print:hidden">{% include "hrd/_subnav.html" %}</div>
 <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-  <h1 class="text-2xl font-bold">Payslip: {{ slip.month|date:"F Y" }}</h1>
+  <h1>Payslip: {{ slip.month|date:"F Y" }}</h1>
   <div class="flex flex-wrap gap-2 print:hidden">
     <button type="button" onclick="window.print()" class="btn btn-secondary btn-sm">Print</button>
     {% if perms.hrd.change_payslip %}
@@ -27,23 +27,23 @@
   </div>
 </div>
 
-<div class="bg-white p-6 rounded shadow max-w-lg">
+<div class="card p-6 max-w-lg">
   <div class="mb-4 pb-2 border-b">
     {% include "components/_logo.html" with height="2.5rem" %}
-    <div class="font-bold">{{ company.name }}</div>
-    <div class="text-sm text-gray-500">Payslip</div>
+    <div class="font-semibold">{{ company.name }}</div>
+    <div class="text-sm text-muted">Payslip</div>
   </div>
   <div class="mb-4">
-    <div class="font-bold text-lg">{{ slip.employee.full_name }}</div>
-    <div class="text-sm text-gray-500">{{ slip.employee.employee_number }} &middot; {{ slip.employee.position.title }}, {{ slip.employee.department.name }}</div>
+    <div class="font-semibold text-lg">{{ slip.employee.full_name }}</div>
+    <div class="text-sm text-muted">{{ slip.employee.employee_number }} &middot; {{ slip.employee.position.title }}, {{ slip.employee.department.name }}</div>
     {% if slip.status == "draft" %}<span class="badge badge-amber mt-2">Draft: not visible to the employee</span>{% endif %}
   </div>
   <table class="w-full text-sm">
     <tr class="border-b"><td class="py-2">Base salary</td><td class="py-2 text-right">{{ slip.base_salary|floatformat:2 }}</td></tr>
     <tr class="border-b"><td class="py-2">Allowances</td><td class="py-2 text-right">+ {{ slip.allowances|floatformat:2 }}</td></tr>
     <tr class="border-b"><td class="py-2">Deductions</td><td class="py-2 text-right">- {{ slip.deductions|floatformat:2 }}</td></tr>
-    <tr><td class="py-2 font-bold">Net pay</td><td class="py-2 text-right font-bold">{{ slip.net|floatformat:2 }}</td></tr>
+    <tr><td class="py-2 font-semibold">Net pay</td><td class="py-2 text-right font-semibold">{{ slip.net|floatformat:2 }}</td></tr>
   </table>
-  {% if slip.note %}<p class="text-sm text-gray-600 mt-4">{{ slip.note }}</p>{% endif %}
+  {% if slip.note %}<p class="text-sm text-muted mt-4">{{ slip.note }}</p>{% endif %}
 </div>
 {% endblock %}

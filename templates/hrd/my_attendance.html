@@ -3,21 +3,21 @@
 
 {% block content %}
 {% include "hrd/_subnav.html" %}
-<h1 class="text-2xl font-bold mb-4">My attendance</h1>
+<h1 class="mb-4">My attendance</h1>
 
 {% if not employee %}
-<div class="p-4 rounded bg-amber-100 text-amber-800">Your login is not linked to an employee record yet. Ask HR to link it.</div>
+<div class="note note-warn">Your login is not linked to an employee record yet. Ask HR to link it.</div>
 {% else %}
-<div class="bg-white p-6 rounded shadow mb-6 flex flex-wrap items-center justify-between gap-4">
+<div class="card p-6 mb-6 flex flex-wrap items-center justify-between gap-4">
   <div>
     {% if not today %}
-    <div class="font-bold">You have not checked in today.</div>
+    <div class="font-semibold">You have not checked in today.</div>
     {% elif not today.check_out %}
-    <div class="font-bold">Checked in at {{ today.check_in|time:"H:i" }}</div>
-    <div class="text-sm text-gray-500">Remember to check out when you leave.</div>
+    <div class="font-semibold">Checked in at {{ today.check_in|time:"H:i" }}</div>
+    <div class="text-sm text-muted">Remember to check out when you leave.</div>
     {% else %}
-    <div class="font-bold">Done for today</div>
-    <div class="text-sm text-gray-500">{{ today.check_in|time:"H:i" }} to {{ today.check_out|time:"H:i" }} ({{ today.hours|floatformat:"-2" }} hours)</div>
+    <div class="font-semibold">Done for today</div>
+    <div class="text-sm text-muted">{{ today.check_in|time:"H:i" }} to {{ today.check_out|time:"H:i" }} ({{ today.hours|floatformat:"-2" }} hours)</div>
     {% endif %}
   </div>
   {% if not today %}
@@ -27,10 +27,10 @@
   {% endif %}
 </div>
 
-<p class="text-sm text-gray-500 mb-3">This month: {{ days_this_month }} day{{ days_this_month|pluralize }}, {{ hours_this_month|floatformat:"-2" }} hours.</p>
+<p class="text-sm text-muted mb-3">This month: {{ days_this_month }} day{{ days_this_month|pluralize }}, {{ hours_this_month|floatformat:"-2" }} hours.</p>
 
-<div class="overflow-x-auto"><table class="w-full bg-white rounded shadow text-left text-sm">
-  <thead class="border-b text-gray-500">
+<div class="overflow-x-auto table-wrap"><table class="data-table">
+  <thead>
     <tr>
       <th class="p-3">Date</th>
       <th class="p-3">In</th>
