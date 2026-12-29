@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.9.0
 
 - **Public demo mode**, off by default: the login page shows a button per role, no password needed, and every night the data starts fresh with the sample company. Visitors cannot manage users or roles, upload files, change passwords or open the admin site. Set it up with `python make_env.py --demo`, see `docs/DEPLOYING.md`.
 - **It cannot wipe real data:** only a database that was empty can become a demo, and on your own computer the demo uses its own file, `demo.sqlite3`.
 - **Demo data:** `seed_demo --with-logins` also adds a Company Admin, `budi.santoso`.
-- Upgrading from 0.8.0: run `migrate` once. No new role keys.
+- Upgrading from 0.8.0: back up the database, then run `migrate` once. No new role keys.
 
 ## 0.8.0
 
