@@ -7,7 +7,8 @@ from django.utils import timezone
 from apps.core.admins import is_admin
 from apps.core.notifications import notify, withdraw
 
-from .models import Attendance, Candidate, Employee, JobOpening, LeaveRequest, Payslip
+from . import leave as leave_days
+from .models import Attendance, Candidate, Employee, JobOpening, LeaveRequest, LeaveType, Payslip
 
 
 class AttendanceRefused(Exception):
@@ -73,6 +74,12 @@ def review_leave(pk, *, approve, by, note=""):
     leave = _locked_leave(pk)
     if leave.status != LeaveRequest.Status.PENDING:
         raise LeaveRefused(f"This request can't be reviewed: it is already {leave.get_status_display().lower()}.")
+    if approve and leave.leave_type.over_limit == LeaveType.OverLimit.BLOCK:
+        Employee.objects.select_for_update().get(pk=leave.employee_id)  # two approvals at once: the second one waits and counts the first
+        others = leave_days.booked(leave.employee, leave.leave_type, leave_days.APPROVED)
+        problem = leave_days.too_much(leave.leave_type, others, leave.start_date, leave.end_date)
+        if problem:
+            raise LeaveRefused(f"Not approved: that is {problem}. HR can change the limit under Leave types.")
     status = LeaveRequest.Status.APPROVED if approve else LeaveRequest.Status.REJECTED
     return _decide(leave, status, by=by, note=note.strip())
 

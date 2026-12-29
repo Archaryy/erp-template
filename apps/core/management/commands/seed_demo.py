@@ -20,9 +20,10 @@ from apps.accounting.services import add_expense
 from apps.core.clock import company_zone
 from apps.hrd.models import Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
 from apps.hrd.services import move_candidate, publish_payslip
+from apps.marketing.models import Campaign, ContentItem
 from apps.purchasing.models import PurchaseLine, PurchaseOrder, Supplier
 from apps.purchasing.services import place_order, receive_goods
-from apps.sales.models import Customer, Invoice, Order, Product, Quote, QuoteLine
+from apps.sales.models import Customer, Invoice, Lead, Opportunity, Order, Product, Quote, QuoteLine
 from apps.sales.services import cancel_order, create_invoice, create_order, deliver, record_payment, set_expected_date
 from apps.stock.models import StockItem
 from apps.stock.services import count_stock, move_stock, start_counting
@@ -107,6 +108,39 @@ LEAVE = [
     ("DEMO-012", "Unpaid Leave", 40, 10, "rejected", "Extended travel"),
     ("DEMO-015", "Parental Leave", -5, 30, "approved", "New baby"),
     ("DEMO-013", "Sick Leave", 3, 1, "pending", "Dentist"),
+]
+
+# name, channel, status, starts in days from today, length in days, budget
+CAMPAIGNS = [
+    ("Demo: Year-end promotion", "social", "active", -25, 45, 1500),
+    ("Demo: Office fit-out webinar", "event", "completed", -90, 30, 800),
+    ("Demo: Partner newsletter", "email", "planned", 14, 30, 300),
+]
+# title, which campaign (or None), channel, status, publish date in days from today
+CONTENT = [
+    ("Customer story: a bigger office in six weeks", 0, "content", "published", -12),
+    ("Promotion teaser video", 0, "social", "scheduled", 1),
+    ("Five questions before you buy office chairs", 0, "content", "drafting", 3),
+    ("Webinar recording", 1, "content", "published", -58),
+    ("First newsletter", 2, "email", "idea", 14),
+    ("Behind the scenes photo series", None, "social", "idea", 20),
+]
+# first name, last name, company, source, which campaign (or None), status
+LEADS = [
+    ("Sari", "Utami", "Demo Studio Kreatif", "advertising", 0, "new"),
+    ("Joko", "Susilo", "Demo Logistik", "website", 0, "contacted"),
+    ("Mega", "Safira", "Demo Klinik Sehat", "referral", None, "qualified"),
+    ("Rangga", "Putra", "Demo Kopi Group", "event", 1, "converted"),
+    ("Wati", "Halim", "", "cold_call", None, "lost"),
+]
+# title, which customer, stage, value, expected close in days from today, came from the converted lead?, "rep" or "manager"
+DEALS = [
+    ("Furniture for the new branch", 1, "won", 8500, -20, True, "rep"),
+    ("Yearly maintenance", 0, "negotiation", 6200, 10, False, "rep"),
+    ("Meeting room upgrade", 0, "proposal", 4800, 25, False, "manager"),
+    ("Coffee corner", 1, "proposal", 1900, 30, False, "rep"),
+    ("Second warehouse", 2, "qualification", 12000, 60, False, "manager"),
+    ("Reception desk", 2, "lost", 2300, -15, False, "rep"),
 ]
 
 # (department, position, people needed, status, description, candidates)
@@ -212,7 +246,7 @@ class Command(BaseCommand):
         leave_types = {}
         for name, days, paid in LEAVE_TYPES:
             leave_types[name], created = LeaveType.objects.get_or_create(
-                name=name, defaults={"days_per_year": days, "is_paid": paid},
+                name=name, defaults={"days_per_year": days, "is_paid": paid, "over_limit": "block" if name == "Annual Leave" else "warn"},
             )
             note("leave types", created)
 
@@ -275,6 +309,7 @@ class Command(BaseCommand):
         self.seed_payslips(employees, note)
         self.seed_recruitment(positions, note)
         self.seed_billing(employees, note)
+        self.seed_pipeline(employees, note)
         self.seed_stock(employees, note)
         self.seed_purchasing(employees, note)
         self.seed_delivery(employees, note)
@@ -392,6 +427,44 @@ class Command(BaseCommand):
                 for record in model.objects.filter(owner__isnull=True, **lookup):
                     record.owner = rep
                     record.save()
+
+    def seed_pipeline(self, employees, note):
+        """Campaigns, content, leads and deals, so Marketing and the pipeline board have something on them."""
+        today = timezone.localdate()
+        marketer, writer = employees["DEMO-004"].user, employees["DEMO-011"].user
+        sellers = {"rep": employees["DEMO-009"].user, "manager": employees["DEMO-003"].user}
+
+        def add(label, model, person, field="owner", *, defaults, **lookup):
+            record, created = model.objects.get_or_create(**lookup, defaults={**defaults, field: person})
+            note(label, created)
+            if person and getattr(record, field) is None:  # the login was made on a later run
+                setattr(record, field, person)
+                record.save(update_fields=[field])
+            return record
+
+        campaigns = [
+            add("campaigns", Campaign, marketer, name=name, defaults={
+                "channel": channel, "status": status, "budget": budget,
+                "start_date": today + timedelta(days=start), "end_date": today + timedelta(days=start + length),
+            }) for name, channel, status, start, length, budget in CAMPAIGNS
+        ]
+        for title, number, channel, status, days in CONTENT:
+            add("content items", ContentItem, writer, "assignee", title=title, notes=DEMO_REASON + "content", defaults={
+                "campaign": None if number is None else campaigns[number],
+                "channel": channel, "status": status, "publish_date": today + timedelta(days=days),
+            })
+        converted = None
+        for first, last, company, source, number, status in LEADS:
+            lead = add("leads", Lead, sellers["rep"], notes=DEMO_REASON + f"{first} {last}", defaults={
+                "first_name": first, "last_name": last, "company": company, "source": source, "status": status,
+                "campaign": None if number is None else campaigns[number],
+            })
+            converted = lead if status == Lead.Status.CONVERTED else converted
+        for title, number, stage, value, days, from_lead, seller in DEALS:
+            add("deals", Opportunity, sellers[seller], notes=DEMO_REASON + title, defaults={
+                "title": title, "customer": Customer.objects.get(name=CUSTOMERS[number][0]), "stage": stage, "expected_value": value,
+                "expected_close_date": today + timedelta(days=days), "source_lead": converted if from_lead else None,
+            })
 
     def seed_stock(self, employees, note):
         """A few products with some history: fine, low and out of stock."""

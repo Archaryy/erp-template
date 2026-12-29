@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Too much leave:** per leave type, HR chooses what happens when someone asks for more days than they have left. *Warn* (the standard): the person must tick "Send it anyway" and the approver sees it in red. *Block*: it cannot be asked for or approved.
+- "My leave" also shows the days waiting for approval. Leave that runs into a new year now counts for each year separately; before, all of it counted for the first year.
+- **Demo data:** also campaigns, content, leads and deals, so the pipeline and Marketing are no longer empty.
+- **Docs:** screenshots and a design summary in the README, and step-by-step instructions for putting a demo online in `docs/DEPLOYING.md`.
+- Upgrading from 0.9.0: run `migrate` once. Every leave type starts on *Warn*. No new role keys.
+
 ## 0.9.0
 
 - **Public demo mode**, off by default: the login page shows a button per role, no password needed, and every night the data starts fresh with the sample company. Visitors cannot manage users or roles, upload files, change passwords or open the admin site. Set it up with `python make_env.py --demo`, see `docs/DEPLOYING.md`.

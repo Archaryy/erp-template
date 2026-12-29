@@ -81,8 +81,15 @@ class Employee(models.Model):
         return f"{self.employee_number} {self.full_name}"
     
 class LeaveType(models.Model):
+    class OverLimit(models.TextChoices):
+        WARN = "warn", "Warn: they can still ask, the approver sees it"
+        BLOCK = "block", "Block: it cannot be asked for or approved"
+
     name = models.CharField(max_length=100, unique=True)
     days_per_year = models.PositiveSmallIntegerField(default=12)
+    over_limit = models.CharField(
+        "more days than they have left", max_length=10, choices=OverLimit.choices, default=OverLimit.WARN,
+    )
     is_paid = models.BooleanField(default=True)
     is_active = models.BooleanField(default=True)
 

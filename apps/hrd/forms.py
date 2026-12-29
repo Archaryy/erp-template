@@ -12,6 +12,7 @@ from django.utils import timezone
 from apps.core import passwords
 from apps.core.params import whole_number
 
+from . import leave as leave_days
 from .models import (
     Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position,
 )
@@ -188,11 +189,14 @@ class LoginRoleForm(forms.Form):
 class LeaveTypeForm(forms.ModelForm):
     class Meta:
         model = LeaveType
-        fields = ["name", "days_per_year", "is_paid", "is_active"]
+        fields = ["name", "days_per_year", "over_limit", "is_paid", "is_active"]
 
 
 class LeaveRequestForm(forms.ModelForm):
     """The employee is NOT a field: it is set from the logged-in user."""
+
+    # Only on the page after a warning, see clean().
+    send_anyway = forms.BooleanField(required=False, label="Send it anyway")
 
     class Meta:
         model = LeaveRequest
@@ -206,6 +210,8 @@ class LeaveRequestForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.employee = employee
         self.fields["leave_type"].queryset = LeaveType.objects.filter(is_active=True)
+        if not self.is_bound:
+            del self.fields["send_anyway"]
 
     def clean(self):
         cleaned = super().clean()
@@ -223,7 +229,25 @@ class LeaveRequestForm(forms.ModelForm):
                 )
                 if overlapping.exists():
                     raise forms.ValidationError("You already have leave booked in this period.")
+        if not self._check_days_left(cleaned):
+            del self.fields["send_anyway"]  # nothing to confirm, so no box
         return cleaned
+
+    def _check_days_left(self, cleaned):
+        """Requests still waiting count too, or two of them could slip through. True = the "Send it anyway" box is needed."""
+        kind, start, end = (cleaned.get(name) for name in ("leave_type", "start_date", "end_date"))
+        if not (kind and start and end) or end < start:
+            return False
+        others = leave_days.booked(self.employee, kind, leave_days.WAITING, leave_days.APPROVED)
+        problem = leave_days.too_much(kind, others, start, end)
+        if problem is None:
+            return False
+        if kind.over_limit == LeaveType.OverLimit.BLOCK:
+            self.add_error(None, f"That is {problem} (requests still waiting count too). Choose fewer days or ask HR.")
+            return False
+        if not cleaned.get("send_anyway"):
+            self.add_error("send_anyway", f"That is {problem} (requests still waiting count too). Tick the box to ask anyway.")
+        return True
 
 
 class AttendanceCorrectionForm(forms.Form):

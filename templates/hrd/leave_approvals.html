@@ -22,7 +22,7 @@
       <td class="p-3 font-medium">{{ r.employee.full_name }}</td>
       <td class="p-3">{{ r.leave_type.name }}</td>
       <td class="p-3 whitespace-nowrap">{{ r.start_date }} &rarr; {{ r.end_date }}</td>
-      <td class="p-3">{{ r.days }}</td>
+      <td class="p-3">{{ r.days }}{% if r.too_much %}<div class="text-red-600">More than allowed: {{ r.too_much }}</div>{% endif %}</td>
       <td class="p-3">{{ r.reason|default:"-" }}</td>
       <td class="p-3">
         <form method="post" action="{% url 'hrd:leave_review' r.pk %}" class="flex gap-2 items-center">

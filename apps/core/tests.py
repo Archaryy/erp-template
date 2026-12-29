@@ -387,6 +387,24 @@ class SeedDemoTests(TestCase):
         rep = User.objects.get(username="rina.wulandari")
         self.assertEqual(Invoice.objects.filter(owner=rep).count(), 3)
 
+    @override_settings(DEBUG=True)
+    def test_every_board_and_campaign_page_has_something_on_it(self):
+        from apps.marketing.models import Campaign, ContentItem
+        from apps.marketing.results import campaign_results
+        from apps.sales.models import Lead, Opportunity
+        models = (Campaign, ContentItem, Lead, Opportunity)
+        run_seed_demo()
+        counts = [model.objects.count() for model in models]
+        self.assertEqual(set(Opportunity.objects.order_by().values_list("stage", flat=True)), set(Opportunity.Stage.values))
+        self.assertEqual(set(Lead.objects.order_by().values_list("status", flat=True)), set(Lead.Status.values))
+        run_seed_demo("--with-logins")  # logins made later take over the records nobody owns
+        self.assertEqual([model.objects.count() for model in models], counts)
+        self.assertFalse(Campaign.objects.filter(owner=None).exists() or ContentItem.objects.filter(assignee=None).exists())
+        self.assertFalse(Lead.objects.filter(owner=None).exists() or Opportunity.objects.filter(owner=None).exists())
+        self.assertEqual(Opportunity.objects.filter(owner__username="rina.wulandari").count(), 4)
+        won = campaign_results(Campaign.objects.get(name="Demo: Office fit-out webinar"))
+        self.assertEqual((won["leads"], won["deals_won"]), (1, 1))
+
     def test_creates_a_complete_sample_company(self):
         run_seed_demo()
         self.assertEqual(Department.objects.count(), 6)

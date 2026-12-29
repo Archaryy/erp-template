@@ -18,6 +18,7 @@ from .forms import (
     JobOpeningForm, LeaveTypeForm, LoginRoleForm, PayslipForm, PositionForm,
 )
 from .models import Attendance, Candidate, Department, Employee, JobOpening, LeaveRequest, LeaveType, Payslip, Position
+from .leave import balances, mark_too_much
 from .attendance import day_rows, hours_of, month_bounds, month_rows, month_summary, parse_day, parse_month
 from .rules import can_cancel_approved, can_review, can_see_payslip, leave_approvers
 from .services import (
@@ -320,16 +321,7 @@ def my_leave(request):
         ),
     }
     if employee:
-        used = {}
-        approved = employee.leave_requests.filter(
-            status=LeaveRequest.Status.APPROVED, start_date__year=timezone.localdate().year
-        )
-        for leave in approved:
-            used[leave.leave_type_id] = used.get(leave.leave_type_id, 0) + leave.days
-        context["balances"] = [
-            {"type": t, "used": used.get(t.pk, 0), "left": t.days_per_year - used.get(t.pk, 0)}
-            for t in LeaveType.objects.filter(is_active=True)
-        ]
+        context["balances"] = balances(employee, LeaveType.objects.filter(is_active=True), timezone.localdate().year)
         context["leave_requests"] = employee.leave_requests.select_related("leave_type")
     return render(request, "hrd/my_leave.html", context)
 
@@ -340,11 +332,14 @@ def leave_create(request):
     if employee is None:
         messages.error(request, "Your login is not linked to an employee record. Ask HR.")
         return redirect("hrd:my_leave")
-    form = LeaveRequestForm(request.POST or None, employee=employee)
-    if request.method == "POST" and form.is_valid():
-        leave = form.save(commit=False)
-        leave.employee = employee
-        with transaction.atomic():
+    with transaction.atomic():
+        if request.method == "POST":
+            Employee.objects.select_for_update().get(pk=employee.pk)  # a double click: the second request waits and counts the first
+        form = LeaveRequestForm(request.POST or None, employee=employee)
+        sent = request.method == "POST" and form.is_valid()
+        if sent:
+            leave = form.save(commit=False)
+            leave.employee = employee
             leave.save()
             text = (
                 f"{employee.full_name} requested {leave.leave_type.name} from {leave.start_date:%d %b %Y} "
@@ -352,6 +347,7 @@ def leave_create(request):
             )
             for approver in leave_approvers(leave):
                 notify(approver, text, reverse("hrd:leave_approvals"))
+    if sent:
         messages.success(request, "Leave request sent.")
         return redirect("hrd:my_leave")
     return render(request, "hrd/form.html", {
@@ -381,7 +377,7 @@ def leave_approvals(request):
         pending = pending.exclude(employee__user=request.user)
     if not request.user.has_perm("hrd.approve_leaverequest"):
         pending = pending.filter(employee__manager__user=request.user)
-    return render(request, "hrd/leave_approvals.html", {"pending": pending})
+    return render(request, "hrd/leave_approvals.html", {"pending": mark_too_much(pending)})
 
 @login_required
 @require_POST

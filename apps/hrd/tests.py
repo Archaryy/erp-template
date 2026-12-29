@@ -492,6 +492,8 @@ class ManagerDropdownTests(HrdTestCase):
 
 from io import StringIO  # noqa: E402
 
+from django.core.management import call_command  # noqa: E402
+
 from django.test import override_settings  # noqa: E402
 from django.utils import timezone  # noqa: E402
 
@@ -1948,3 +1950,127 @@ class PayslipPrivacyTests(LoginTestCase):
             with self.subTest(bad=bad), self.assertRaises(IntegrityError), transaction.atomic():
                 Payslip.objects.create(**{**good, **bad})
         Payslip.objects.create(**good)
+
+
+class TooMuchLeaveTests(HrdTestCase):
+    """HR decides per leave type: warn or block when someone asks for more days than they have left."""
+
+    make_employee = LeaveTests.make_employee
+
+    def setUp(self):
+        LeaveTests.setUp(self)
+        self.leave_type.days_per_year = 10
+        self.leave_type.save()
+        self.client.force_login(self.ann_user)
+
+    def rule(self, value):
+        LeaveType.objects.update(over_limit=value)
+
+    def book(self, start, end, status="approved", **extra):
+        return LeaveRequest.objects.create(**{
+            "employee": self.ann, "leave_type": self.leave_type, "start_date": start, "end_date": end, "status": status, **extra,
+        })
+
+    def ask(self, start, end, **extra):
+        data = {"leave_type": self.leave_type.pk, "start_date": start, "end_date": end, "reason": "", **extra}
+        return self.client.post(reverse("hrd:leave_create"), data)
+
+    def approve(self, leave):
+        client = self.client_class()
+        client.force_login(self.mgr_user)
+        response = client.post(reverse("hrd:leave_review", args=[leave.pk]), {"action": "approve"}, follow=True)
+        leave.refresh_from_db()
+        return response
+
+    def test_a_new_leave_type_warns(self):
+        self.assertEqual(self.leave_type.over_limit, "warn")
+
+    def test_exactly_what_is_left_is_fine(self):
+        self.book(date(2026, 3, 1), date(2026, 3, 6))
+        for value in ("warn", "block"):
+            with self.subTest(rule=value):
+                self.rule(value)
+                self.assertEqual(self.ask("2026-05-01", "2026-05-04").status_code, 302)  # 6 + 4 = 10
+                LeaveRequest.objects.filter(status="pending").delete()
+
+    def test_warning_needs_a_tick_and_then_goes_through(self):
+        self.assertNotContains(self.client.get(reverse("hrd:leave_create")), "Send it anyway")
+        page = self.ask("2026-05-01", "2026-05-11")
+        self.assertContains(page, "That is 11 days of Annual in 2026, with 10 left")
+        self.assertContains(page, 'name="send_anyway"')
+        self.assertFalse(LeaveRequest.objects.exists())
+        self.assertEqual(self.ask("2026-05-01", "2026-05-11", send_anyway="on").status_code, 302)
+        self.assertEqual(self.approve(LeaveRequest.objects.get()).status_code, 200)
+        self.assertEqual(LeaveRequest.objects.get().status, "approved")
+
+    def test_another_mistake_does_not_bring_up_the_box(self):
+        self.assertNotContains(self.ask("2026-05-04", "2026-05-01"), "Send it anyway")
+
+    def test_block_cannot_be_ticked_away(self):
+        self.rule("block")
+        page = self.ask("2026-05-01", "2026-05-11", send_anyway="on")
+        self.assertContains(page, "Choose fewer days or ask HR.")
+        self.assertNotContains(page, 'name="send_anyway"')
+        self.assertFalse(LeaveRequest.objects.exists())
+
+    def test_waiting_requests_count_but_refused_and_other_leave_does_not(self):
+        self.rule("block")
+        sick = LeaveType.objects.create(name="Sick", days_per_year=10)
+        for status in ("rejected", "cancelled"):
+            self.book(date(2026, 1, 1), date(2026, 1, 9), status)
+        self.book(date(2026, 2, 1), date(2026, 2, 9), leave_type=sick)
+        self.book(date(2026, 2, 1), date(2026, 2, 9), employee=self.mgr)
+        self.assertEqual(self.ask("2026-05-01", "2026-05-06").status_code, 302)
+        self.assertContains(self.ask("2026-06-01", "2026-06-05"), "5 days of Annual in 2026, with 4 left")
+
+    def test_new_year_starts_with_a_full_allowance(self):
+        self.rule("block")
+        self.book(date(2026, 3, 1), date(2026, 3, 8))
+        self.assertContains(self.ask("2026-12-30", "2027-01-11"), "11 days of Annual in 2027, with 10 left")
+        self.assertEqual(self.ask("2026-12-30", "2027-01-10").status_code, 302)  # 2 days in 2026, 10 in 2027
+        self.assertContains(self.ask("2027-02-01", "2027-02-01"), "1 day of Annual in 2027, with 0 left")
+
+    def test_blocked_leave_cannot_be_approved_either(self):
+        # Both were asked for while the type only warned.
+        first = self.book(date(2026, 5, 1), date(2026, 5, 6), "pending")
+        second = self.book(date(2026, 6, 1), date(2026, 6, 6), "pending")
+        self.rule("block")
+        self.approve(first)
+        self.assertEqual(first.status, "approved")
+        self.assertContains(self.approve(second), "Not approved: that is 6 days of Annual in 2026, with 4 left")
+        self.assertEqual(second.status, "pending")
+        client = self.client_class()
+        client.force_login(self.mgr_user)
+        client.post(reverse("hrd:leave_review", args=[second.pk]), {"action": "reject"})
+        second.refresh_from_db()
+        self.assertEqual(second.status, "rejected")
+
+    def test_the_approver_sees_who_goes_over(self):
+        self.book(date(2026, 3, 1), date(2026, 3, 6))
+        self.book(date(2026, 5, 1), date(2026, 5, 4), "pending")
+        self.client.force_login(self.mgr_user)
+        self.assertNotContains(self.client.get(reverse("hrd:leave_approvals")), "More than allowed")
+        self.book(date(2026, 6, 1), date(2026, 6, 5), "pending")
+        self.assertContains(self.client.get(reverse("hrd:leave_approvals")), "More than allowed: 5 days of Annual in 2026, with 4 left", count=1)
+
+    def test_my_leave_counts_per_year_and_shows_what_waits(self):
+        year = timezone.localdate().year
+        self.book(date(year - 1, 12, 30), date(year, 1, 3))
+        self.book(date(year, 12, 31), date(year + 1, 1, 5), "pending")
+        page = self.client.get(reverse("hrd:my_leave"))
+        row = page.context["balances"][0]
+        self.assertEqual((row["used"], row["waiting"], row["left"]), (3, 1, 7))
+        self.assertContains(page, "3 used this year, 1 waiting for approval")
+
+    def test_hr_sets_it_and_others_cannot(self):
+        url = reverse("hrd:leavetype_edit", args=[self.leave_type.pk])
+        data = {"name": "Annual", "days_per_year": 10, "over_limit": "block", "is_paid": "on", "is_active": "on"}
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        call_command("seed_roles", stdout=StringIO())
+        hr = User.objects.create_user("hrm", password="x")
+        hr.groups.add(Group.objects.get(name="HR Manager"))
+        self.client.force_login(hr)
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.leave_type.refresh_from_db()
+        self.assertEqual(self.leave_type.over_limit, "block")
+        self.assertContains(self.client.get(reverse("hrd:leavetype_list")), "Blocked")
