@@ -23,7 +23,7 @@
       {% endfor %}
     </tbody>
   </table></div>
-  {% if can_change %}
+  {% if can_change and not demo %}
   <form method="post" enctype="multipart/form-data" action="{% url 'core:attachment_add' content_type_id record.pk %}" class="mt-3 flex flex-wrap items-center gap-3">
     <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
     <input type="file" name="file" aria-label="File to attach" class="text-sm">

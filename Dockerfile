@@ -22,4 +22,4 @@ EXPOSE 8000
 
 # Every start brings the database and the roles up to date. seed_roles keeps what admins changed.
 # One process with threads: the hourly limit of the public enquiry form is counted per process.
-CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py seed_roles && exec gunicorn config.wsgi --bind 0.0.0.0:8000 --workers 1 --threads 8 --access-logfile -"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py seed_roles && if [ \"$DJANGO_DEMO\" = 1 ]; then python manage.py reset_demo --first-time; fi && exec gunicorn config.wsgi --bind 0.0.0.0:8000 --workers 1 --threads 8 --access-logfile -"]

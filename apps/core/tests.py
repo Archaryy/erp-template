@@ -498,13 +498,13 @@ class SeedDemoTests(TestCase):
     def test_logins_work_and_are_not_duplicated(self):
         output = run_seed_demo("--with-logins")
         self.assertIn("demo-pass-123", output)
-        self.assertEqual(User.objects.count(), 10)
+        self.assertEqual(User.objects.count(), 11)
         self.assertTrue(self.client.login(username="siti.rahma", password="demo-pass-123"))
         self.assertEqual(self.client.get(reverse("hrd:employee_list")).status_code, 200)
         hr_manager = User.objects.get(username="siti.rahma")
         self.assertEqual(hr_manager.employee.employee_number, "DEMO-002")
         run_seed_demo("--with-logins")
-        self.assertEqual(User.objects.count(), 10)
+        self.assertEqual(User.objects.count(), 11)
 
 
 # ---------------------------------------------------------------------------
@@ -2226,6 +2226,13 @@ class ServerSettingsTests(TestCase):
             result = subprocess.run([sys.executable, "-c", code], env={**os.environ, **self.GOOD, **extra}, cwd=django_settings.BASE_DIR, capture_output=True, text=True)
             self.assertEqual(result.stdout.strip(), expected)
 
+    def test_a_demo_has_a_file_of_its_own(self):
+        code = "import config.settings as s; print(s.DATABASES['default']['NAME'].name)"
+        clean = {k: v for k, v in os.environ.items() if not k.startswith("DJANGO_") and k != "DATABASE_URL"}
+        for extra, expected in (({}, "db.sqlite3"), ({"DJANGO_DEMO": "1"}, "demo.sqlite3")):
+            result = subprocess.run([sys.executable, "-c", code], env={**clean, **extra}, cwd=django_settings.BASE_DIR, capture_output=True, text=True)
+            self.assertEqual(result.stdout.strip(), expected)
+
     def test_your_own_computer_needs_no_settings(self):
         local = json.loads(self.load().stdout)
         self.assertTrue(local["DEBUG"])
@@ -2248,7 +2255,9 @@ class MakeEnvTests(TestCase):
         for name in ("DJANGO_SECRET_KEY", "POSTGRES_PASSWORD"):
             self.assertNotEqual(one[name], two[name])
         self.assertGreaterEqual(len(one["DJANGO_SECRET_KEY"]), 50)
-        self.assertEqual((one["DJANGO_HTTPS"], "COMPOSE_PROFILES" in one), ("0", False))
+        self.assertEqual((one["DJANGO_HTTPS"], "COMPOSE_PROFILES" in one, "DJANGO_DEMO" in one), ("0", False, False))
+        both = self.write("erp.example.com", "--demo")
+        self.assertEqual((both["DJANGO_DEMO"], both["COMPOSE_PROFILES"], both["DOMAIN"]), ("1", "https,demo", "erp.example.com"))
 
     def test_with_a_domain_it_is_https_behind_the_proxy(self):
         env = self.write("ERP.example.com")
@@ -2321,3 +2330,163 @@ class TwoPeopleAtOnceTests(TransactionTestCase):
         self.check("hrd:payslip_edit", Payslip.objects.create(employee=ann, month=date(2026, 11, 1), base_salary=1000), "status", "published")
         candidate = Candidate.objects.create(opening=JobOpening.objects.create(position=position), first_name="Bo", last_name="Li", email="bo@example.com")
         self.check("hrd:candidate_edit", candidate, "stage", "interview")
+
+
+from zoneinfo import ZoneInfo  # noqa: E402
+
+from apps.accounting.models import ExpenseCategory  # noqa: E402
+
+from . import demo  # noqa: E402
+from .management.commands.reset_demo import seconds_until_night  # noqa: E402
+
+
+class DemoSafetyTests(TestCase):
+    """The reset deletes everything, so it must never run on a database with real data."""
+
+    def setUp(self):
+        self.real = User.objects.create_superuser("owner", password="x")
+        Customer.objects.create(name="Real customer")
+
+    def assertNothingLost(self):
+        self.assertTrue(User.objects.filter(pk=self.real.pk).exists())
+        self.assertTrue(Customer.objects.filter(name="Real customer").exists())
+        self.assertFalse(CompanyProfile.load().is_demo)
+
+    def test_real_data_is_refused_with_the_switch_on_or_off(self):
+        for switch, words in ((False, "DJANGO_DEMO is not 1"), (True, "not a demo, so nothing was deleted")):
+            with self.subTest(switch=switch), override_settings(DEMO=switch):
+                with self.assertRaisesMessage(CommandError, words):
+                    call_command("reset_demo", stdout=StringIO())
+                self.assertNothingLost()
+
+    def test_a_marked_database_is_safe_while_the_switch_is_off(self):
+        CompanyProfile.objects.update_or_create(pk=1, defaults={"is_demo": True})
+        with self.assertRaises(CommandError):
+            call_command("reset_demo", stdout=StringIO())
+        self.assertTrue(User.objects.filter(pk=self.real.pk).exists())
+
+    def test_the_first_start_leaves_data_alone(self):
+        with override_settings(DEMO=True):
+            out = StringIO()
+            call_command("reset_demo", "--first-time", stdout=out)
+        self.assertIn("There is data already", out.getvalue())
+        self.assertNothingLost()
+
+    def test_one_record_or_one_login_is_enough_to_count_as_real(self):
+        User.objects.all().delete()
+        self.assertFalse(demo.is_empty())
+        Customer.objects.all().delete()
+        self.assertTrue(demo.is_empty())  # the first expense categories don't count
+        User.objects.create_user("someone")
+        self.assertFalse(demo.is_empty())
+
+    def test_with_only_the_switch_on_a_real_company_works_as_always(self):
+        with override_settings(DEMO=True):
+            page = self.client.get(reverse("login"))
+            self.assertContains(page, 'name="password"')
+            self.assertNotContains(page, "Look around")
+            Group.objects.get_or_create(name="HR Manager")
+            User.objects.create_user("siti.rahma")  # even when a real employee has the name of a demo person
+            for name in ("owner", "siti.rahma"):
+                self.assertEqual(self.client.post(reverse("core:demo_login"), {"username": name}).status_code, 404)
+            self.client.force_login(self.real)
+            self.assertEqual(self.client.get(reverse("password_change")).status_code, 200)
+            self.assertNotContains(self.client.get(reverse("core:dashboard")), "starts fresh every night")
+
+    def test_there_is_no_demo_login_without_the_switch(self):
+        CompanyProfile.objects.update_or_create(pk=1, defaults={"is_demo": True})
+        User.objects.create_user("siti.rahma")
+        Group.objects.get_or_create(name="HR Manager")
+        self.assertEqual(self.client.post(reverse("core:demo_login"), {"username": "siti.rahma"}).status_code, 404)
+
+    def test_the_next_night(self):
+        zone = ZoneInfo("Asia/Jakarta")
+        for hour, minute, expected in ((2, 30, 1800), (3, 0, 24 * 3600), (15, 0, 12 * 3600)):
+            self.assertEqual(seconds_until_night(datetime(2026, 12, 28, hour, minute, tzinfo=zone)), expected)
+        # The night the clock goes forward in Amsterdam is an hour shorter.
+        self.assertEqual(seconds_until_night(datetime(2026, 3, 28, 4, 0, tzinfo=ZoneInfo("Europe/Amsterdam"))), 22 * 3600)
+
+    def test_every_button_has_a_role_and_a_description(self):
+        self.assertEqual({v["role"] for v in demo.visitors()}, set(demo.ABOUT))
+        self.assertLessEqual(set(demo.ABOUT), set(ROLES) - {"Super Admin"})
+
+
+@override_settings(DEMO=True)
+class DemoTests(TransactionTestCase):
+    """Not a TestCase: emptying tables needs a real transaction of its own."""
+
+    def setUp(self):
+        User.objects.all().delete()
+        call_command("reset_demo", "--first-time", stdout=StringIO())
+
+    def enter(self, username):
+        # Like a browser sends a normal form. (The test client's own default is the upload format, which a demo refuses.)
+        return self.client.post(reverse("core:demo_login"), f"username={username}", content_type="application/x-www-form-urlencoded")
+
+    def test_a_visit(self):
+        page = self.client.get(reverse("login"))
+        for visitor in demo.visitors():
+            self.assertContains(page, visitor["role"])
+        self.assertNotContains(page, 'name="password"')
+        for visitor in demo.visitors():
+            with self.subTest(role=visitor["role"]):
+                self.assertRedirects(self.enter(visitor["username"]), reverse("core:dashboard"))
+                home = self.client.get(reverse("core:dashboard"))
+                self.assertContains(home, visitor["username"])
+                self.assertContains(home, "starts fresh every night")
+                self.assertTrue(home.context["cards"])
+                self.assertEqual(self.client.get(reverse("core:user_list")).status_code, 403)
+        User.objects.create_user("stranger")
+        for wrong in ("", "nobody", "stranger", "andi.pratama"):  # andi works there, but has no login
+            self.assertEqual(self.enter(wrong).status_code, 404)
+
+        # Nobody can manage logins or roles, and no login has a password to guess.
+        self.assertFalse(Permission.objects.filter(codename__in=("manage_users", "create_employee_login"), group__isnull=False).exists())
+        self.assertFalse(User.objects.filter(is_superuser=True).exists())
+        self.assertFalse(any(user.has_usable_password() for user in User.objects.all()))
+
+        # Closed doors.
+        self.enter("siti.rahma")
+        before = Employee.objects.count()
+        csv = "x".encode()
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        for response in (
+            self.client.post(reverse("core:csv_import", args=["employees"]), {"file": SimpleUploadedFile("a.csv", csv)}),
+            self.client.get(reverse("password_change")), self.client.get(reverse("password_reset")), self.client.get("/admin/login/"),
+        ):
+            self.assertRedirects(response, reverse("core:dashboard"))
+        self.assertEqual(Employee.objects.count(), before)
+        self.assertNotContains(self.client.get(reverse("hrd:employee_detail", args=[Employee.objects.first().pk])), 'type="file"')
+
+        # What a visitor breaks is right again for the next one.
+        rina = User.objects.get(username="rina.wulandari")
+        User.objects.filter(pk=rina.pk).update(is_active=False)
+        rina.groups.set([Group.objects.get(name="Employee")])
+        self.enter("rina.wulandari")
+        self.assertEqual(self.client.get(reverse("sales:customer_list")).status_code, 200)
+
+    def test_a_night(self):
+        Customer.objects.create(name="Left by a visitor")
+        Customer.objects.filter(name="Demo Kopi Group").update(name="Changed")
+        self.enter("agus.wijaya")
+        roles.create_role("Left behind")
+        call_command("reset_demo", stdout=StringIO())
+        self.assertFalse(Customer.objects.filter(name__in=("Left by a visitor", "Changed")).exists())
+        self.assertTrue(Customer.objects.filter(name="Demo Kopi Group").exists())
+        self.assertFalse(Group.objects.filter(name="Left behind").exists())
+        self.assertTrue(CompanyProfile.load().is_demo)
+        self.assertTrue(ExpenseCategory.objects.filter(name="Travel").exists())
+        self.assertRedirects(self.client.get(reverse("core:dashboard")), f"{reverse('login')}?next=/")  # everyone starts at the buttons
+        # A restart of the server does not reset it again.
+        Customer.objects.create(name="Today")
+        call_command("reset_demo", "--first-time", stdout=StringIO())
+        self.assertTrue(Customer.objects.filter(name="Today").exists())
+
+    def test_when_something_fails_the_old_demo_stays(self):
+        people = User.objects.count()
+        with mock.patch("apps.core.demo.call_command", side_effect=RuntimeError("no luck")):
+            with self.assertRaises(RuntimeError):
+                demo.start_fresh()
+        self.assertEqual(User.objects.count(), people)
+        self.assertTrue(CompanyProfile.load().is_demo)

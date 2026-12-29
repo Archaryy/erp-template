@@ -85,6 +85,7 @@ PEOPLE = [
 
 # employee number -> login role (only used with --with-logins)
 LOGINS = {
+    "DEMO-001": "Company Admin",
     "DEMO-002": "HR Manager",
     "DEMO-007": "HR Staff",
     "DEMO-003": "Sales Manager",
@@ -187,7 +188,8 @@ class Command(BaseCommand):
             self.seed(options)
 
     def seed(self, options):
-        if options["with_logins"] and not settings.DEBUG:
+        # A public demo is fine: there these logins get no password at all (see apps/core/demo.py).
+        if options["with_logins"] and not settings.DEBUG and not settings.DEMO:
             raise CommandError("--with-logins creates accounts with a well-known password, so it only runs with DEBUG on.")
 
         counts = {}
@@ -246,7 +248,7 @@ class Command(BaseCommand):
             note("leave requests", created)
 
         if options["with_logins"]:
-            call_command("seed_roles", verbosity=0)  # the login roles must exist first
+            call_command("seed_roles", verbosity=0, stdout=self.stdout)  # the login roles must exist first
             logins = []
             for number, role in LOGINS.items():
                 employee = employees[number]
@@ -258,7 +260,10 @@ class Command(BaseCommand):
                     defaults={"email": employee.email, "first_name": employee.first_name, "last_name": employee.last_name},
                 )
                 if created:
-                    user.set_password(DEMO_PASSWORD)
+                    if settings.DEMO:
+                        user.set_unusable_password()
+                    else:
+                        user.set_password(DEMO_PASSWORD)
                     user.save()
                     user.groups.add(Group.objects.get(name=role))
                     employee.user = user
@@ -280,7 +285,7 @@ class Command(BaseCommand):
         if not any(counts.values()):
             self.stdout.write("Nothing new: the demo data is already there.")
         if options["with_logins"] and counts.get("logins"):
-            self.stdout.write(f"\nDemo logins (password for all: {DEMO_PASSWORD}):")
+            self.stdout.write("\nDemo logins" + (" (no password, use the buttons on the login page):" if settings.DEMO else f" (password for all: {DEMO_PASSWORD}):"))
             for username, role in logins:
                 self.stdout.write(f"  {username:22} {role}")
 

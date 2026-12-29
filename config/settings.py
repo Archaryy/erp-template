@@ -34,6 +34,10 @@ if not DEBUG:
     if not ALLOWED_HOSTS:
         raise ImproperlyConfigured("Set DJANGO_ALLOWED_HOSTS to the address of this server, e.g. erp.example.com.")
 
+# A public demo: visitors pick a role on the login page, and every night the data starts fresh (docs/DEPLOYING.md).
+# This switch alone does nothing to a real database: only one that was empty can become a demo (apps/core/demo.py).
+DEMO = os.environ.get("DJANGO_DEMO", "0") == "1"
+
 # Only behind a reverse proxy that sets X-Forwarded-Proto and X-Forwarded-For itself (Caddy in compose.yaml does).
 # Without such a proxy, anyone could send these headers and lie about who they are.
 BEHIND_PROXY = os.environ.get("DJANGO_BEHIND_PROXY", "0") == "1"
@@ -79,6 +83,7 @@ MIDDLEWARE = [
     'apps.core.modules.ModuleSwitchMiddleware',  # pages of a switched-off module are 404
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'apps.core.demo.DemoMiddleware',  # what visitors of a public demo cannot do
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -109,7 +114,7 @@ WSGI_APPLICATION = 'config.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': BASE_DIR / ('demo.sqlite3' if DEMO else 'db.sqlite3'),  # a demo never touches your own data
     }
 }
 

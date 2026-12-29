@@ -1,6 +1,7 @@
 import os
 
 from django.contrib import messages
+from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.models import Group, User
 from django.core.exceptions import PermissionDenied
@@ -10,7 +11,7 @@ from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from .forms import CompanyProfileForm, ExtraAccessForm, RoleCreateForm, RoleNameForm, UserCreateForm, UserEditForm
-from . import access, attachments, branding, modules, passwords, role_keys, roles
+from . import access, attachments, branding, demo, modules, passwords, role_keys, roles
 from .models import Attachment, AuditLog, CompanyProfile, ExtraAccess
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -186,6 +187,18 @@ def dashboard(request):
             "overdue": to_pay.filter(due_date__lt=timezone.localdate()).count(),
         }
     return render(request, "core/dashboard.html", context)
+
+@require_POST
+def demo_login(request):
+    """A button on the login page of a public demo. Everywhere else this page does not exist."""
+    if not demo.is_on():
+        raise Http404
+    user = demo.user_for(request.POST.get("username", ""))
+    if user is None:
+        raise Http404
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    return redirect("core:dashboard")
+
 
 @login_required
 def start(request):

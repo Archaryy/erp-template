@@ -1,6 +1,7 @@
 from django import template
 
 from apps.core import attachments as rules
+from apps.core import demo
 
 register = template.Library()
 
@@ -12,6 +13,7 @@ def attachments(context, record):
     visible = rules.can_view(user, record)
     return {
         "visible": visible,
+        "demo": demo.is_on(),  # no uploads there
         "items": list(rules.attachments_of(record)) if visible else [],
         "can_change": visible and rules.can_change(user, record),
         "record": record,

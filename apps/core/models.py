@@ -89,6 +89,10 @@ class CompanyProfile(models.Model):
     setup_done = models.BooleanField(
         default=False, help_text="Set when an admin finishes the setup wizard. Until then, admins land on it after logging in.",
     )
+    is_demo = models.BooleanField(
+        default=False, editable=False,
+        help_text="This whole database is a public demo and is wiped every night. Only reset_demo sets it, and only on an empty database.",
+    )
     modules_off = models.JSONField(default=list, blank=True, help_text="Keys of switched-off modules, e.g. [\"marketing\"].")
     brand_colour = models.CharField(
         max_length=7, blank=True, validators=[branding.validate_brand_colour],

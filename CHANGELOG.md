@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Public demo mode**, off by default: the login page shows a button per role, no password needed, and every night the data starts fresh with the sample company. Visitors cannot manage users or roles, upload files, change passwords or open the admin site. Set it up with `python make_env.py --demo`, see `docs/DEPLOYING.md`.
+- **It cannot wipe real data:** only a database that was empty can become a demo, and on your own computer the demo uses its own file, `demo.sqlite3`.
+- **Demo data:** `seed_demo --with-logins` also adds a Company Admin, `budi.santoso`.
+- Upgrading from 0.8.0: run `migrate` once. No new role keys.
+
 ## 0.8.0
 
 - **Ready for a server:** `python make_env.py` and `docker compose up -d --build` start the whole system with PostgreSQL. With a domain, HTTPS is set up too. See `docs/DEPLOYING.md` for updates and backups. On your own computer nothing changes: SQLite and `runserver`, no new packages.

@@ -9,8 +9,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -33,8 +33,8 @@ jobs:
     env:
       DATABASE_URL: postgres://erp:erp@localhost:5432/erp
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -45,10 +45,14 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 make_env.py
       - run: docker compose up -d --build --wait --wait-timeout 180
       - run: docker compose exec -T -e DJANGO_HTTPS=1 -e DJANGO_EMAIL_HOST=mail.example.com web python manage.py check --deploy
       - run: curl --fail --silent --show-error http://localhost:8000/accounts/login/ | grep -q csrfmiddlewaretoken
+      # The same again as a public demo: the login page shows the roles, and a reset works.
+      - run: docker compose down -v && rm .env && python3 make_env.py --demo && docker compose up -d --build --wait --wait-timeout 180
+      - run: curl --fail --silent --show-error http://localhost:8000/accounts/login/ | grep -q "Look around in Demo Company"
+      - run: docker compose exec -T demo-reset python manage.py reset_demo
       - if: failure()
         run: docker compose logs

@@ -33,6 +33,30 @@ Caddy gets the HTTPS certificate by itself and renews it. Make the superuser rig
 
 When HTTPS has worked well for some days, add `DJANGO_HSTS_SECONDS=31536000` to `.env`: browsers then refuse plain HTTP for a year.
 
+## A public demo
+
+For a portfolio: visitors pick a role on the login page, without a password. **Everything is deleted every night at 3 o'clock** (company time) and starts again with the sample company.
+
+```bash
+python3 make_env.py demo.example.com --demo
+docker compose up -d --build
+```
+
+Use a separate server or folder for it, never the one of a real company. As a safety net, the reset refuses to run on a database that already had data when the demo was switched on.
+
+In a demo nobody can manage users or roles, upload files, or open the admin site. Visitors can see what other visitors typed until the next night. To start fresh right now: `docker compose exec web python manage.py reset_demo`.
+
+Without Docker, on your own computer (it uses its own file, `demo.sqlite3`):
+
+```powershell
+$env:DJANGO_DEMO = "1"
+python manage.py migrate
+python manage.py reset_demo
+python manage.py runserver
+```
+
+Close that PowerShell window afterwards, or run `Remove-Item Env:DJANGO_DEMO`, to go back to your normal data.
+
 ## Update
 
 Make a backup first (below), then:

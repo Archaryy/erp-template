@@ -28,7 +28,7 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 ```
 
 `--with-logins` refuses to run when `DJANGO_DEBUG=0`. Demo logins use the password `demo-pass-123`:
-`siti.rahma` (HR Manager), `dewi.lestari` (HR Staff), `agus.wijaya` (Sales Manager), `rina.wulandari` (Sales Rep), `maya.putri` (Marketing Manager), `citra.anggraini` (Marketing Staff), `rudi.hartono` (Finance).
+`budi.santoso` (Company Admin), `siti.rahma` (HR Manager), `dewi.lestari` (HR Staff), `agus.wijaya` (Sales Manager), `rina.wulandari` (Sales Rep), `maya.putri` (Marketing Manager), `citra.anggraini` (Marketing Staff), `rudi.hartono` (Finance).
 
 ## What's inside
 
@@ -99,7 +99,7 @@ python make_env.py              # writes .env with fresh secrets
 docker compose up -d --build    # PostgreSQL + the app on http://localhost:8000
 ```
 
-With a domain (`python make_env.py erp.example.com`) it also sets up HTTPS. Updates, backups and settings: [docs/DEPLOYING.md](docs/DEPLOYING.md).
+With a domain (`python make_env.py erp.example.com`) it also sets up HTTPS. With `--demo` it is a public demo: visitors pick a role without a password, and the data starts fresh every night. Updates, backups and settings: [docs/DEPLOYING.md](docs/DEPLOYING.md).
 
 ## Configuration
 
@@ -113,6 +113,7 @@ Settings come from environment variables; the defaults are for local development
 | `DJANGO_TIME_ZONE` | Timezone a new install starts with, e.g. `Asia/Jakarta` (default `UTC`). After that, the one in Company settings counts. |
 | `DATABASE_URL` | PostgreSQL address. Without it: SQLite |
 | `DJANGO_HTTPS`, `DJANGO_BEHIND_PROXY`, `DJANGO_HSTS_SECONDS` | HTTPS on a server, see `.env.example` |
+| `DJANGO_DEMO` | `1` = public demo. All data is wiped every night; refuses on a database with real data |
 | `DJANGO_EMAIL_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_FROM` | Mail server for password resets |
 | `DJANGO_MEDIA_ROOT` | Folder for uploaded attachments and the company logo (default `media/` in the project). Back it up with the database. |
 

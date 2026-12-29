@@ -7,6 +7,7 @@ app_name = "core"
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("start/", views.start, name="start"),
+    path("demo/login/", views.demo_login, name="demo_login"),
     path("setup/", views.setup, name="setup"),
     path("settings/", views.company_settings, name="company_settings"),
     path("branding/logo/<path:name>", views.company_logo, name="company_logo"),

@@ -23,7 +23,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    environment:
+    environment: &app
       DATABASE_URL: postgres://erp:${POSTGRES_PASSWORD}@db:5432/erp
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Run "python make_env.py" first}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
@@ -36,6 +36,7 @@ services:
       DJANGO_EMAIL_USER: ${DJANGO_EMAIL_USER:-}
       DJANGO_EMAIL_PASSWORD: ${DJANGO_EMAIL_PASSWORD:-}
       DJANGO_EMAIL_FROM: ${DJANGO_EMAIL_FROM:-}
+      DJANGO_DEMO: ${DJANGO_DEMO:-0}
     ports:
       - "127.0.0.1:${PORT:-8000}:8000"  # only this computer; the outside world comes in through caddy
     volumes:
@@ -46,6 +47,18 @@ services:
       timeout: 5s
       retries: 12
       start_period: 60s
+
+  # Only for a public demo (make_env.py --demo): deletes everything every night and starts with the sample company.
+  # It refuses on a database that was ever used for real.
+  demo-reset:
+    build: .
+    profiles: ["demo"]
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_healthy
+    environment: *app
+    command: ["python", "manage.py", "reset_demo", "--nightly"]
 
   # Only with a domain (make_env.py erp.example.com): gets and renews the HTTPS certificate by itself.
   caddy:

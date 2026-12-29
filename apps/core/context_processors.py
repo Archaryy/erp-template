@@ -1,9 +1,11 @@
+from django.conf import settings
+
 from . import modules
 from .models import CompanyProfile
 
 def company(request):
     company = CompanyProfile.load()
-    return {"company": company, "modules": modules.switches(company)}
+    return {"company": company, "modules": modules.switches(company), "demo": settings.DEMO and company.is_demo}
 
 
 def notifications(request):

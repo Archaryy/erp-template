@@ -4,7 +4,7 @@ login.txt
 # Python / Django artefacts (never commit these)
 __pycache__/
 *.pyc
-db.sqlite3
+*.sqlite3
 media/
 .env
 staticfiles/
