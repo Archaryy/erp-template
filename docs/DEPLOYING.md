@@ -42,6 +42,42 @@ python3 make_env.py demo.example.com --demo
 docker compose up -d --build
 ```
 
+### From nothing to online
+
+You need a small server with a recent Ubuntu LTS and 2 GB of memory, and a domain name. Both cost money and are ordered in your own name.
+
+1. **Make a key**, on your own computer in PowerShell. It replaces a password for the server. Press Enter at the file question.
+
+```powershell
+ssh-keygen -t ed25519
+Get-Content $HOME\.ssh\id_ed25519.pub
+```
+
+2. **Order the server** and paste that one line (it starts with `ssh-ed25519`) where it asks for an SSH key. Never share the other file, without `.pub`. Write down the server's IP address.
+3. **Point the domain**: at the domain shop, add a DNS record of type `A`, name `demo`, value the IP address. At Cloudflare, set it to "DNS only" (grey cloud), or getting the certificate can fail.
+4. **Log in** with `ssh root@THE-IP-ADDRESS`, then install what is needed and close every door except these three:
+
+```bash
+apt update && apt upgrade -y
+apt install -y git docker.io docker-compose-v2 docker-buildx
+ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443 && ufw --force enable
+```
+
+5. **Start the demo**, with your own repository and domain:
+
+```bash
+git clone https://github.com/YOUR-NAME/erp-template.git
+cd erp-template
+python3 make_env.py demo.example.com --demo
+docker compose up -d --build
+```
+
+6. Open `https://demo.example.com`. The first time can take some minutes. If it doesn't work, `docker compose ps` shows which part is down and `docker compose logs --tail 50` says why.
+
+To stop paying, delete the server at the provider: a server that is only switched off usually still costs money.
+
+### Good to know
+
 Use a separate server or folder for it, never the one of a real company. As a safety net, the reset refuses to run on a database that already had data when the demo was switched on.
 
 In a demo nobody can manage users or roles, upload files, or open the admin site. Visitors can see what other visitors typed until the next night. To start fresh right now: `docker compose exec web python manage.py reset_demo`.

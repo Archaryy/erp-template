@@ -1,6 +1,28 @@
 # ERP Template
 
-A generic, reusable ERP starter for any company: **HRD, Sales and Marketing** modules on a shared **Core** (users, roles, audit log, company settings). Built with Django, HTMX and Tailwind. No external services, no CDN: it runs fully offline.
+[![Tests](https://github.com/Archaryy/erp-template/actions/workflows/tests.yml/badge.svg)](https://github.com/Archaryy/erp-template/actions/workflows/tests.yml)
+
+A generic, reusable ERP starter for any company: people, sales, marketing, stock, purchasing and a simple yearly result, on a shared **Core** (users, roles, audit log, company settings). Built with Django, HTMX and Tailwind. No external services, no CDN: it runs fully offline.
+
+![The demo: pick a role and look around](docs/screenshots/demo-roles.png)
+
+| | |
+|---|---|
+| ![Dashboard with a card per module](docs/screenshots/dashboard.png) **Dashboard:** a card per module you may open | ![Pipeline board with deals per stage](docs/screenshots/pipeline.png) **Pipeline:** deals per stage |
+| ![Invoice with a part payment](docs/screenshots/invoice.png) **Invoices:** part payments, printable | ![Tick boxes for what a role may do](docs/screenshots/role-editor.png) **Roles:** change what a role may do, in the browser |
+
+## What it is and why it is built this way
+
+A portfolio project about a common problem: a small company outgrows its spreadsheets, but a big ERP is too much. The aim is a small, readable base that covers the daily work and that a developer can extend.
+
+- **The rules are in one place.** Business rules live in `services.py` per module, not in the pages, so every screen follows the same ones.
+- **You only see what is yours.** Permissions are checked on the server for every page. Someone else's record answers "not found", so nobody can even tell that it exists.
+- **Money and stock are never edited afterwards.** A mistake gets a second, opposite entry, so the history always adds up.
+- **Everything leaves a trail.** The audit log records who changed what, and a test fails if a new model forgets to join in.
+- **Two people at once is normal.** Records are locked while they change, so two clicks at the same moment cannot sell the last item twice.
+- **Tested on every push.** About 600 automated tests run on SQLite and PostgreSQL, and the Docker setup is started for real.
+
+**Not included on purpose:** a general ledger, tax rules for one country, and payroll calculation. Those differ per company and country.
 
 It is meant to be cloned, then customised for a real organisation. See [docs/ADDING_A_MODULE.md](docs/ADDING_A_MODULE.md) for how to add your own module.
 
@@ -23,12 +45,12 @@ On Mac or Linux, activate with `source .venv/bin/activate` and use `python3`.
 ### Try it with demo data
 
 ```powershell
-python manage.py seed_demo                 # 16 employees, leave, attendance, payslips, recruitment, plus sample customers, quotes, orders, invoices, stock, purchase orders and expenses
+python manage.py seed_demo                 # 16 employees, leave, attendance, payslips, recruitment, plus sample customers, leads, deals, campaigns, quotes, orders, invoices, stock, purchase orders and expenses
 python manage.py seed_demo --with-logins   # also creates one login per role (development only)
 ```
 
 `--with-logins` refuses to run when `DJANGO_DEBUG=0`. Demo logins use the password `demo-pass-123`:
-`budi.santoso` (Company Admin), `siti.rahma` (HR Manager), `dewi.lestari` (HR Staff), `agus.wijaya` (Sales Manager), `rina.wulandari` (Sales Rep), `maya.putri` (Marketing Manager), `citra.anggraini` (Marketing Staff), `rudi.hartono` (Finance).
+`budi.santoso` (Company Admin), `siti.rahma` (HR Manager), `dewi.lestari` (HR Staff), `agus.wijaya` (Sales Manager), `rina.wulandari` (Sales Rep), `maya.putri` (Marketing Manager), `citra.anggraini` (Marketing Staff), `rudi.hartono` (Finance), `lina.kusuma` (Stock Manager), `hendra.gunawan` (Stock Staff), `yuni.marlina` (Buyer).
 
 ## What's inside
 
@@ -42,7 +64,7 @@ python manage.py seed_demo --with-logins   # also creates one login per role (de
 - Attachments: files on records (employee documents, candidate CVs), private and permission-checked
 - Audit log: who changed what and when, with search and filters
 
-**HRD**: departments, positions (with a "manager level" flag), employees, leave types, leave requests with manager/HR approval (HR can cancel approved leave, with a reason), attendance (check in and out, daily list, monthly report, HR corrections with a reason), payslips (HR drafts and publishes with the month's attendance in view, employees see their own), job openings with candidates and hiring stages, and one button to turn a hire into an employee (candidates are visible to HR only), "My leave", "My attendance" and "My profile" self-service.
+**HRD**: departments, positions (with a "manager level" flag), employees, leave types, leave requests with manager/HR approval (HR can cancel approved leave, with a reason, and chooses per leave type whether asking for too many days is blocked or only gives a warning), attendance (check in and out, daily list, monthly report, HR corrections with a reason), payslips (HR drafts and publishes with the month's attendance in view, employees see their own), job openings with candidates and hiring stages, and one button to turn a hire into an employee (candidates are visible to HR only), "My leave", "My attendance" and "My profile" self-service.
 
 **Sales**: customers and contacts, price list, leads, opportunities on a pipeline board (HTMX), quotes with line items and tax, orders and invoices from accepted quotes, deliveries in parts with a printable delivery note, and payments (part payments, reversals, overdue totals, void). Reps see only their own records; managers see all.
 
